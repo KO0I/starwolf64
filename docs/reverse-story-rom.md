@@ -30,9 +30,9 @@ If the cached input is absent, Make attempts the inherited ROM foundation build.
 | --- | --- | --- |
 | Venom | `starwolf/venom-start` at `543d8779`, including its cloud opening, Star Fox battle, escape, and reversed campaign map | Native campaign source |
 | Bolse | Venom's integrated station, plus the working ROM port from `Starship-rom-bolse` on `rom/bolse-experimental` at `3e0c45cf` | Native source and experimental 8 MiB N64 cartridge |
-| Titania | Working changes in `Starship-reverse-titania` on `starwolf/reverse-titania` at `3b587b1b`, including vehicle selection, the Goras escort, reunion, and Great Fox outcome | Native campaign source |
+| Titania | Working changes in `Starship-reverse-titania` on `starwolf/reverse-titania` at `15e68d6e`, including vehicle selection, the Goras escort, reunion, and Great Fox outcome | Native campaign source |
 
-The ROM foundation is `wolf_rom` at `63d9ad68`, with the existing cartridge builders and Multilock sources. Imported work was copied without changing its source worktrees. `build/reverse-story/imports.json` records hashes of imported working files and the cached audited input.
+The ROM foundation is `wolf_rom` at `63d9ad68`, with the existing cartridge builders and Multilock sources. The initial integration copied the mission sources without changing their source worktrees. The Titania branch at `15e68d6e` is now also merged into this branch; the combined Venom/Bolse preview builder and campaign flight-mode behavior are retained. `build/reverse-story/imports.json` records hashes of imported working files and the cached audited input.
 
 ## Verify routes and missions
 
