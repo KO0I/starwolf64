@@ -6,6 +6,7 @@ PYTHON ?= python3
 NODE ?= node
 ROM_OUT ?= build/rom
 N64_TOOLCHAIN ?= /opt/libdragon/bin
+BOLSE_INPUT ?= $(ROM_OUT)/6dof/starwolf64-flight.z64
 SITE_PORT ?= 8667
 SITE_HTTPS_PORT ?= $(SITE_PORT)
 WASM_CACHE ?=
@@ -15,6 +16,11 @@ help:
 	'localsite         - build WASM and play over Tailscale HTTPS' \
 	'rom               - build standard ROM' \
 	'rom-6dof          - build experimental 6DOF ROM (builds standard first)' \
+	'rom-reverse       - build the reverse-story ROM foundation with 6DOF on' \
+	'rom-bolse         - build the imported Bolse cartridge (8 MiB RAM)' \
+	'test-rom-bolse    - check the imported Bolse cartridge in an emulator' \
+	'play-rom-bolse    - serve the imported Bolse cartridge locally' \
+	'check-reverse-routes - verify every vanilla route is reversed' \
 	'roms              - build both ROMs in $(ROM_OUT)/' \
 	'check-rom         - verify standard ROM' \
 	'check-rom-6dof    - verify 6DOF ROM' \
@@ -52,3 +58,24 @@ test-rom-6dof-allrange: rom-6dof
 
 localsite:
 	"$(PYTHON)" -B tools/wasm/localsite.py --port "$(SITE_PORT)" --https-port "$(SITE_HTTPS_PORT)" --cache "$(WASM_CACHE)"
+
+.PHONY: rom-reverse rom-bolse test-rom-bolse play-rom-bolse check-reverse-routes
+
+# Bolse's audited input precedes the separate Multilock patch.
+$(ROM_OUT)/6dof/starwolf64-flight.z64:
+	$(MAKE) rom-6dof
+
+rom-reverse: $(BOLSE_INPUT)
+	"$(PYTHON)" -B tools/build_reverse_rom.py --input-rom "$(BOLSE_INPUT)" --output "$(ROM_OUT)/starwolf64-reverse.z64" --build-dir "$(ROM_OUT)/reverse" --toolchain "$(N64_TOOLCHAIN)"
+
+rom-bolse: $(BOLSE_INPUT)
+	"$(PYTHON)" -B tools/build_bolse_rom.py --input-rom "$(BOLSE_INPUT)" --toolchain "$(N64_TOOLCHAIN)"
+
+test-rom-bolse: rom-bolse
+	"$(NODE)" tools/check_bolse_rom.mjs
+
+play-rom-bolse: rom-bolse
+	"$(NODE)" tools/serve_bolse_rom.mjs
+
+check-reverse-routes:
+	"$(PYTHON)" -B tools/check_reverse_routes.py --output build/reverse-story/routes.json

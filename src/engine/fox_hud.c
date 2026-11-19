@@ -1,5 +1,6 @@
 #include "sf64math.h"
 #include "fox_hud.h"
+#include "bolse_station.h"
 #include "prevent_bss_reordering.h"
 #include "port/interpolation/FrameInterpolation.h"
 #include "port/hooks/Events.h"
@@ -55,6 +56,7 @@ f32 sGoldRingsFwork[20];
 s32 D_80161900[20];
 
 #include "global.h"
+#include "venom_mission.h"
 
 #include "assets/ast_bg_space.h"
 #include "assets/ast_bg_planet.h"
@@ -636,6 +638,10 @@ void HUD_VenomTitleCard_Draw(void) {
 }
 
 void HUD_TitleCard_Draw(f32 x, f32 y) {
+    static u8* missionNumbers[] = {
+        aLargeText_0, aLargeText_1, aLargeText_2, aLargeText_3,
+        aLargeText_4, aLargeText_5, aLargeText_6, aLargeText_7,
+    };
     s32 i;
     s32 levelIdx;
     f32 x0;
@@ -646,6 +652,7 @@ void HUD_TitleCard_Draw(f32 x, f32 y) {
     f32 y2;
 
     levelIdx = HUD_GetLevelIndex();
+    if (VenomMission_IsArena()) levelIdx = 14;
 
     x0 = x;
     y0 = y;
@@ -699,10 +706,11 @@ void HUD_TitleCard_Draw(f32 x, f32 y) {
     RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
 
-    if ((levelIdx != 14) && (levelIdx != 15)) { // LEVEL_KATINA || LEVEL_FORTUNA
+    if ((gCurrentLevel != LEVEL_VENOM_2) || VenomMission_IsArena()) {
         Lib_TextureRect_IA8(&gMasterDisp, aTextMissionNo, 112, 19, x0 - 12.0f, y0 + 4.0f, 1.0f, 1.0f);
 
-        Lib_TextureRect_IA8(&gMasterDisp, sLevelTitleCard[levelIdx].levelIdxTex, sLevelTitleCard[levelIdx].width,
+        Lib_TextureRect_IA8(&gMasterDisp, missionNumbers[gCurrentLevel == LEVEL_TRAINING ? 0 : gMissionNumber + 1],
+                            sLevelTitleCard[levelIdx].width,
                             sLevelTitleCard[levelIdx].height, x1 + 28.0f, y1 + 4.0f, 1.0f, 1.0f);
     } else {
         HUD_VenomTitleCard_Draw();
@@ -803,7 +811,7 @@ void HUD_DrawLevelClearScreen(void) {
 
     missionStatus = gMissionStatus;
 
-    if ((gCurrentLevel == LEVEL_TITANIA) || (gCurrentLevel == LEVEL_BOLSE) || (gCurrentLevel == LEVEL_VENOM_1) ||
+    if ((gCurrentLevel == LEVEL_BOLSE) || (gCurrentLevel == LEVEL_VENOM_1) ||
         (gCurrentLevel == LEVEL_VENOM_2) || (gCurrentLevel == LEVEL_AREA_6) || (gCurrentLevel == LEVEL_AQUAS) ||
         (gCurrentLevel == LEVEL_SOLAR)) {
         missionStatus = MISSION_ACCOMPLISHED;
@@ -1289,41 +1297,6 @@ void HUD_SetMissionTeamStatus(void) {
             gMissionTeamStatus[gMissionNumber] |= mask;
         }
         mask >>= 8;
-    }
-}
-
-void HUD_Bolse_Area6_SaveData(void) {
-    PlanetId planetId;
-
-    if ((gCurrentLevel == LEVEL_BOLSE) || (gCurrentLevel == LEVEL_AREA_6)) {
-        planetId = PLANET_BOLSE;
-
-        if (gCurrentLevel == LEVEL_AREA_6) {
-            planetId = PLANET_AREA_6;
-        }
-
-        gSaveFile.save.data.planet[planetId].played = 1;
-
-        if (gExpertMode) {
-            gSaveFile.save.data.planet[planetId].expertClear = 1;
-        } else {
-            gSaveFile.save.data.planet[planetId].normalClear = 1;
-        }
-
-        if (gLeveLClearStatus[gCurrentLevel] == 2) {
-            gMissionMedal[gMissionNumber] = 1;
-
-            if (gExpertMode) {
-                gSaveFile.save.data.planet[planetId].expertMedal = 1;
-            } else {
-                gSaveFile.save.data.planet[planetId].normalMedal = 1;
-            }
-        }
-
-        gMissionNumber++;
-        gHitCount = 0;
-
-        Save_Write();
     }
 }
 
@@ -2282,6 +2255,12 @@ void HUD_RadioCharacterName_Draw(void) {
             xPos = OTRGetRectDimensionFromLeftEdgeOverride(73.0f);
         } else {
             xPos = 73.0f;
+        }
+
+        const char* rivalName = VenomMission_RadioName(gRadioMsgRadioId);
+        if (rivalName != NULL) {
+            Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, (char*) rivalName);
+            return;
         }
 
         switch ((s32) gRadioMsgRadioId) {
@@ -3701,7 +3680,7 @@ static void HUD_AttitudeSpan(s32 left, s32 right, s32 y) {
 static void HUD_AttitudeIndicator_Draw(void) {
     const s32 centerX = 160, centerY = 66, radius = 19;
     Player* player = &gPlayer[gPlayerNum];
-    if (!CVarGetInteger("gSixDofFlight", 0) || (player->form != FORM_ARWING) ||
+    if (!Player_Uses6DOF(player) || (player->form != FORM_ARWING) ||
         (player->state != PLAYERSTATE_ACTIVE) || (gLevelMode == LEVELMODE_TURRET) ||
         !gShowHud || (D_hud_80161708 == 0)) {
         return;
@@ -3878,9 +3857,11 @@ void HUD_Draw(void) {
     }
     HUD_RadioDamage();
     HUD_AttitudeIndicator_Draw();
+    if (gCurrentLevel == LEVEL_BOLSE) Bolse_StationDrawHUD();
     HUD_PauseScreen_Update();
     gDPSetTextureFilter(gMasterDisp++, G_TF_BILERP);
     CALL_EVENT(DrawGlobalHUDPostEvent);
+    VenomMission_DrawHUD();
 }
 
 void FoBase_Draw(Boss* this) {

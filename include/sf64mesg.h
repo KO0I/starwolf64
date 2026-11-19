@@ -12,6 +12,7 @@ typedef struct {
 
 u16* Message_PtrFromId(u16 msgId);
 u16 Message_IdFromPtr(u16*);
+s32 Message_GetId(u16*);
 s32 Message_GetWidth(u16* msgPtr);
 s32 Message_GetCharCount(u16* msgPtr);
 void Message_DisplayChar(Gfx** gfxPtr, u16 msgChar, s32 xpos, s32 ypos);
@@ -67,6 +68,15 @@ void Radio_PlayMessage(u16*, RadioCharacterId);
 void Radio_CalculatePositions();
 void func_radio_800BB388(void);
 void Radio_Draw(void);
+
+typedef struct RadioCustomMessage {
+    const char* name;
+    u16* message;
+    s32 portraitId;
+    void (*drawPortrait)(s32 portraitId, f32 x, f32 y);
+} RadioCustomMessage;
+
+void Radio_DrawCustomDialogue(const RadioCustomMessage* dialogue, s32 visibleChars);
 
 typedef enum MsgCharCode {
     // Non-printing and whitespace

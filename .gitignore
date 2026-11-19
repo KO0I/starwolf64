@@ -73,3 +73,7 @@ mods*/
 /exports/
 
 !tools/build_multilock_rom.py
+
+!tools/build_bolse_rom.py
+
+!tools/build_reverse_rom.py
