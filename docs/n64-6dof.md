@@ -23,7 +23,7 @@ to the save file.
 On rails, the ship stays inside the stage corridor. All-range mode permits
 pitching through vertical and keeps the camera in the ship's orientation.
 Original terrain collisions, ceilings and forced boundary U-turns remain.
-While 6DOF is enabled, a green wireframe attitude indicator appears above
+While 6DOF is enabled, a green wireframe attitude indicator appears below
 the ship. The outline uses a single-pixel contour, a narrow horizon band and
 fine center ticks. Its translucent ground hemisphere follows pitch and roll,
 including vertical and inverted flight. The sky stays transparent and there is no text

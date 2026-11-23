@@ -96,12 +96,12 @@ try{
         return data[i+1]>185&&data[i]<130&&data[i+2]<155;
       };
       let marker=0,ring=0;
-      for(let x=148;x<156;x++)marker+=green(x,66);
-      for(let x=165;x<173;x++)marker+=green(x,66);
-      for(let x=158;x<163;x++)marker+=green(x,68);
-      for(let x=159;x<162;x++)marker+=green(x,69);
-      for(let y=45;y<=87;y++)for(let x=139;x<=181;x++){
-        const radius=(x-160)**2+(y-66)**2;
+      for(let x=148;x<156;x++)marker+=green(x,198);
+      for(let x=165;x<173;x++)marker+=green(x,198);
+      for(let x=158;x<163;x++)marker+=green(x,200);
+      for(let x=159;x<162;x++)marker+=green(x,201);
+      for(let y=177;y<=219;y++)for(let x=139;x<=181;x++){
+        const radius=(x-160)**2+(y-198)**2;
         if(radius>=400&&radius<=441)ring+=green(x,y);
       }
       let nativeHud=null;
@@ -127,7 +127,7 @@ try{
             }
             if(!complete)continue;
             nativeHud={
-              doubledCardinalStrokes:[[160,86],[180,66],[160,46],[140,66]].filter(([x,y])=>opaque[y*320+x]).length,
+              doubledCardinalStrokes:[[160,218],[180,198],[160,178],[140,198]].filter(([x,y])=>opaque[y*320+x]).length,
               markerWidths:rects.slice(-5).map(r=>r.right-r.left),
               markerHeights:rects.slice(-5).map(r=>r.bottom-r.top),
               alphas:[...alphas]

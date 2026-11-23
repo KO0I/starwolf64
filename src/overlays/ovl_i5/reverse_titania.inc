@@ -15,6 +15,7 @@ typedef struct {
     const char* name;
     const char* text;
     s32 portrait;
+    bool redBox;
 } ReverseTitaniaLine;
 
 typedef struct {
@@ -41,38 +42,36 @@ static struct {
 } sReverseTitania;
 
 static const ReverseTitaniaLine sRTBriefing[] = {
-    { "Andross", "A lifeform named Goras on this planet has taken a member of Star Fox prisoner.", RCID_ANDROSS },
-    { "Andross", "Protect Goras, and extract the enemy pilot before those Cornerian butchers kill nearly the last of his kind.", RCID_ANDROSS },
+    { "Andross", "A lifeform named Goras on this planet has taken a member of Star Fox prisoner.", RCID_ANDROSS, true },
+    { "Andross", "Protect Goras, and extract the enemy pilot before those Cornerian butchers kill nearly the last of his kind.", RCID_ANDROSS, true },
 };
 static const ReverseTitaniaLine sRTReunion[] = {
-    { "Fox", "Slippy?", RCID_FOX },
-    { "Goras", "Creature not from this place. Inside this is an amphibian; it needs water, or the creature will die.", -1 },
-    { "Falco", "Did that thing just talk?!?", RCID_FALCO },
-    { "Kami", "We were just askin' the same about you.", -1 },
-    { "Peppy", "Hold on, it just let Slippy go!", RCID_PEPPY },
-    { "Goras", "Take... go...", -1 },
-    { "Falco", "We can take this monster!", RCID_FALCO },
-    { "Peppy", "Maybe, but, why bother? We aren't even getting paid to find Slip after Sector X.", RCID_PEPPY },
-    { "Wolf", "Funny that, we were paid to capture him.", RCID_WOLF },
-    { "Goras", "Cannot let you do that, Star Wolf; rendering guest as prisoner. Is impolite.", -1 },
-    { "Wolf", "What?", RCID_WOLF },
-    { "Krystal", "We probably don't want to fight him over it, since Andross is paying us to to protect Gorass.", -1 },
-    { "Wolf", "It's only half the pay! But, you're right... He's yours, McCloud.", RCID_WOLF },
-    { "Fox", "Power down weapons. Let's just get Slippy aboard and get out of here.", RCID_FOX },
-    { "Falco", "This isn't over, Star Wolf!", RCID_FALCO },
-    { "Wolf", "Ok.", RCID_WOLF },
+    { "Fox", "Slippy?", RCID_FOX, false },
+    { "Goras", "Creature not from this place. Inside this is an amphibian; it needs water, or the creature will die.", -1, false },
+    { "Falco", "Did that thing just talk?!?", RCID_FALCO, false },
+    { "Kami", "We were just askin' the same about you.", -1, true },
+    { "Peppy", "Hold on, it just let Slippy go!", RCID_PEPPY, false },
+    { "Goras", "Take... go...", -1, false },
+    { "Falco", "We can take this monster!", RCID_FALCO, false },
+    { "Peppy", "Maybe, but, why bother? We aren't even getting paid to find Slip after Sector X.", RCID_PEPPY, false },
+    { "Wolf", "Funny that, we were paid to capture him.", RCID_WOLF, true },
+    { "Goras", "Cannot let you do that, Star Wolf; rendering guest as prisoner. Is impolite.", -1, false },
+    { "Wolf", "What?", RCID_WOLF, true },
+    { "Krystal", "We probably don't want to fight him over it, since Andross is paying us to to protect Gorass.", -1, true },
+    { "Wolf", "It's only half the pay! But, you're right... He's yours, McCloud.", RCID_WOLF, true },
+    { "Fox", "Power down weapons. Let's just get Slippy aboard and get out of here.", RCID_FOX, false },
+    { "Falco", "This isn't over, Star Wolf!", RCID_FALCO, false },
+    { "Wolf", "Ok.", RCID_WOLF, true },
 };
 static const ReverseTitaniaLine sRTPleas[] = {
-    { "Slippy", "Stop! Don't shoot! He's protecting me!", RCID_SLIPPY },
-    { "Slippy", "Please, stop firing! You're going to kill us both!", RCID_SLIPPY },
-    { "Slippy", "Fox! Tell them to stop!", RCID_SLIPPY },
+    { "Slippy", "Stop! Don't shoot! He's protecting me!", RCID_SLIPPY, false },
+    { "Slippy", "Please, stop firing! You're going to kill us both!", RCID_SLIPPY, false },
+    { "Slippy", "Fox! Tell them to stop!", RCID_SLIPPY, false },
 };
 static const ReverseTitaniaLine sRTLoss = {
-    "ROB64", "Slippy's life signs lost. Star Wolf identified. All batteries, open fire.", RCID_ROB64
-};
+    "ROB64", "Slippy's life signs lost. Star Wolf identified. All batteries, open fire.", RCID_ROB64, false };
 static const ReverseTitaniaLine sRTBoss = {
-    "ROB64", "Recharging batteries. Seal all exposed systems.", RCID_ROB64
-};
+    "ROB64", "Recharging batteries. Seal all exposed systems.", RCID_ROB64, false };
 static f32 sRTFighterHitbox[] = { 1, 0, 65, 0, 45, 0, 65 };
 static f32 sRTNoHitbox[] = { 0 };
 static f32 sRTCarrierHitbox[25];
@@ -631,7 +630,11 @@ bool ReverseTitania_DrawRadio(void) {
         if (strcmp(line->name, "Krystal") == 0) portrait = "__OTR__reverse_titania/krystal";
     }
     RCP_SetupDL(&gMasterDisp, SETUPDL_85_POINT);
-    gDPSetPrimColor(gMasterDisp++, 0, 0, 20, 25, 55, 210);
+    if (line->redBox) {
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 25, 25, 170);
+    } else {
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 20, 25, 55, 210);
+    }
     Lib_TextureRect_CI8(&gMasterDisp, (u8*) aMsgWindowBgTex, (u16*) aMsgWindowBgTLUT, 32, 32, 74, 172, 6.8f, 1.5f);
     RCP_SetupDL(&gMasterDisp, SETUPDL_76_POINT);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
