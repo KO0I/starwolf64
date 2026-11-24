@@ -235,7 +235,12 @@ void Bolse_StationComplete(Player* player) {
     gFillScreenAlphaTarget = 255;
     if (gFillScreenAlpha != 255) return;
     gSavedGoldRingCount[0] = gGoldRingCount[0];
+#ifdef REVERSE_CAMPAIGN
+    gNextGameState = GSTATE_MAP;
+    gLastGameState = GSTATE_PLAY;
+#else
     gNextGameState = GSTATE_PLAY;
+#endif
     gNextLevel = LEVEL_VENOM_1;
     Audio_StopPlayerNoise(0);
     Audio_KillSfxBySource(player->sfxSource);
@@ -245,5 +250,7 @@ void Bolse_StationComplete(Player* player) {
         gPrevPlanetSavedTeamShields[i] = gSavedTeamShields[i];
         gSavedTeamShields[i] = gTeamShields[i];
     }
+#ifndef REVERSE_CAMPAIGN
     HUD_Bolse_Area6_SaveData();
+#endif
 }

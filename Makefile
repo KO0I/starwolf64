@@ -16,7 +16,7 @@ help:
 	'localsite         - build WASM and play over Tailscale HTTPS' \
 	'rom               - build standard ROM' \
 	'rom-6dof          - build experimental 6DOF ROM (builds standard first)' \
-	'rom-reverse       - build the reverse-story ROM foundation with 6DOF on' \
+	'rom-reverse       - build the reverse N64 campaign with 6DOF on' \
 	'rom-bolse         - build the imported Bolse cartridge (8 MiB RAM)' \
 	'test-rom-bolse    - check the imported Bolse cartridge in an emulator' \
 	'play-rom-bolse    - serve the imported Bolse cartridge locally' \
@@ -59,7 +59,7 @@ test-rom-6dof-allrange: rom-6dof
 localsite:
 	"$(PYTHON)" -B tools/wasm/localsite.py --port "$(SITE_PORT)" --https-port "$(SITE_HTTPS_PORT)" --cache "$(WASM_CACHE)"
 
-.PHONY: rom-reverse rom-bolse test-rom-bolse play-rom-bolse check-reverse-routes
+.PHONY: rom-reverse test-rom-reverse play-rom-reverse rom-bolse test-rom-bolse play-rom-bolse check-reverse-routes
 
 # Bolse's audited input precedes the separate Multilock patch.
 $(ROM_OUT)/6dof/starwolf64-flight.z64:
@@ -67,6 +67,15 @@ $(ROM_OUT)/6dof/starwolf64-flight.z64:
 
 rom-reverse: $(BOLSE_INPUT)
 	"$(PYTHON)" -B tools/build_reverse_rom.py --input-rom "$(BOLSE_INPUT)" --output "$(ROM_OUT)/starwolf64-reverse.z64" --build-dir "$(ROM_OUT)/reverse" --toolchain "$(N64_TOOLCHAIN)"
+
+test-rom-reverse: rom-reverse
+	"$(NODE)" tools/check_reverse_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+	"$(NODE)" tools/check_reverse_venom_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+	"$(NODE)" tools/check_reverse_titania_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+	"$(NODE)" tools/check_reverse_endings_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+
+play-rom-reverse: rom-reverse
+	"$(NODE)" tools/serve_bolse_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --campaign reverse
 
 rom-bolse: $(BOLSE_INPUT)
 	"$(PYTHON)" -B tools/build_bolse_rom.py --input-rom "$(BOLSE_INPUT)" --toolchain "$(N64_TOOLCHAIN)"

@@ -77,9 +77,11 @@ static void BolseN64_InstallHooks(void) {
     target=(u32)Bolse_FriendlyShotGuard;
     *(volatile u32*)0x8003852C=0x08000000|((target&0x0fffffff)>>2);
     *(volatile u32*)0x80038530=0;
+#ifndef REVERSE_CAMPAIGN
     target=(u32)BolseN64_DrawLaser;
     *(volatile u32*)0x80039210=0x08000000|((target&0x0fffffff)>>2);
     *(volatile u32*)0x80039214=0;
+#endif
     target=(u32)Bolse_BrakeGate;
     *(volatile u32*)0x800B2CB8=0x0C000000|((target&0x0fffffff)>>2);
     target=(u32)Bolse_BoostGate;

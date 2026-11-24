@@ -4,15 +4,17 @@ Use `/home/amber/proj/Starship-rom-reverse` on `rom/reverse-story` for reverse-s
 
 Campaign source connections follow vanilla in reverse, including both Venom exits, every branch, and both warps. The default blue route is Venom → Bolse → Titania → Sector X → Fortuna → Meteo → Corneria. Other missions retain their existing behavior until their reverse-story versions are added.
 
-## Build the ROM foundation
+## Build the N64 campaign
 
 ```sh
 make rom-reverse
 ```
 
-The output is `build/rom/starwolf64-reverse.z64`. 6DOF starts enabled, and the cartridge requires 8 MiB Expansion Pak RAM. Bolse requires this flight mode, so this command has no standard-flight variant. A JSON report beside the cartridge records its input hash, enabled flight mode, merged route graph, and pending N64 integrations.
+The output is `build/rom/starwolf64-reverse.z64`. 6DOF starts enabled, and the cartridge requires 8 MiB Expansion Pak RAM. Bolse requires this flight mode, so this command has no standard-flight variant. A JSON report beside the cartridge records its input hash, enabled flight mode, route graph, resident module symbols, and verification status.
 
-This is the imported Bolse ROM foundation. It starts at Bolse and continues to vanilla Venom 1. The reversed campaign map and the custom Venom and Titania missions are merged source; they are not yet linked into this cartridge. Full campaign progression needs their N64 adapters and cartridge map hooks.
+The cartridge boots through the normal title and campaign menus into Venom. It links the native reverse map, Venom cloud opening and rival battle, outward escape, Bolse habitat and docking, and Titania vehicle selection and mission branches. Bolse and Area 6 return to the reversed map; Corneria leads to the ending. There are no LAN multiplayer changes.
+
+The adapters compile mission functions from the native sources against the original cartridge's structures. Original assets and the authored Titania portraits reside in Expansion Pak memory. The build checks every patched instruction, keeps the Bolse and campaign memory regions separate, and rejects an image that exceeds 8 MiB.
 
 The local worktree contains a private copy of Bolse's existing audited 6DOF input at `build/rom/6dof/starwolf64-flight.z64`, SHA-256 `023a3a5487f1631f905aec9b98233d447699f2219766a98fa750425432502db9`. To use that audited input from another location:
 
@@ -28,38 +30,44 @@ If the cached input is absent, Make attempts the inherited ROM foundation build.
 
 | Map | Source | Current target |
 | --- | --- | --- |
-| Venom | `starwolf/venom-start` at `cc0d8b4b`, including its cloud opening, Star Fox battle, escape, reversed campaign map, arena boundaries, and rival lock-on | Native campaign source |
-| Bolse | Venom's integrated station, plus the working ROM port from `Starship-rom-bolse` on `rom/bolse-experimental` at `3e0c45cf` | Native source and experimental 8 MiB N64 cartridge |
-| Titania | Working changes in `Starship-reverse-titania` on `starwolf/reverse-titania` at `15e68d6e`, including vehicle selection, the Goras escort, reunion, and Great Fox outcome | Native campaign source |
+| Venom | `starwolf/venom-start` at `cc0d8b4b`, including its cloud opening, Star Fox battle, escape, reversed campaign map, arena boundaries, and rival lock-on | Native source and N64 cartridge |
+| Bolse | Venom's integrated station, plus the working ROM port from `Starship-rom-bolse` on `rom/bolse-experimental` at `3e0c45cf` | Native source and N64 cartridge |
+| Titania | Working changes in `Starship-reverse-titania` on `starwolf/reverse-titania` at `15e68d6e`, including vehicle selection, the Goras escort, reunion, and Great Fox outcome | Native source and N64 cartridge |
 
 The ROM foundation is `wolf_rom` at `63d9ad68`, with the existing cartridge builders and Multilock sources. The initial integration copied the mission sources without changing their source worktrees. The Titania branch at `15e68d6e` is now also merged into this branch; the combined Venom/Bolse preview builder and campaign flight-mode behavior are retained. `build/reverse-story/imports.json` records hashes of imported working files and the cached audited input.
 
 The November 23 integration adds the remaining Venom commit and the checks from
 `d3af6136`, preserving Venom's enemy portrait and radio-color overrides. It also
-records the pending Titania speaker colors, cartridge radio patch helper, and
+records the Titania speaker colors, cartridge radio patch helper, and
 lower attitude-indicator placement. No LAN multiplayer branches or networking
-changes are included. Bolse's cartridge sources already match the experimental
-worktree, apart from the reverse builder's additional validation and metadata.
+changes are included. Bolse's cartridge source remains shared with the standalone experiment; reverse
+campaign builds change docking completion to return to the reversed map.
 
-This source integration does not port the reversed map, Venom, or Titania to
-N64. The audited cached ROM input also predates the cartridge radio-color fix;
-adding that fix to the base-ROM builder does not update the cached input used
-by `make rom-reverse`. The recorded static-Wolf radio-color failure remains a
-separate cartridge issue. Native radio verification and Bolse gameplay proof
-do not establish that the cartridge radio colors are correct.
+The cartridge now uses the native radio portrait and allegiance logic, including Venom's Star Fox rivals, and restores the original text-color instruction block so that this logic controls the shared color flag. Titania retains its custom native dialogue rendering.
 
 ## Verify routes and missions
 
 `make check-reverse-routes` compares every connection, path color, and warp length with the vanilla checkpoint, checks all complete paths, and writes `build/reverse-story/routes.json`. The ROM build runs this comparison before compiling.
 
-Check or play the generated ROM with the imported Bolse tools:
+Build, verify, or play the campaign:
 
 ```sh
-node tools/check_bolse_rom.mjs --rom build/rom/starwolf64-reverse.z64
-node tools/serve_bolse_rom.mjs --rom build/rom/starwolf64-reverse.z64
+make test-rom-reverse
+make play-rom-reverse
 ```
 
-The mission and emulator checks are described in [the Bolse guide](../tools/n64/bolse/README.md). `make rom-bolse` also remains available under its original artifact name.
+The four emulator checks can also run independently:
+
+```sh
+node tools/check_reverse_rom.mjs --rom build/rom/starwolf64-reverse.z64
+node tools/check_reverse_venom_rom.mjs --rom build/rom/starwolf64-reverse.z64
+node tools/check_reverse_titania_rom.mjs --rom build/rom/starwolf64-reverse.z64
+node tools/check_reverse_endings_rom.mjs --rom build/rom/starwolf64-reverse.z64
+```
+
+The route check starts with controller-only boot and Venom launch, then uses disclosed completion fixtures for route coverage. Mission checks record any timer, damage, or mission-entry fixtures separately from ordinary controller actions. Reports include the ROM hash and screenshots under `build/rom/reverse-campaign/`. These are emulator checks; physical hardware remains untested.
+
+`make rom-bolse` and the standalone [Bolse checks](../tools/n64/bolse/README.md) remain available for the original Bolse experiment.
 
 The merged native missions can be built together against existing dependencies:
 
@@ -75,4 +83,6 @@ This prepares a separate executable and runtime in `build/reverse-titania` with 
 
 The merged native executable compiled and linked. The Venom campaign check passed all 24 reversed connections and 25 complete seven-mission routes, including retry/selection behavior, Venom's battle and escape, and the Corneria ending. Titania passed its escort, reunion, Great Fox outcome, and checkpoint checks with both vehicles.
 
-`make rom-reverse` produced the 32 MiB cartridge. Its compiled flight-state initializer is `6DOF, 1, 0, 0`, so 6DOF starts enabled. The Bolse emulator check passed natural flight, roll, firing, brake/boost, real laser damage, docking, lift descent, and continuation to vanilla Venom 1. Hardware testing remains pending. Evidence is under `build/reverse-story/validation.json` and `build/rom/reverse/proof/`.
+The integrated N64 build produces a 32 MiB cartridge with 6DOF enabled. Emulator verification covers normal title/menu/map startup, 24 route records, 42 staged mission outcomes, and three-way branch selection and retry. Venom checks cover the cloud opening, rival damage and defeat, equipment carryover, 347 reversed escape objects, wingman followers, and return to Bolse. Titania checks cover both vehicles, Goras escort and reunion, Slippy's release, and all four Great Fox damage nodes. Completion fixtures exercise the actual Area 6 and Bolse routines and Corneria's transition to animated ending credits.
+
+Damage, timer acceleration, mission entry, and boss-stage setup fixtures are disclosed in each report; these checks are not unaided playthroughs. The Titania fixture advances the object stream to its end before the boss asset swap, matching a normal arrival at Goras. Screenshots were reviewed in addition to state checks. Physical hardware remains untested. The selected reports and their common ROM hash are recorded in `build/rom/reverse-campaign/verification.json`.

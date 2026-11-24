@@ -154,6 +154,7 @@ def main():
     parser.add_argument("--toolchain",type=Path,default=Path("/opt/libdragon/bin"))
     parser.add_argument("--compile-only",action="store_true")
     parser.add_argument("--geometry-only",action="store_true")
+    parser.add_argument("--reverse-campaign",action="store_true")
     args=parser.parse_args()
     build=args.build_dir.resolve();build.mkdir(parents=True,exist_ok=True)
     build_lock=(build/"build.lock").open("a")
@@ -186,6 +187,7 @@ def main():
     cflags=[*FLAGS,"-std=gnu17","-Os","-ffreestanding","-fno-builtin","-fno-stack-protector","-ffunction-sections","-fdata-sections","-fno-math-errno","-DNDEBUG","-D_LANGUAGE_C","-DF3DEX_GBI","-I"+str(inc),"-I"+str(source),"-include",str(source/"compat.h")]
     objects=[]
     if args.geometry_only:cflags.append("-DBOLSE_GEOMETRY_ONLY")
+    if args.reverse_campaign:cflags.append("-DREVERSE_CAMPAIGN")
     for name in ("mission","granga"):
         unit=source/(name+".c")
         if name=="granga":
@@ -219,6 +221,7 @@ PROVIDE(ceilf = 0x8001FE98);
 """
     (build/"bolse.ld").write_text(linker)
     exports=("BolseN64_Constrain","BolseN64_Draw","BolseN64_Hud","Bolse_StationStart","Bolse_StationComplete","Bolse_StationBombImpact")
+    if args.reverse_campaign:exports+=("BolseN64_DrawLaser",)
     run("ld","-m","elf32bsmip","--gc-sections",*["--undefined="+name for name in exports],"-T",build/"bolse.ld","-Map",build/"bolse.map","-o",build/"bolse.elf",*objects)
     run("objcopy","-O","binary",build/"bolse.elf",build/"bolse.bin")
     module_bytes=bytearray((build/"bolse.bin").read_bytes())

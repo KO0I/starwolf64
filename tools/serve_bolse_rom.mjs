@@ -4,17 +4,19 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-export async function startBolseServer({rom=resolve(root,'build/bolse/starwolf64-bolse-experimental.z64'),port=0}={}) {
+export async function startBolseServer({rom=resolve(root,'build/bolse/starwolf64-bolse-experimental.z64'),port=0,campaign='bolse'}={}) {
   await readFile(rom);
-  const html=`<!doctype html><html lang="en"><meta charset="utf-8"><title>Bolse N64 experiment</title>
+  const title=campaign==='reverse'?'Starwolf reverse campaign':'Bolse N64 experiment';
+  const missionHelp=campaign==='reverse'?'Begin at Venom and follow the reversed campaign to Corneria. START opens route choices between missions.':'Enter the habitat, defeat both robots, then hold brake over your numbered docking port.';
+  const html=`<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0;background:#080d13;color:#c9d9e3;font:15px system-ui}main{max-width:1100px;margin:auto}h1{font-size:20px;margin:16px}p{margin:12px 16px;line-height:1.6}#game{height:calc(100vh - 140px);min-height:400px;background:#000}kbd{color:#8fe4b3}a{color:#8fe4b3}</style>
-<main><h1>Bolse N64 experiment</h1><div id="game"></div>
+<main><h1>${title}</h1><div id="game"></div>
 <p><kbd>WASD / arrows</kbd> steer · <kbd>X</kbd> fire · <kbd>C</kbd> bomb · <kbd>Shift</kbd> boost · <kbd>Ctrl</kbd> brake · <kbd>Q / E</kbd> bank · <kbd>F</kbd> toggle 6DOF · <kbd>Space</kbd> pause.<br>
-Enter the habitat, defeat both robots, then hold brake over your numbered docking port. Gamepad: left stick steers, X fires, Y bombs, A boosts, B brakes.</p></main>
+${missionHelp} Gamepad: left stick steers, X fires, Y bombs, A boosts, B brakes.</p></main>
 <script>
 window.EJS_player='#game';window.EJS_core='parallel_n64';window.EJS_gameUrl='/game.z64';
-window.EJS_gameName='Bolse N64 experiment';window.EJS_pathtodata='https://cdn.emulatorjs.org/4.2.3/data/';
+window.EJS_gameName=${JSON.stringify(title)};window.EJS_pathtodata='https://cdn.emulatorjs.org/4.2.3/data/';
 window.EJS_startOnLoaded=true;window.EJS_threads=true;window.EJS_disableLocalStorage=true;
 window.EJS_defaultOptions={'parallel-n64-disable_expmem':'enabled','virtual-gamepad':'disabled'};
 window.EJS_defaultControls={0:{},1:{},2:{},3:{}};window.EJS_volume=.7;
@@ -55,6 +57,6 @@ function controls(){
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   const args=process.argv.slice(2),option=(key,fallback)=>args.includes(key)?args[args.indexOf(key)+1]:fallback;
-  const running=await startBolseServer({rom:resolve(option('--rom',resolve(root,'build/bolse/starwolf64-bolse-experimental.z64'))),port:Number(option('--port','8668'))});
+  const running=await startBolseServer({rom:resolve(option('--rom',resolve(root,'build/bolse/starwolf64-bolse-experimental.z64'))),port:Number(option('--port','8668')),campaign:option('--campaign','bolse')});
   console.log('Bolse N64 emulator: '+running.url);
 }
