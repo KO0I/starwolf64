@@ -223,6 +223,9 @@ def verify_rival_rules():
     setv('gActors[4].obj.pos.x','gPlayer[0].pos.x')
     setv('gActors[4].obj.pos.y','gPlayer[0].pos.y + 500')
     setv('gActors[4].obj.pos.z','gPlayer[0].pos.z + 8000')
+    # Pursuit measures distance from its previous target before refreshing it.
+    setv('gActors[4].fwork[4]', 'gPlayer[0].pos.x')
+    setv('gActors[4].fwork[6]', 'gPlayer[0].trueZpos')
     for i in range(10): setv('gPlayerShots[%d].obj.status'%i,0)
     setv('gActors[4].iwork[0]',1)
     call('(void)ActorAllRange_Update(&gActors[4])')

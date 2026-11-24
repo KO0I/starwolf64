@@ -28,11 +28,25 @@ If the cached input is absent, Make attempts the inherited ROM foundation build.
 
 | Map | Source | Current target |
 | --- | --- | --- |
-| Venom | `starwolf/venom-start` at `543d8779`, including its cloud opening, Star Fox battle, escape, and reversed campaign map | Native campaign source |
+| Venom | `starwolf/venom-start` at `cc0d8b4b`, including its cloud opening, Star Fox battle, escape, reversed campaign map, arena boundaries, and rival lock-on | Native campaign source |
 | Bolse | Venom's integrated station, plus the working ROM port from `Starship-rom-bolse` on `rom/bolse-experimental` at `3e0c45cf` | Native source and experimental 8 MiB N64 cartridge |
 | Titania | Working changes in `Starship-reverse-titania` on `starwolf/reverse-titania` at `15e68d6e`, including vehicle selection, the Goras escort, reunion, and Great Fox outcome | Native campaign source |
 
 The ROM foundation is `wolf_rom` at `63d9ad68`, with the existing cartridge builders and Multilock sources. The initial integration copied the mission sources without changing their source worktrees. The Titania branch at `15e68d6e` is now also merged into this branch; the combined Venom/Bolse preview builder and campaign flight-mode behavior are retained. `build/reverse-story/imports.json` records hashes of imported working files and the cached audited input.
+
+The November 23 integration adds the remaining Venom commit and the checks from
+`d3af6136`, preserving Venom's enemy portrait and radio-color overrides. It also
+records the pending Titania speaker colors, cartridge radio patch helper, and
+lower attitude-indicator placement. No LAN multiplayer branches or networking
+changes are included. Bolse's cartridge sources already match the experimental
+worktree, apart from the reverse builder's additional validation and metadata.
+
+This source integration does not port the reversed map, Venom, or Titania to
+N64. The audited cached ROM input also predates the cartridge radio-color fix;
+adding that fix to the base-ROM builder does not update the cached input used
+by `make rom-reverse`. The recorded static-Wolf radio-color failure remains a
+separate cartridge issue. Native radio verification and Bolse gameplay proof
+do not establish that the cartridge radio colors are correct.
 
 ## Verify routes and missions
 
