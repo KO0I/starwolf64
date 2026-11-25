@@ -110,5 +110,7 @@ brakeOriginal:
     j 0x800b2cc0
     addiu $a3,$zero,5
 brakeSkip:
+    # The stock brake tail uses t2 for gBoostButton, initialized at 0x800b2cc0.
+    lui $t2,0x8017
     j 0x800b2d48
     addiu $a3,$zero,5

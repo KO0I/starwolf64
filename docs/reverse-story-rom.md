@@ -56,9 +56,10 @@ make test-rom-reverse
 make play-rom-reverse
 ```
 
-The four emulator checks can also run independently:
+The five emulator checks can also run independently:
 
 ```sh
+node tools/check_reverse_controls_rom.mjs --rom build/rom/starwolf64-reverse.z64 --skip-intro --hold-entry
 node tools/check_reverse_rom.mjs --rom build/rom/starwolf64-reverse.z64
 node tools/check_reverse_venom_rom.mjs --rom build/rom/starwolf64-reverse.z64
 node tools/check_reverse_titania_rom.mjs --rom build/rom/starwolf64-reverse.z64
@@ -86,3 +87,24 @@ The merged native executable compiled and linked. The Venom campaign check passe
 The integrated N64 build produces a 32 MiB cartridge with 6DOF enabled. Emulator verification covers normal title/menu/map startup, 24 route records, 42 staged mission outcomes, and three-way branch selection and retry. Venom checks cover the cloud opening, rival damage and defeat, equipment carryover, 347 reversed escape objects, wingman followers, and return to Bolse. Titania checks cover both vehicles, Goras escort and reunion, Slippy's release, and all four Great Fox damage nodes. Completion fixtures exercise the actual Area 6 and Bolse routines and Corneria's transition to animated ending credits.
 
 Damage, timer acceleration, mission entry, and boss-stage setup fixtures are disclosed in each report; these checks are not unaided playthroughs. The Titania fixture advances the object stream to its end before the boss asset swap, matching a normal arrival at Goras. Screenshots were reviewed in addition to state checks. Physical hardware remains untested. The selected reports and their common ROM hash are recorded in `build/rom/reverse-campaign/verification.json`.
+
+## Cartridge controller regression (November 25)
+
+Hardware testing reported an immediate C-down crash and occasional failure when
+entering the first mission. The shipped ROM also crashes in the emulator when
+C-down is pressed in 6DOF flight, or held through first-mission entry. The fault
+is at `0x800b2d78`: the 6DOF brake shortcut skipped the stock `t2 = 0x80170000`
+setup before the brake tail used it to read `gBoostButton`. The shortcut now
+preserves that register contract.
+
+The controller check uses ordinary button input, including START to skip the
+intro when requested; it does not write RAM. It checks mission entry with C-down
+held, braking in both flight modes, C-right toggling, and C-left acceleration.
+It waits for the actual boost/brake cooldown before asserting speed changes.
+
+C-right is shared with radio controls. As in the native build, flight mode only
+toggles while the player is active and radio, calls, and voice playback are idle.
+The original ROM passed that toggle check; the gating behavior is unchanged.
+The held-C-down entry failure is reproducible, but this does not establish that
+every intermittent hardware loading failure has the same cause. The corrected
+cartridge still needs a physical-console retest.

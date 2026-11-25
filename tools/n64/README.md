@@ -85,7 +85,9 @@ Their auxiliary loader saves `t0-t3`, original `t9` and the hook return address.
 It chooses the gate from the callsite before restoring those registers.
 It dispatches before modifying `a0-a2`, which contain live original locals.
 The original boost branch-likely delay slot and the brake path's `a3 = 5`
-assignment are reproduced explicitly.
+assignment are reproduced explicitly. The 6DOF brake shortcut also initializes
+`t2 = 0x80170000`, normally set at `0x800b2cc0`, because the shared brake tail
+uses it to read `gBoostButton`. Skipping that setup crashes on C-down.
 
 The cartridge Multilock module, loader and ABI are described in
 [docs/n64-multilock.md](../../docs/n64-multilock.md).
