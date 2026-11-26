@@ -56,9 +56,10 @@ make test-rom-reverse
 make play-rom-reverse
 ```
 
-The five emulator checks can also run independently:
+The six emulator checks can also run independently:
 
 ```sh
+node tools/check_reverse_visuals_rom.mjs --rom build/rom/starwolf64-reverse.z64 --expect-cloud-canopy
 node tools/check_reverse_controls_rom.mjs --rom build/rom/starwolf64-reverse.z64 --skip-intro --hold-entry
 node tools/check_reverse_rom.mjs --rom build/rom/starwolf64-reverse.z64
 node tools/check_reverse_venom_rom.mjs --rom build/rom/starwolf64-reverse.z64
@@ -108,3 +109,30 @@ The original ROM passed that toggle check; the gating behavior is unchanged.
 The held-C-down entry failure is reproducible, but this does not establish that
 every intermittent hardware loading failure has the same cause. The corrected
 cartridge still needs a physical-console retest.
+
+## Cartridge ship rendering (November 26)
+
+The map/menu Wolfen now uses the existing articulated ship's hull textures and
+all 103 hull triangles. Its previous static fallback used vertex colors without
+textures. The builder bakes the skeleton transforms, preserves shared wing-root
+vertices, and relocates the textures into the map asset. This adds 22,800 bytes;
+the build checks all 44 scene layouts against available memory.
+
+Wingmen retain detailed rendering beyond the original distance cutoff, matching
+the native renderer. Existing boss and unsupported-level fallbacks remain.
+Venom already selected the detailed model regardless of distance, so this change
+does not improve every friendly Wolfen appearance.
+
+The reused cloud opening now selects the original cloud canopy rendering pass
+on Venom, including its animated reflection texture. The cartridge previously
+selected this pass only on Corneria. The hook preserves Corneria and restricts
+the Venom addition to the cloud phase, after the original game/intro checks.
+It stops applying before arrival and battle.
+
+The visual check boots through controller input, captures the map and complete
+intro, and observes emitted display lists without changing RAM. It verifies
+that the reflection pass appears in the close-up and ends by battle. Screenshots
+confirm the textured map ship. The combined ROM also passes held-C-down mission
+entry, braking, flight-mode toggles, and boost checks. These checks establish the
+rendering change, not a physical-hardware flicker fix: the reported intro canopy
+flickering still needs a console retest.

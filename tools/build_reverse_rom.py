@@ -61,9 +61,10 @@ def main():
             raise subprocess.CalledProcessError(result.returncode,cmd)
         return result.stdout
     adapters=[]
-    for name in ('map-port','venom_source','titania','radio'):
+    for name in ('map-port','venom_source','titania','radio','ships'):
         spec=importlib.util.spec_from_file_location('reverse_'+name,source/(name+'.py'))
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        if name == 'ships': report['ship_visuals'] = module.upgrade_map_ship(rom)
         adapters.append(module.prepare(ROOT,campaign/name,original))
     hooks=[h for a in adapters for h in a.get('hooks',[])]
     for h in hooks:
