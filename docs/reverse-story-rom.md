@@ -45,6 +45,13 @@ campaign builds change docking completion to return to the reversed map.
 
 The cartridge now uses the native radio portrait and allegiance logic, including Venom's Star Fox rivals, and restores the original text-color instruction block so that this logic controls the shared color flag. Titania retains its custom native dialogue rendering.
 
+## Record automated playthroughs
+
+Use `make record-rom-reverse` to record the title/map, full Venom intro, and a
+short controller sequence. It saves screenshots, MP4, GIF, and an HTML playback
+page in `build/recordings/`. See [the recording guide](record-reverse-rom.md)
+for custom input scripts, timing, and limitations.
+
 ## Verify routes and missions
 
 `make check-reverse-routes` compares every connection, path color, and warp length with the vanilla checkpoint, checks all complete paths, and writes `build/reverse-story/routes.json`. The ROM build runs this comparison before compiling.

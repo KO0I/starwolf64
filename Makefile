@@ -59,7 +59,7 @@ test-rom-6dof-allrange: rom-6dof
 localsite:
 	"$(PYTHON)" -B tools/wasm/localsite.py --port "$(SITE_PORT)" --https-port "$(SITE_HTTPS_PORT)" --cache "$(WASM_CACHE)"
 
-.PHONY: rom-reverse test-rom-reverse play-rom-reverse rom-bolse test-rom-bolse play-rom-bolse check-reverse-routes
+.PHONY: rom-reverse test-rom-reverse play-rom-reverse record-rom-reverse rom-bolse test-rom-bolse play-rom-bolse check-reverse-routes
 
 # Bolse's audited input precedes the separate Multilock patch.
 $(ROM_OUT)/6dof/starwolf64-flight.z64:
@@ -75,6 +75,9 @@ test-rom-reverse: rom-reverse
 	"$(NODE)" tools/check_reverse_venom_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
 	"$(NODE)" tools/check_reverse_titania_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
 	"$(NODE)" tools/check_reverse_endings_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+
+record-rom-reverse: rom-reverse
+	"$(NODE)" tools/record_reverse_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --gif
 
 play-rom-reverse: rom-reverse
 	"$(NODE)" tools/serve_bolse_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --campaign reverse
