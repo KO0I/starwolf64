@@ -6,6 +6,12 @@ The public site contains the engine, extractor, and a mod recipe. It contains no
 
 The browser edition includes the current Wolf, Panther, Krystal, Kami, and Vitzy assets, crew HUD, Medusa updates, and Panther title-eye correction. It applies the Starwolf [dialogue-blip add-on](../docs/dialogue-blips.md) after the character mod. Blips use the native audio sequence timing and voice-volume setting. Expert mode uses Vitzy's voice, and the prologue plays the full reversed narration. The older PCM chatter mixer is suppressed while the blip add-on is active.
 
+## marain flavor text
+
+Native and WASM builds have marain glyphs for flavor text authored later. ROM builds and ROM worktrees exclude marain. Content chooses the script explicitly per message. Existing dialogue, menus, and controls keep their current behavior.
+
+The alphabet is in [`assets/marain/alphabet.json`](../assets/marain/alphabet.json). Run `python3 -B tools/marain_text.py` to regenerate glyph data, or use `--encode` with case-sensitive phoneme keys to produce an explicit message array. Those internal keys distinguish sounds; they are not Latin capitalization. No flavor dialogue is supplied yet.
+
 ## Build the browser edition
 
 Prepare the pinned toolchain once:
