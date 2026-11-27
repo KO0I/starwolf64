@@ -2044,6 +2044,10 @@ void ActorAllRange_Update(ActorAllRange* this) {
             this->fwork[4] = CLAMP(this->fwork[4], -10000.0f, 10000.0f);
             this->fwork[6] = CLAMP(this->fwork[6], -10000.0f, 10000.0f);
         }
+        /* Reciprocal pursuit must not amplify both ships' base speeds each frame. */
+        if (this->state == STATE360_2) {
+            this->fwork[1] = MIN(this->fwork[1], 50.0f);
+        }
     }
 
     if (sp104 != 0) {

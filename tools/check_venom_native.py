@@ -14,6 +14,7 @@ import gdb, json, subprocess, re
 OUT = OUTPUT_PATH
 skip_opening = SKIP_OPENING_MODE
 arena_only = ARENA_ONLY_MODE
+pursuit_only = PURSUIT_ONLY_MODE
 cloud_draws = 0
 cloud_wingmen_drawn = set()
 rivals_verified = False
@@ -191,6 +192,58 @@ def verify_arena_returns():
                 distance = abs(float(val(actor+'.obj.pos.'+axis)))
                 assert distance < 12500, ('ship failed to return to arena', index, axis, sign, distance)
         report['arena_boundary_returns'] = 8
+    finally:
+        for address, data in saved: inferior.write_memory(address, data)
+
+def verify_pursuit_speeds():
+    inferior = gdb.selected_inferior()
+    saved = [(int(val('&'+name)), bytes(inferior.read_memory(int(val('&'+name)), num('sizeof('+name+')'))))
+             for name in ('gActors', 'gPlayer', 'gPlayerShots', 'gGameFrameCount', 'gCurrentLevel', 'gLevelPhase')]
+    try:
+        # Two opponents can pursue each other for a sustained interval without closing.
+        # Hold their separation to isolate the real chase controller from boundary steering.
+        for index, target, x in ((1,5,-4000),(5,1,4000)):
+            actor = 'gActors[%d]'%index
+            for field, value in (('state',2),('aiIndex',target),('obj.pos.x',x),('obj.pos.y',650),
+                                 ('obj.pos.z',0),('fwork[0]',40),('fwork[1]',40),('fwork[9]',0),
+                                 ('fwork[10]',0),('timer_0C0',1000),('timer_0C2',1000),
+                                 ('iwork[16]',0),('iwork[17]',0),('iwork[4]',0)):
+                setv(actor+'.'+field,value)
+        peaks = {1:40.0,5:40.0}
+        for tick in range(120):
+            setv('gGameFrameCount', 'gGameFrameCount + 1')
+            for index in (1,5):
+                actor = 'gActors[%d]'%index
+                call('(void)ActorAllRange_Update(&'+actor+')')
+                check(actor+'.state == 2')
+                peaks[index] = max(peaks[index],float(val(actor+'.fwork[0]')))
+        print('PURSUIT_SPEED_PEAKS '+json.dumps(peaks),flush=True)
+        assert max(peaks.values()) <= 50.01, ('mutual pursuit accelerates beyond normal chase speed',peaks)
+        # Close pursuit must not inherit an already excessive target speed either.
+        setv('gActors[1].obj.pos.x',3500)
+        setv('gActors[5].fwork[0]',120)
+        call('(void)ActorAllRange_Update(&gActors[1])')
+        check('gActors[1].fwork[1] <= 50')
+        # Ordinary slowdown is still available when catching a normal-speed opponent.
+        setv('gActors[5].fwork[0]',40)
+        call('(void)ActorAllRange_Update(&gActors[1])')
+        check('gActors[1].fwork[1] == 35')
+        # Temporary boost remains separate from the base pursuit speed.
+        setv('gActors[1].obj.pos.x',-4000)
+        setv('gActors[1].fwork[9]',20)
+        setv('gActors[1].fwork[10]',20)
+        call('(void)ActorAllRange_Update(&gActors[1])')
+        check('gActors[1].fwork[9] > 0')
+        speed = sum(float(val('gActors[1].vel.'+axis))**2 for axis in 'xyz')**.5
+        assert speed > float(val('gActors[1].fwork[0]'))+10, speed
+        # The stock campaign keeps its existing pursuit behavior.
+        setv('gCurrentLevel','LEVEL_FORTUNA')
+        setv('gActors[5].fwork[0]',120)
+        call('(void)ActorAllRange_Update(&gActors[1])')
+        check('gActors[1].fwork[1] == 130')
+        report['pursuit_speeds'] = {'ticks':120,'allied_peak':peaks[1],'enemy_peak':peaks[5],
+                                    'close_target_bounded':True,'slowdown_preserved':True,
+                                    'temporary_boost_preserved':True,'stock_pursuit_preserved':True}
     finally:
         for address, data in saved: inferior.write_memory(address, data)
 
@@ -423,6 +476,10 @@ while frames < 4200:
     elif phase == 'battle_wait' and num('gVenomMissionPhase == VENOM_STAR_FOX_BATTLE'):
         check('gPlayer[0].state == PLAYERSTATE_ACTIVE && gLaserStrength[0] == LASERS_TWIN')
         for i in range(4,8): check('gActors[%d].health == 100'%i)
+        if pursuit_only:
+            verify_pursuit_speeds()
+            open(OUT + '/result.json','w').write(json.dumps(report, indent=2) + '\n')
+            break
         verify_rival_targeting()
         if arena_only:
             verify_arena_returns()
@@ -602,10 +659,11 @@ def main():
     parser.add_argument('--native-build', type=Path, required=True, help='Existing native build with prepared game archives')
     parser.add_argument('--executable', type=Path, default=ROOT/'build/venom-preview/Starship')
     parser.add_argument('--skip-opening', action='store_true', help='Check Start-button skipping of clouds and descent')
+    parser.add_argument('--pursuit-only', action='store_true', help='Check sustained mutual pursuit, slowdown and boost speeds')
     parser.add_argument('--arena-only', action='store_true', help='Check boundary returns in isolation from campaign fixtures')
     args = parser.parse_args()
     assets = args.native_build.resolve()
-    output = ROOT/('build/venom-arena-check' if args.arena_only else 'build/venom-check-skip' if args.skip_opening else 'build/venom-check')
+    output = ROOT/('build/venom-pursuit-check' if args.pursuit_only else 'build/venom-arena-check' if args.arena_only else 'build/venom-check-skip' if args.skip_opening else 'build/venom-check')
     output.mkdir(parents=True, exist_ok=True)
     session = Path(tempfile.mkdtemp(prefix='session-', dir=output))
     (session/'mods').mkdir()
@@ -617,7 +675,7 @@ def main():
                 (session/'mods'/mod.name).symlink_to(mod)
     script = output/'probe.gdb'
     script.write_text('set pagination off\nset confirm off\nset print thread-events off\nset debuginfod enabled off\npython\n' +
-                      PROBE.replace('OUTPUT_PATH', repr(str(output))).replace('SKIP_OPENING_MODE', repr(args.skip_opening)).replace('ARENA_ONLY_MODE', repr(args.arena_only)) + '\nend\nquit 0\n')
+                      PROBE.replace('OUTPUT_PATH', repr(str(output))).replace('SKIP_OPENING_MODE', repr(args.skip_opening)).replace('ARENA_ONLY_MODE', repr(args.arena_only)).replace('PURSUIT_ONLY_MODE', repr(args.pursuit_only)) + '\nend\nquit 0\n')
     env = dict(os.environ, SHIP_HOME=str(session), SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1')
     (output/'result.json').unlink(missing_ok=True)
     with (output/'engine.log').open('w') as log:
