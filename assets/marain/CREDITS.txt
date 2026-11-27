@@ -1,0 +1,18 @@
+marain glyph support for future flavor text
+
+The 32 nine-bit glyph encodings come from Amber Harrington's existing
+community dictionary: https://chipchirp.digital/marain/
+marain is Iain M. Banks's fictional language. No third-party font is bundled.
+
+Flavor text must be authored explicitly. No global language setting, title
+shortcut, automatic translation, or new dialogue is installed. Glyph keys
+are case-sensitive phonemes. Printed Latin references use lowercase marain.
+
+Regenerate font data: python3 -B tools/marain_text.py
+Encode an authored key string: python3 -B tools/marain_text.py --encode KEYS
+Native rendering check: python3 -B tools/check_marain_native.py
+
+Codes 0x1000 through 0x101f select the glyphs in glyph_order. Existing
+Message_DisplayText and custom-dialogue paths accept those explicit codes.
+Glyph support is limited to native and WASM builds. ROM output and ROM
+worktrees intentionally exclude marain.

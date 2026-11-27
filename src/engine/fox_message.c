@@ -5,6 +5,8 @@
 
 extern u8 sVolumeSettings[3];
 
+#include "marain_data.inc"
+
 u16* Message_PtrFromId(u16 msgId) {
     s32 i;
     MsgLookup* lookup = (MsgLookup*) LOAD_ASSET(gMsgLookup);
@@ -85,11 +87,18 @@ s32 Message_GetCharCount(u16* msgPtr) {
 }
 
 void Message_DisplayChar(Gfx** gfxPtr, u16 msgChar, s32 xpos, s32 ypos) {
-    gDPLoadTextureBlock_4b((*gfxPtr)++, gTextCharTextures[msgChar >> 2], G_IM_FMT_CI, 16, 13, msgChar % 4U,
-                           G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK, G_TX_NOMASK, G_TX_NOLOD,
-                           G_TX_NOLOD);
-    gSPWideTextureRectangle((*gfxPtr)++, xpos << 2, ypos << 2, (xpos + 13) << 2, (ypos + 13) << 2, G_TX_RENDERTILE, 64,
-                            0, 1024, 1024);
+    if (msgChar >= MARAIN_GLYPH_BASE && msgChar < MARAIN_GLYPH_BASE + MARAIN_GLYPH_COUNT) {
+        u16 glyph = msgChar - MARAIN_GLYPH_BASE;
+        gDPLoadTextureBlock_4b((*gfxPtr)++, sMarainGlyphs[glyph >> 2], G_IM_FMT_CI, 16, 13, glyph % 4U,
+                             G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK,
+                             G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    } else {
+        gDPLoadTextureBlock_4b((*gfxPtr)++, gTextCharTextures[msgChar >> 2], G_IM_FMT_CI, 16, 13, msgChar % 4U,
+                             G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMIRROR | G_TX_WRAP, G_TX_NOMASK,
+                             G_TX_NOMASK, G_TX_NOLOD, G_TX_NOLOD);
+    }
+    gSPWideTextureRectangle((*gfxPtr)++, xpos << 2, ypos << 2, (xpos + 13) << 2, (ypos + 13) << 2,
+                            G_TX_RENDERTILE, 64, 0, 1024, 1024);
 }
 
 bool Message_DisplayText(Gfx** gfxPtr, u16* msgPtr, s32 xPos, s32 yPos, s32 len) {
