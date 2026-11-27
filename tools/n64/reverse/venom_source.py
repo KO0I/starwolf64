@@ -176,7 +176,14 @@ s32 VenomN64_MessageId(u16* message) {
 #define gCurrentLevel LEVEL_VENOM_2
 #define gLevelMode LEVELMODE_ALL_RANGE
 ''' + sector_path + ai + '\n#undef gCurrentLevel\n#undef gLevelMode\n'
+    # Stock Radio_PlayMessage sets layout; the native port moved it into its draw path.
+    positions = function(radio_source, 'Radio_CalculatePositions')
+    positions = positions.replace('Radio_CalculatePositions', 'VenomN64_RadioPositions')
+    positions = positions.replace('CVarGetInteger("gRadioCommBox.expand", 0)', '0')
+    positions = re.sub(r'OTRGetRectDimensionFromLeftEdgeOverride\(([^()]*)\)', r'\1', positions)
     radio_play = function(radio_source, 'Radio_PlayMessage').replace('void Radio_PlayMessage(', 'void VenomN64_RadioPlayMessage(')
+    radio_play = positions + radio_play.replace('    gRadioState = 100;',
+                                                '    VenomN64_RadioPositions();\n    gRadioState = 100;')
     title = function(hud, 'HUD_TitleCard_Draw').replace('HUD_TitleCard_Draw', 'VenomN64_TitleCardDraw')
     title = title.replace('SETUPDL_76_OPTIONAL', 'SETUPDL_76')
     title = title.replace('    Lib_TextureRect_IA8(&gMasterDisp, sLevelTitleCard[levelIdx].titleCardTex, sLevelTitleCard[levelIdx].titleCardWidth,\n                        sLevelTitleCard[levelIdx].titleCardHeight, x2, y2, 1.0f, 1.0f);',

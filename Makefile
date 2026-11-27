@@ -69,6 +69,7 @@ rom-reverse: $(BOLSE_INPUT)
 	"$(PYTHON)" -B tools/build_reverse_rom.py --input-rom "$(BOLSE_INPUT)" --output "$(ROM_OUT)/starwolf64-reverse.z64" --build-dir "$(ROM_OUT)/reverse" --toolchain "$(N64_TOOLCHAIN)"
 
 test-rom-reverse: rom-reverse
+	"$(NODE)" tools/check_reverse_radio_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
 	"$(NODE)" tools/check_reverse_visuals_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --expect-cloud-canopy
 	"$(NODE)" tools/check_reverse_controls_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --skip-intro --hold-entry
 	"$(NODE)" tools/check_reverse_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"

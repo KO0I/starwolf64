@@ -63,9 +63,10 @@ make test-rom-reverse
 make play-rom-reverse
 ```
 
-The six emulator checks can also run independently:
+The seven emulator checks can also run independently:
 
 ```sh
+node tools/check_reverse_radio_rom.mjs --rom build/rom/starwolf64-reverse.z64
 node tools/check_reverse_visuals_rom.mjs --rom build/rom/starwolf64-reverse.z64 --expect-cloud-canopy
 node tools/check_reverse_controls_rom.mjs --rom build/rom/starwolf64-reverse.z64 --skip-intro --hold-entry
 node tools/check_reverse_rom.mjs --rom build/rom/starwolf64-reverse.z64
@@ -143,3 +144,20 @@ confirm the textured map ship. The combined ROM also passes held-C-down mission
 entry, braking, flight-mode toggles, and boost checks. These checks establish the
 rendering change, not a physical-hardware flicker fix: the reported intro canopy
 flickering still needs a console retest.
+
+## Cartridge dialogue placement (November 26)
+
+The cartridge adapter now initializes dialogue positions when an accepted radio
+message starts. The original US 1.1 message function performed this setup; the
+native source moved it to `Radio_CalculatePositions` in its drawing path. Importing
+the native message function while keeping the cartridge text renderer omitted
+that setup, leaving the portrait, text origin, and box width at zero. Speaker
+names still drew at their normal location, detached from the rest of the dialogue.
+
+The adapter compiles the native position helper for the cartridge's fixed 4:3
+viewport and calls it before starting the message state machine. It preserves
+the native gameplay, title, and ending layouts. The regression check observes
+the first naturally triggered intro message without writing RAM. The previous
+ROM fails with all layout values zero; the corrected ROM uses portrait (26,178),
+box (74,178), text (79,180), and horizontal box scale 4.53. The speaker name stays
+at (73,173), above the text box. Before/after screenshots accompany the check.
