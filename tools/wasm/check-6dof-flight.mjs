@@ -71,7 +71,7 @@ export async function checkSixDofFlight({value, sleep, call, output}) {
   const messageOnIndicator=await checkAssistIndicator(true,false,"c-right-message-on");
   await pad();await frames(60);
   const captureHud=async(name,current,visible)=>{
-    const box=await value(`(()=>{const r=document.getElementById('canvas').getBoundingClientRect(),frame=window.frameElement?.getBoundingClientRect();return{x:r.x+(frame?.x??0)+window.top.scrollX+(160-24)*r.width/320,y:r.y+(frame?.y??0)+window.top.scrollY+(66-25)*r.height/240,width:48*r.width/320,height:55*r.height/240,scale:1};})()`);
+    const box=await value(`(()=>{const r=document.getElementById('canvas').getBoundingClientRect(),frame=window.frameElement?.getBoundingClientRect();return{x:r.x+(frame?.x??0)+window.top.scrollX+(160-24)*r.width/320,y:r.y+(frame?.y??0)+window.top.scrollY+(198-25)*r.height/240,width:48*r.width/320,height:55*r.height/240,scale:1};})()`);
     const shot=await call('Page.captureScreenshot',{format:'png',clip:box});
     await writeFile(resolve(output,name+'.png'),Buffer.from(shot.data,'base64'));
     // The default renderer enables sRGB output for these linear primitive colors.

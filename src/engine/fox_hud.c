@@ -3678,7 +3678,7 @@ static void HUD_AttitudeSpan(s32 left, s32 right, s32 y) {
 }
 
 static void HUD_AttitudeIndicator_Draw(void) {
-    const s32 centerX = 160, centerY = 66, radius = 19;
+    const s32 centerX = 160, centerY = 198, radius = 19;
     Player* player = &gPlayer[gPlayerNum];
     if (!Player_Uses6DOF(player) || (player->form != FORM_ARWING) ||
         (player->state != PLAYERSTATE_ACTIVE) || (gLevelMode == LEVELMODE_TURRET) ||
