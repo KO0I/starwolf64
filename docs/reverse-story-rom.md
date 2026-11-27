@@ -2,7 +2,7 @@
 
 Use `/home/amber/proj/Starship-rom-reverse` on `rom/reverse-story` for reverse-story cartridge development.
 
-Campaign source connections follow vanilla in reverse, including both Venom exits, every branch, and both warps. The default blue route is Venom → Bolse → Titania → Sector X → Fortuna → Meteo → Corneria. Other missions retain their existing behavior until their reverse-story versions are added.
+Campaign source connections follow vanilla in reverse, including both Venom exits, every branch, and both warps. Venom defaults to Bolse for every mission result; Area 6 remains selectable through Change Course. The default blue route is Venom → Bolse → Titania → Sector X → Fortuna → Meteo → Corneria. Other missions retain their existing behavior until their reverse-story versions are added.
 
 ## Build the N64 campaign
 

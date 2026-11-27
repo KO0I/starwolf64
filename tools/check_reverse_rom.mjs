@@ -168,7 +168,7 @@ try{
     for(let planet=0;planet<15;planet++){
       const exits=routes.filter(r=>r.start===planet);if(!exits.length)continue;
       for(let outcome=0;outcome<3;outcome++){
-        const expected=outcome===2?(exits.find(r=>r.type>=3)||exits[0]):outcome===1&&exits.length>1?exits[1]:exits[0];
+        const expected=planet===planetId.PLANET_VENOM?exits.find(r=>r.end===planetId.PLANET_BOLSE):outcome===2?(exits.find(r=>r.type>=3)||exits[0]):outcome===1&&exits.length>1?exits[1]:exits[0];
         const s=await stageCompletion(planet,outcome);
         assert.equal(s.next,expected.end,'Wrong next planet for '+planetNames[planet]+' outcome '+outcome);
         assert.deepEqual(s.routes,routes,'Route table changed on map reload');
@@ -178,7 +178,7 @@ try{
     console.log('PASS '+report.route_outcomes.length+' staged mission outcomes');
 
     report.route_choice=[];
-    for(const planet of [2,7]){
+    for(const planet of [13,2,7]){
       const exits=routes.filter(r=>r.start===planet);
       await stageCompletion(planet,0);
       await until(s=>s.game===4&&s.map===3,'Map travel animation did not finish',60000);
@@ -203,7 +203,7 @@ try{
       report.route_choice.push({planet:planetNames[planet],destinations:destinations.map(p=>planetNames[p]),retry:retried});
     }
     report.route_scenarios_passed=true;
-    console.log('PASS three-way route choice and retry for Bolse and Macbeth');
+    console.log('PASS route choice and retry for Venom, Bolse and Macbeth');
   }
   report.core_settings=await evaluate('EJS_emulator.getCoreSettings()');
   report.passed=true;

@@ -78,6 +78,8 @@ def route_checks():
         for status in ('MISSION_COMPLETE', 'MISSION_ACCOMPLISHED', 'MISSION_WARP'):
             path = num('Map_DefaultRouteId((PlanetId)%d, %s)'%(origin,status))
             assert edges[path][0] == origin
+            if origin == num('PLANET_VENOM'):
+                assert edges[path][1] == num('PLANET_BOLSE')
         setv('gCurrentLevel', 'LEVEL_CORNERIA')
         setv('sCurrentPlanetId', origin)
         call('(void)Map_CurrentLevel_Setup()')

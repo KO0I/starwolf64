@@ -465,6 +465,9 @@ static s32 Map_NextRouteId(PlanetId planet, s32 previousPath) {
 
 static s32 Map_DefaultRouteId(PlanetId planet, MissionStatus status) {
     s32 first = Map_NextRouteId(planet, -1);
+    if (planet == PLANET_VENOM) {
+        return first;
+    }
     if (status == MISSION_WARP) {
         for (s32 i = 0; i < ARRAY_COUNT(sPaths); i++) {
             if ((sPaths[i].start == planet) && Map_PathIsWarp(i)) {
