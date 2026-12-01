@@ -70,3 +70,5 @@ mods*/
 
 # Generated soundtrack exports and intermediate audio
 /exports/
+
+!tools/build_intro_cards.py

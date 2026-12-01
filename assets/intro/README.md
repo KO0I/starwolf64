@@ -1,0 +1,56 @@
+# Opening cards
+
+The shared startup sequence runs after the original boot logo/save check and
+before the normal title intro. It runs once per boot, including a soft reset.
+Returning to the title from a game does not replay it.
+
+The disclaimer reads:
+
+> THE FOLLOWING IS A NON-PROFIT, FAN-BASED PARODY, AND IS IN NO WAY AFFILIATED WITH NINTENDO CO.
+
+At 30 game updates per second:
+
+| Frames | Display |
+| --- | --- |
+| 0–179 | Disclaimer (six seconds) |
+| 180–209 | ROMhack provided by: |
+| 210–239 | Heading and CHIP |
+| 240–269 | Heading, CHIP and CHIRP |
+| 270 | Continue into the existing title intro |
+
+Native and WASM compile `src/engine/intro_cards.inc` into the shared game loop.
+The cartridge uses the same textures/drawing code in a startup-only payload
+loaded with `ast_logo`. The original logo bytes, save handling, title scenes,
+and gameplay remain in place. Textures are drawn in 2 KiB strips for N64 TMEM.
+
+`tools/build_intro_cards.py` typesets the text using Noto Sans, then emits the
+preview PNGs and IA8 C arrays. To regenerate after an artwork or timing change:
+
+```sh
+python3 -B tools/build_intro_cards.py
+python3 -B tools/intro_cards_rom.py --compile
+```
+
+Compilation uses the existing `/opt/libdragon/bin` toolchain. Normal ROM builds
+use the checked-in payload and validate its source and binary hashes; they do
+not need this toolchain just to add the cards. Final Wolfen, standard/6DOF,
+Bolse, and reverse-story builders install the payload. `--no-intro-cards` on
+the Wolfen builder is for intermediate ROMs consumed by audited gameplay builds.
+Those final builders add the cards after their own patches and reserve the full
+injected module images, including zero-filled data.
+
+`tools/sync_intro_cards.py --all-worktrees` preflights propagation; `--apply`
+updates only the intro additions and saves backups under `build/intro-cards`.
+It does not rebuild, publish, or commit those versions.
+
+Validation tools in the integration worktree:
+
+```sh
+python3 -B tools/check_intro_cards_native.py
+node tools/check_intro_cards_rom.mjs --rom build/intro-cards/preview.z64 --output build/intro-cards/rom-check
+node tools/wasm/check-webgl.mjs --game --preloaded --output build/intro-cards/wasm-check
+```
+
+Native and cartridge checks capture all four display stages and require the
+normal title scene afterward. Cartridge screenshots are emulator evidence;
+physical N64 testing has not been performed.
