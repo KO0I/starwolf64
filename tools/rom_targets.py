@@ -35,7 +35,7 @@ def main():
             work = output / "standard"
             assets = work / "starwolf64-assets.z64"
             voices = work / "dialogue-blips"
-            run("build_wolfen.py", "--native", work / "wolfen.o2r", "--browser", assets)
+            run("build_wolfen.py", "--no-intro-cards", "--native", work / "wolfen.o2r", "--browser", assets)
             run("voice_blips.py", "build", "--game-set", "starwolf64", "--targets", "rom",
                 "--input-rom", assets, "--output", voices)
             latest = json.loads((voices / "latest.json").read_text())
