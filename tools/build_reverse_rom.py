@@ -214,6 +214,8 @@ SECTIONS {{
         start=append(raw);struct.pack_into('>4I',rom,TABLE+index*16,virtual,start,start+len(raw),0)
     assert len(rom)<=32*1024*1024
     rom.extend(bytes(32*1024*1024-len(rom)))
+    from intro_cards_rom import patch as patch_intro_cards
+    patch_intro_cards(rom, reserved_end=module_rom+len(image))
     struct.pack_into('>II',rom,0x10,*calculate_crcs(rom))
     args.output.parent.mkdir(parents=True,exist_ok=True)
     staging=args.output.with_suffix('.z64.tmp')

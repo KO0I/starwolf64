@@ -316,6 +316,8 @@ PROVIDE(ceilf = 0x8001FE98);
     patch_word(rom,0xA3998,0x8DEF7C94,0x240F0004)
     if len(rom)>32*1024*1024:raise ValueError("Bolse cartridge exceeds 32 MiB")
     rom.extend(bytes(32*1024*1024-len(rom)))
+    from intro_cards_rom import patch as patch_intro_cards
+    patch_intro_cards(rom, reserved_end=module_rom+len(image))
     struct.pack_into(">II",rom,0x10,*calculate_crcs(rom))
     args.output.parent.mkdir(parents=True,exist_ok=True)
     staging=args.output.with_suffix(".z64.tmp")

@@ -77,3 +77,5 @@ mods*/
 !tools/build_bolse_rom.py
 
 !tools/build_reverse_rom.py
+
+!tools/build_intro_cards.py
