@@ -67,3 +67,5 @@ mods*/
 !tools/build_crew_chatter.py
 
 !assets/audio/chatter/bank.bin
+
+!tools/build_intro_cards.py

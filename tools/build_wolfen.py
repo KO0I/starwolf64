@@ -703,6 +703,8 @@ def main():
     parser.add_argument('--native', type=Path, default=ROOT / 'build-cmake/mods/wolfen.o2r')
     parser.add_argument('--browser', type=Path, default=ROOT / 'browser/wolfen.z64')
     parser.add_argument('--check', action='store_true', help='Regenerate in memory and verify the installed outputs')
+    parser.add_argument('--no-intro-cards', action='store_true',
+                        help='Intermediate ROM only; final gameplay builds install the opening cards')
     args = parser.parse_args()
     original = args.rom.read_bytes()
     if hashlib.sha1(original).hexdigest() != ROM_SHA1:
@@ -732,6 +734,9 @@ def main():
                       (ROOT / 'build-cmake/mods/wolfen.o2r').resolve() else args.native.with_suffix('.characters.json'))
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_text(__import__('json').dumps(reviewed.report(), indent=2) + '\n')
+        if not args.no_intro_cards:
+            from intro_cards_rom import patch as patch_intro_cards
+            patch_intro_cards(rom)
         browser_page = ROOT / 'browser/index.html'
         default_browser = args.browser.resolve() == (ROOT / 'browser/wolfen.z64').resolve()
         # EmulatorJS caches ROMs by URL and byte count. These builds are all
