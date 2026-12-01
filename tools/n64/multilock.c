@@ -68,7 +68,7 @@ static void clearLocks(void) {
     ML_State.sweepReady=0;
     gChargeTimers[0]=0;
 }
-static void reset(void) {
+void ML_ResetCampaign(void) {
     clearLocks();
     ML_State.capacity=1;
 }
@@ -125,28 +125,27 @@ void ML_ItemPickup_Update(MLItem *item) {
         upgrade();
     }
 }
+int32_t ML_EnemyDropId(int32_t slot, int32_t id) {
+    if (ML_State.capacity < 3 && supported() &&
+        ((id == ML_RING && Rand_ZeroOne() < 0.2f) || (id == ML_LASERS && gLaserStrength[0] == 2))) {
+        ML_State.items[slot] = 1;
+        gItems[slot].unk50 = 90;
+        return ML_BOMB;
+    }
+    return id;
+}
 void ML_func_enmy_800660F0(MLActor *actor) {
-    if(supported() && ML_State.capacity<3) {
-        for(int32_t i=0;i<20;i++) {
-            MLItem *item=&gItems[i];
-            if(item->obj.status) continue;
-            int32_t id=D_enmy_800CFDF4[actor->itemDrop];
-            if((id==ML_RING && Rand_ZeroOne()<0.2f) ||
-               (id==ML_LASERS && gLaserStrength[0]==2)) {
-                ML_Item_Initialize(item);
-                item->obj.status=ML_INIT;
-                item->obj.id=ML_BOMB;
-                item->obj.pos=actor->obj.pos;
-                item->timer4A=8;
-                item->unk50=90;
-                ML_State.items[i]=1;
-                Object_SetInfo(&item->info,ML_BOMB);
-                return;
-            }
-            break;
+    int32_t slot;
+    for (slot = 0; slot < 20 && gItems[slot].obj.status; slot++) {}
+    Original_func_enmy_800660F0(actor);
+    if (slot < 20 && gItems[slot].obj.status == ML_INIT) {
+        MLItem *item = &gItems[slot];
+        int32_t id = ML_EnemyDropId(slot, item->obj.id);
+        if (id != item->obj.id) {
+            item->obj.id = id;
+            Object_SetInfo(&item->info, id);
         }
     }
-    Original_func_enmy_800660F0(actor);
 }
 int32_t ML_Player_CanLockOn(int32_t playerNum) {
     if(ML_Enabled(playerNum)) return ML_Prune()<(int32_t)ML_State.capacity;
@@ -309,19 +308,19 @@ void ML_PlayerShot_ApplyDamageToActor(MLShot *shot,MLActor *actor,int32_t hitInd
     if(managed) restoreTimers(saved,count);
 }
 void ML_Player_Down(void *player) {
-    if(PI(player,0x1c4)==0) reset();
+    if(PI(player,0x1c4)==0) ML_ResetCampaign();
     Original_Player_Down(player);
 }
 void ML_Player_Update(void *player) {
-    if(PI(player,0x1c4)==0 && PI(player,0x1c8)==4 && ML_State.capacity>1) reset();
+    if(PI(player,0x1c4)==0 && PI(player,0x1c8)==4 && ML_State.capacity>1) ML_ResetCampaign();
     Original_Player_Update(player);
 }
 void ML_Player_Initialize(void *player) {
-    if(gClearPlayerInfo && !gVersusMode) reset();
+    if(gClearPlayerInfo && !gVersusMode) ML_ResetCampaign();
     Original_Player_Initialize(player);
 }
 void ML_Play_Setup(void) {
-    if(gClearPlayerInfo && !gVersusMode) reset();
+    if(gClearPlayerInfo && !gVersusMode) ML_ResetCampaign();
     Original_Play_Setup();
 }
 void ML_Play_ClearObjectData(void) {

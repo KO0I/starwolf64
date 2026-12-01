@@ -14,6 +14,8 @@ The output is `build/rom/starwolf64-reverse.z64`. 6DOF starts enabled, and the c
 
 The cartridge boots through the normal title and campaign menus into Venom. It links the native reverse map, Venom cloud opening and rival battle, outward escape, Bolse habitat and docking, and Titania vehicle selection and mission branches. Bolse and Area 6 return to the reversed map; Corneria leads to the ending. There are no LAN multiplayer changes.
 
+The blue **M** power-up adds one charge-shot lock, up to three targets. Defeated Bolse station defenders can drop one. While below the cap, 20% of enemy silver-ring drops and every enemy laser upgrade dropped at hyper lasers become M pickups. The final available lock number is yellow. Death or a new campaign restores one lock. See [Multilock controls](n64-multilock.md).
+
 The adapters compile mission functions from the native sources against the original cartridge's structures. Original assets and the authored Titania portraits reside in Expansion Pak memory. The build checks every patched instruction, keeps the Bolse and campaign memory regions separate, and rejects an image that exceeds 8 MiB.
 
 The local worktree contains a private copy of Bolse's existing audited 6DOF input at `build/rom/6dof/starwolf64-flight.z64`, SHA-256 `023a3a5487f1631f905aec9b98233d447699f2219766a98fa750425432502db9`. To use that audited input from another location:

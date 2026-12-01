@@ -22,7 +22,10 @@ s32 VenomN64_MessageId(u16*);
 extern s32 D_ending_80196D00;
 
 void Reverse_OriginalPlayerSetup(Player*);
-void Reverse_OriginalPlayerUpdate(Player*);
+void ML_Player_Update(void*);
+void ML_ResetCampaign(void);
+s32 ML_EnemyDropId(s32 slot, s32 itemId);
+extern s32 (*gBolseEnemyDropId)(s32 slot, s32 itemId);
 void Reverse_OriginalObjectUpdate(void);
 void Reverse_OriginalRadioDraw(void);
 void Reverse_OriginalHudDraw(void);
@@ -35,16 +38,11 @@ s32 Reverse_OriginalMessageId(u16*);
 void Reverse_ResetCampaign(void) {
     gVenomMissionPhase = VENOM_CLOUD_OPENING;
     ReverseTitania_Reset();
-    /* The inherited cartridge's Multilock ABI starts with magic/capacity/count. */
-    volatile u32* weapon = (volatile u32*)0x8015B320;
-    if (weapon[0] == 0x4d4c4f43) {
-        weapon[1] = 1;
-        weapon[2] = 0;
-        weapon[8] = 0;
-    }
+    ML_ResetCampaign();
 }
 
 void Reverse_Boot(void) {
+    gBolseEnemyDropId = ML_EnemyDropId;
     Reverse_InstallHooks();
     gReverseProof.boots++;
     Map_Setup_Menu();
@@ -62,7 +60,7 @@ void Reverse_PlayerUpdate(Player* player) {
     s32 hits = gHitCount;
     s32 mission = gMissionNumber;
     TitaniaN64_RefreshAssets();
-    Reverse_OriginalPlayerUpdate(player);
+    ML_Player_Update(player);
     if (player->num != 0 || gVersusMode) return;
     if (gCurrentLevel == LEVEL_AREA_6 && gNextGameState == GSTATE_PLAY && gNextLevel == LEVEL_VENOM_2) {
         /* Map_Setup_Play owns bookkeeping in the reverse campaign. */

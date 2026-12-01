@@ -120,6 +120,10 @@ void Corneria_CoGranga_ShootLaser(CoGranga* this, f32 x, f32 y, f32 z) {
                       this->obj.pos.z + dest.z, 100.0f);
 }
 
+#ifdef REVERSE_CAMPAIGN
+s32 (*gBolseEnemyDropId)(s32 slot, s32 itemId);
+#endif
+
 void Corneria_Granga_SpawnItem(Boss* this, f32 x, f32 y, f32 z, ObjectId itemId) {
     s32 i;
 
@@ -128,6 +132,9 @@ void Corneria_Granga_SpawnItem(Boss* this, f32 x, f32 y, f32 z, ObjectId itemId)
             Item_Initialize(&gItems[i]);
             gItems[i].obj.status = OBJ_INIT;
             gItems[i].obj.id = itemId;
+#ifdef REVERSE_CAMPAIGN
+            gItems[i].obj.id = gBolseEnemyDropId(i, itemId);
+#endif
             gItems[i].timer_4A = 8;
             gItems[i].obj.pos.x = x;
             gItems[i].obj.pos.y = y;

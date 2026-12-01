@@ -12,10 +12,12 @@ const output=resolve(option('--output','build/rom/reverse-campaign/venom-proof')
 const meta=JSON.parse(await readFile(rom.replace(/\.z64$/,'.json'),'utf8'));
 assert(meta.campaign_symbols,'ROM metadata is missing campaign_symbols');
 const symbols={...meta.symbols,...meta.campaign_symbols};
+assert(meta.campaign.multilock && symbols.ML_State && symbols.ML_Layout, 'Missing reverse Multilock');
 const address={game:0x80177834,nextGame:0x80161a32,lastGame:0x80161a34,play:0x80177854,
   frame:0x80177db0,level:0x80178234,player:0x80178280,mission:0x80177b48,
   missionPlanets:0x80177b90,missionStatus:0x80177930,cleared:0x800d3180,
   lives:0x80161aa0,totalHits:0x80161714,hits:0x80161a98,missionHits:0x80177b70,
+  inputHold:symbols.gInputHold,weapon:symbols.ML_State,layout:symbols.ML_Layout,items:symbols.gItems,shots:symbols.gPlayerShots,
   playerNum:0x801778a0,mapInitialized:0x80177b40,map:0x801cd944,substate:0x801cd94c,
   previous:0x801cd950,current:0x801cd954,next:0x801cd958,choice:0x801cefdc,
   route:0x801ceecc,paths:0x801afd18,pathStatus:0x80177b50,magic:0x80720000,actors:0x80163fe0,levelPhase:0x8017827c,csFrame:0x80177a80,venom:symbols.gVenomMissionPhase,escapeLength:symbols.gVenomEscapeLength,escapeCount:symbols.gVenomEscapeObjectCount,path:0x80177d20,objectIndex:0x80177dc8};
@@ -69,7 +71,12 @@ try{
       const d=reverseView(),a=reverseAddress,w=p=>d.getUint32(p&0x1fffffff,true),signed=p=>d.getInt32(p&0x1fffffff,true),
         h=p=>d.getUint16((p&0x1fffffff)^2,true),b=p=>d.getUint8((p&0x1fffffff)^3),f=p=>d.getFloat32(p&0x1fffffff,true);
       const p=w(a.player)&0x1fffffff,valid=p>0&&p<0x400000;
-      return {mem:w(0x318),magic:w(a.magic),game:w(a.game),nextGame:h(a.nextGame),lastGame:h(a.lastGame),
+      const field=i=>w(a.layout+4*i), capacity=w(a.weapon+4),count=w(a.weapon+8);
+      const marks=Array.from({length:Math.min(count,3)},(_,i)=>w(a.weapon+field(13)+i*field(14)+4));
+      const pickups=Array.from({length:20},(_,i)=>i).filter(i=>b(a.items+i*0x6c)&&h(a.items+i*0x6c+2)===327&&b(a.weapon+field(12)+i));
+      const volleyTargets=Array.from({length:15},(_,i)=>i).filter(i=>b(a.shots+i*0x70)===1&&h(a.shots+i*0x70+2)===8&&w(a.weapon+field(11)+i*field(15)+12))
+        .map(i=>w(a.weapon+field(11)+i*field(15)+4));
+      return {multilock:{capacity,marks,pickups,volleyTargets,buttons:h(w(a.inputHold)),volleys:w(a.weapon+field(6)),bombs:w(0x80177da0)},mem:w(0x318),magic:w(a.magic),game:w(a.game),nextGame:h(a.nextGame),lastGame:h(a.lastGame),
         play:w(a.play),frame:w(a.frame),level:w(a.level),player:p,playerState:valid?w(p+0x1c8):null,
         hookError:w(a.magic+12),venom:w(a.venom),levelPhase:w(a.levelPhase),csFrame:w(a.csFrame),
         path:f(a.path),escapeLength:f(a.escapeLength),escapeCount:w(a.escapeCount),objectIndex:w(a.objectIndex),
@@ -146,6 +153,52 @@ try{
       r=p=>d.getUint32(p&0x1fffffff,true),p=r(a.player)&0x1fffffff;${body}})()`);
   };
   const sample=async label=>{const s=await state();assert.equal(s.hookError,0);report.samples.push({label,...s});await shot(label);return s;};
+  // Exercise the installed cartridge entries and actual rivals. Only the drop and aim are staged.
+  assert.equal(active.multilock.capacity,1);
+  const rival=a=>address.actors+a*0x2f4;
+  const dropper=rival(7);
+  const restore=await evaluate("(()=>{const d=reverseView(),q="+(dropper&0x1fffffff)+";return [d.getUint32(q+0x24,true),d.getUint8((q+0x44)^3)]})()");
+  await fixture('eligible enemy laser drop',['temporarily give the last rival a laser drop and call the retail enemy-drop entry','equip hyper lasers'],
+    `w(0x80161aa8,2);b(${dropper}+0x44,9);w(${dropper}+0x24,0x800660f0);`);
+  const dropped=await until(s=>s.multilock.pickups.length,'Enemy laser drop did not produce an M');
+  await fixture('collect enemy M',['restore rival action and drop table','mark the spawned M as collected by player zero'],
+    `w(${dropper}+0x24,${restore[0]});b(${dropper}+0x44,${restore[1]});
+     const item=a.items+${dropped.multilock.pickups[0]}*0x6c;b(item+0x4c,1);h(item+0x4e,0);`);
+  const upgraded=await until(s=>s.multilock.capacity===2,'M pickup did not unlock a second shot');
+  assert.equal(upgraded.multilock.bombs,active.multilock.bombs);
+  // Pause evasive maneuvers while checking the weapon. Keep both retail actors and their target flags.
+  await fixture('hold rivals in firing range',['temporarily pause rival 4 and 5 AI and space them inside the current camera view'],
+    `window.rivalActions=[4,5].map((n,i)=>{
+       const t=a.actors+n*0x2f4,action=r(t+0x24),pos=k=>d.getFloat32(p+k,true);
+       const dx=pos(0x4c)-pos(0x40),dy=pos(0x50)-pos(0x44),dz=pos(0x54)-pos(0x48);
+       const depth=5500/Math.hypot(dx,dy,dz),side=(i===0?-650:650)/Math.hypot(dx,dz);
+       w(t+0x24,0);f(t+4,pos(0x40)+dx*depth+dz*side);
+       f(t+8,pos(0x44)+dy*depth);f(t+12,pos(0x48)+dz*depth-dx*side);
+       for(let k=0;k<3;k++)f(t+0xe8+4*k,0);return action;
+     });`);
+  await input(0,1);
+  await until(s=>(s.multilock.buttons & 0x8000) && s.frame>=upgraded.frame+4,'A press did not settle before aiming');
+  for(const index of [4,5]){
+    await fixture('aim at rival '+index,['position a player search projectile at the live rival; the game acquires the lock'],
+      `const q=a.shots+12*0x70,t=${rival(index)};new Uint8Array(d.buffer,d.byteOffset+(q&0x1fffffff),0x70).fill(0);
+       b(q,1);h(q+2,4);w(q+0x1c,12);w(q+0x64,30);
+       const pos=offset=>d.getFloat32((t+offset)&0x1fffffff,true);
+       f(q+4,pos(4));f(q+8,pos(8)+pos(0x38));f(q+12,pos(12));`);
+    await until(s=>s.multilock.marks.includes(index),'Rival '+index+' did not lock');
+  }
+  await sample('two-rival-locks');
+  await input(0,0);
+  await until(s=>!(s.multilock.buttons & 0x8000),'A release did not reach the game');
+  await input(0,1);
+  const fired=await until(s=>s.multilock.volleys>upgraded.multilock.volleys,'A did not fire a Multilock volley');
+  await input(0,0);
+  assert.deepEqual(fired.multilock.volleyTargets,[4,5]);
+  assert.deepEqual(fired.multilock.marks,[]);
+  await fixture('resume rival AI',['restore the original rival update callbacks'],
+    'rivalActions.forEach((action,i)=>w(a.actors+(4+i)*0x2f4+0x24,action));');
+  report.multilock_volley=fired.multilock;
+  console.log('PASS spawned M pickup and two-target volley against Venom rivals');
+
   await fixture('nonlethal explosion damage',[
     'player mercyTimer=30000 (keep test observation alive)',
     'Fox rival health=100, dmgType=DMG_EXPLOSION, damage=500, source=player',
@@ -170,13 +223,19 @@ try{
     'player shields=173, gold rings=2, hitCount=47, laser=1',
     'right/left wing state=1/2, right/left wing health=21/37'],
     'w(p+0x264,173);b(0x80161a90,2);w(a.hits,47);w(0x80161aa8,1);b(p+0x49c,1);b(p+0x49d,2);w(0x80177d10,21);w(0x80177d28,37);');
+  // The escape loader carries the lasers in. Player_Shoot then downgrades them for the broken wing.
+  const escapeEntry=await until(s=>s.level===6 && s.venom===4 && s.laser===1,
+    'Twin lasers did not carry into the Venom escape loader',90000);
+  report.escape_entry_laser=escapeEntry.laser;
   const escape=await until(s=>s.game===7&&s.level===6&&s.levelPhase===2&&s.play===2&&s.playerState===3&&s.escapeCount>100&&s.escapeLength>100000,'Native departure did not enter outward Venom escape',90000);
+  assert.equal(escape.multilock.capacity,2);assert.deepEqual(escape.multilock.marks,[]);
   assert.equal(escape.venom,4);assert.equal(escape.shields,173);assert.equal(escape.gold,2);assert.equal(escape.hits,47);
-  assert.deepEqual(escape.wings,[1,2]);assert.deepEqual(escape.wingHealth,[21,37]);assert.equal(escape.laser,1);
+  assert.deepEqual(escape.wings,[1,2]);assert.deepEqual(escape.wingHealth,[21,37]);
   assert(escape.escapeCount>100&&escape.escapeCount<2048,'Reversed escape scenery was not constructed');
   assert(escape.escapeLength>100000,'Escape length does not cover native Venom terrain');
   report.escape=escape;await sample('outward-escape');
   const flight=await until(s=>s.path>escape.path+1000&&s.objectIndex>escape.objectIndex,'Reversed scenery loading or outward flight stalled',60000);
+  assert.equal(flight.laser,0,'Broken wing must restore single lasers during active flight');
   assert(flight.followers.some(status=>status===2),'Surviving wingmen did not follow escape');
   await sample('escape-scenery-and-followers');
   await fixture('escape endpoint acceleration',[

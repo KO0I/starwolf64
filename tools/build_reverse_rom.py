@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 import build_bolse_rom as bolse
+import build_multilock_rom as multilock
 from build_wolfen import TABLE
 from comptool import calculate_crcs
 from check_reverse_routes import verify
@@ -20,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RAM = 0x80720000
 ENGINE = 0
 CORE_HOOKS = [
-    (0x800B0F50, 'PlayerSetup'), (0x800B48BC, 'PlayerUpdate'),
+    (0x800B0F50, 'PlayerSetup'),
     (0x8006A3E8, 'ObjectUpdate'), (0x800BB5D0, 'RadioDraw'),
     (0x8008FA84, 'HudDraw'), (0x8004F8AC, 'ActorCutsceneUpdate'),
     (0x800319AC, 'AllRangeUpdate'), (0x8003088C, 'AllRangeDamage'),
@@ -66,6 +67,22 @@ def main():
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         if name == 'ships': report['ship_visuals'] = module.upgrade_map_ship(rom)
         adapters.append(module.prepare(ROOT,campaign/name,original))
+    # The reverse loader keeps the weapon code and its state resident across stages.
+    weapon_source = ROOT / 'tools/n64'
+    weapon_hooks = campaign / 'multilock_hooks.S'
+    weapon_hooks.write_text(multilock.hooks_assembly())
+    weapon_entries = []
+    for name, address, original_words in multilock.HOOKS:
+        displaced = bytes.fromhex(original_words)
+        multilock.validate_displaced(displaced)
+        # The mission wrapper calls ML_Player_Update, which calls the retail trampoline.
+        target = 'Reverse_PlayerUpdate' if name == 'Player_Update' else 'ML_' + name
+        weapon_entries.append(dict(space=ENGINE, address=address,
+                                   expected=list(struct.unpack('>II', displaced)), target=target))
+    retail_symbols = {name: int(value, 16) for name, value in re.findall(
+        r'^(\w+) = (0x[\da-fA-F]+);', (weapon_source / 'multilock.ld').read_text(), re.M)}
+    adapters.append(dict(sources=[weapon_source / 'multilock.c', weapon_source / 'multilock_gfx.c', weapon_hooks],
+                         hooks=weapon_entries, symbols=retail_symbols, exports=['ML_Layout']))
     hooks=[h for a in adapters for h in a.get('hooks',[])]
     for h in hooks:
         if h.get('space')=='engine':h['space']=ENGINE
@@ -95,7 +112,8 @@ def main():
             '__asm__ volatile("cache 0x19,0(%0)\\ncache 0x19,4(%0)\\ncache 0x10,0(%0)\\ncache 0x10,4(%0)\\nsync" :: "r"(p) : "memory");']
     install += ['}']
     installer=campaign/'install.c';installer.write_text('\n'.join(install)+'\n')
-    symbols={'BolseN64_DrawLaser':report['symbols']['BolseN64_DrawLaser'],'D_ending_80196D00':0x80196D00,'sinf':0x80023090,'cosf':0x80023250,
+    symbols={'BolseN64_DrawLaser':report['symbols']['BolseN64_DrawLaser'],
+             'gBolseEnemyDropId':report['symbols']['gBolseEnemyDropId'],'D_ending_80196D00':0x80196D00,'sinf':0x80023090,'cosf':0x80023250,
              'floorf':0x8001FE60,'ceilf':0x8001FE98}
     for a in adapters:symbols.update(a.get('symbols',{}))
     # Newly named original symbols take priority over historical spellings.
@@ -205,7 +223,7 @@ SECTIONS {{
         campaign_symbols=names,campaign_ram=RAM,campaign_rom=module_rom,campaign_image_bytes=len(image),
         campaign=dict(name='reverse-story',status='n64-integrated',
             flight_mode='6dof',flight_starts_enabled=True,native_routes=routes,
-            n64_missions=dict(bolse='ported',venom='ported',titania='ported'),
+            multilock=True, n64_missions=dict(bolse='ported',venom='ported',titania='ported'),
             n64_route_graph='vanilla-reversed',boot_mission='venom-2',bolse_continuation='reverse-map'))
     args.output.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n')
     print(f'Reverse campaign ROM: {args.output}; module {len(image):,} bytes; end {names["Reverse_End"]:#x}')
