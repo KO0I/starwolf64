@@ -1,0 +1,12 @@
+{
+  "entry": 2685966880,
+  "frame_address": 1678200,
+  "sha256": "14b727bdc1efbaa8df63ebb3e80c1631d505f606c263c626b7de79753dece3ef",
+  "sources": {
+    "tools/n64/intro_cards.c": "f7c0dd4c92d3e125fa2b2ffe5845d858eb2c3a98286439cb619697d453c4e853",
+    "tools/n64/intro_cards.ld": "de4f19b75cd78c5739b5284a33fdf1533aacaa65aeedbd43259be9bbf44bcf33",
+    "src/engine/intro_cards.inc": "e2a74a2d687e327fcec7dc11592794296efdb22b290ea0c2402ab203fd738dc6",
+    "include/intro_cards.h": "08cca86d3fc8d8b2525ef0ce2505f671572468b72489a310a33c7b9b449baf5d",
+    "include/intro_card_textures.h": "d73b2cee4763389928151cd2da71dfd1f1c81df8434c65b5adbeb9ba47cc49c4"
+  }
+}
