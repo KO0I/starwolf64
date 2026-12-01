@@ -23,6 +23,9 @@ f32 gFovY;
 f32 gProjectNear;
 f32 gProjectFar;
 
+#include "intro_cards.inc"
+static s32 sIntroCardFrame;
+
 bool gShowReticles[4] = { true, true, true, true };
 bool D_game_800D2870 = false;
 s32 sVsCameraULx[] = { 0, SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2 };
@@ -371,6 +374,7 @@ void Game_Update(void) {
 
         switch (gGameState) {
             case GSTATE_BOOT:
+                sIntroCardFrame = 0;
                 gNextGameStateTimer = 2;
                 gGameState++;
                 break;
@@ -408,6 +412,10 @@ void Game_Update(void) {
                 break;
 
             case GSTATE_START:
+                if (sIntroCardFrame < INTRO_TOTAL_FRAMES) {
+                    IntroCards_Draw(sIntroCardFrame++);
+                    break;
+                }
                 gGameState = GSTATE_INIT;
                 gSceneId = SCENE_TITLE;
                 gSceneSetup = 0;
