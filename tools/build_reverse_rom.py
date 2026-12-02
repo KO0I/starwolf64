@@ -216,6 +216,8 @@ SECTIONS {{
     rom.extend(bytes(32*1024*1024-len(rom)))
     from intro_cards_rom import patch as patch_intro_cards
     patch_intro_cards(rom, reserved_end=module_rom+len(image))
+    from versus_colors_rom import patch as patch_versus_colors
+    report['versus_colors'] = patch_versus_colors(rom)
     struct.pack_into('>II',rom,0x10,*calculate_crcs(rom))
     args.output.parent.mkdir(parents=True,exist_ok=True)
     staging=args.output.with_suffix('.z64.tmp')
