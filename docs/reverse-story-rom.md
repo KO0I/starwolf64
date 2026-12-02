@@ -163,3 +163,16 @@ the first naturally triggered intro message without writing RAM. The previous
 ROM fails with all layout values zero; the corrected ROM uses portrait (26,178),
 box (74,178), text (79,180), and horizontal box scale 4.53. The speaker name stays
 at (73,173), above the text box. Before/after screenshots accompany the check.
+
+## Local Versus colors
+
+Versus uses the single-player crew palette in player order: Wolf red, Krystal
+blue, Kami teal-green, and Panther yellow. Lasers, charge glows, player names,
+player numbers, lock alerts, and kill markers use those colors. Radar keeps the
+shared crew palette, its multiplayer slot mapping, and its normal blinking.
+
+`make rom-reverse` includes this palette. To update an existing reverse ROM
+without rebuilding its campaign modules, retain its matching JSON metadata and
+run `python3 -B tools/versus_colors_rom.py --input-rom input.z64 --output updated.z64`. The tool validates the inherited
+color instructions and tables, preserves all other bytes except the cartridge
+CRC, and writes updated build metadata beside the output.
