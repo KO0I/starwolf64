@@ -145,12 +145,12 @@
       "sha256": "57c4d62e7a795180003113ea2ffdda122e93aaf9005a99aa831e7fcfe6bd4cea"
     },
     "rom/original.patch.json": {
-      "size": 1630875,
-      "sha256": "c9472136b9a7d9c3a09a433be91d3f44ecee75b31d1432ef3a650d9716b9fcaa"
+      "size": 1630667,
+      "sha256": "19960ddf2548cab431b6b17cdd8db4f2a4459e861c89089d443c765c2ae6cf47"
     },
     "rom/reverse.patch.json": {
-      "size": 12839985,
-      "sha256": "42c46c546fef8ce3f4e2a39879af07f4d4e1099cab43d1a7fdaedbacfe9080a1"
+      "size": 12839779,
+      "sha256": "10481ea89789a619000118f4813a5455cc50085eba62f69b3fa8211e16c089ff"
     },
     "README.txt": {
       "size": 1282,
@@ -215,11 +215,11 @@
       "patch": "rom/original.patch.json",
       "target": {
         "size": 33554432,
-        "sha256": "8d81173795172859bc82d1cf125e484df22008bd2c495cca19ad3059adeaebd7"
+        "sha256": "e334f5b4d5888cd8e1ac508b71c58c65d49b10c12e8a5dc726279766db691507"
       },
       "pilotPreset": {
-        "rom_offset": 16808640,
-        "ram_address": 2154986176,
+        "rom_offset": 16808480,
+        "ram_address": 2154986016,
         "magic": "CPIL",
         "version": 1,
         "bytes": 12,
@@ -257,12 +257,12 @@
       "patch": "rom/reverse.patch.json",
       "target": {
         "size": 33554432,
-        "sha256": "1843242a9b1987c5638feb4da90255f54b301d94f9218e26b5bd440422e0faed"
+        "sha256": "2660bfd87250a021ec87a7ad4f32227b9f7e780c34e3778b1903a8bba91354f7"
       },
       "pilotPreset": {
         "symbol": "gCoopPilotPreset",
-        "rom_offset": 21437616,
-        "ram_address": 2155516000,
+        "rom_offset": 21437456,
+        "ram_address": 2155515840,
         "byte_length": 12,
         "byte_order": "big",
         "magic": "CPIL",
