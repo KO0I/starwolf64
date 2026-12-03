@@ -188,6 +188,18 @@ SECTIONS {{
     def append(data):
         rom.extend(bytes(-len(rom)%16));offset=len(rom);rom.extend(data);return offset
     module_rom=append(image)
+    preset_address = names['gCoopPilotPreset']
+    preset_offset = module_rom + preset_address - RAM
+    assert rom[preset_offset:preset_offset+12] == struct.pack('>II4B', 0x4350494C, 1, 0, 1, 2, 3)
+    pilot_preset = dict(symbol='gCoopPilotPreset', rom_offset=preset_offset,
+        ram_address=preset_address, byte_length=12, byte_order='big',
+        magic='CPIL', magic_hex='4350494c', version=1, version_offset=4,
+        pilot_ids_offset=8, pilot_count=4, default_pilot_ids=[0,1,2,3],
+        pilots=[dict(id=index, name=name, rgb=rgb) for index, (name, rgb) in enumerate([
+            ('Wolf',[255,30,0]), ('Krystal',[90,90,255]), ('Kami',[0,220,160]), ('Panther',[255,220,0])])],
+        duplicate_colors='First occurrence keeps its base hue; duplicates take the next unused crew hue, reserving all selected base hues.',
+        invalid_ids='Each invalid ID falls back to its slot ID; invalid magic or version restores all defaults.',
+        scope='Reverse campaign co-op pilot names, HUD, weapons, reticles, charges and teammate badges; shared vehicle models.')
     overlays={}
     def space(virtual):
         if virtual not in overlays:overlays[virtual]=bolse.raw_segment(rom,virtual)
@@ -250,7 +262,7 @@ SECTIONS {{
         campaign_symbols=names,campaign_ram=RAM,campaign_rom=module_rom,campaign_image_bytes=len(image),
         campaign=dict(name='reverse-story',status='n64-integrated',
             flight_mode='6dof',flight_starts_enabled=True,native_routes=routes,
-            multilock=True, local_coop=dict(menu='versus',players=[2,3,4],split_screen=True), n64_missions=dict(bolse='ported',venom='ported',titania='ported'),
+            multilock=True, local_coop=dict(menu='versus',players=[2,3,4],split_screen=True,pilot_preset=pilot_preset), n64_missions=dict(bolse='ported',venom='ported',titania='ported'),
             n64_route_graph='vanilla-reversed',boot_mission='venom-2',bolse_continuation='reverse-map'))
     args.output.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n')
     print(f'Reverse campaign ROM: {args.output}; module {len(image):,} bytes; end {names["Reverse_End"]:#x}')

@@ -38,7 +38,7 @@ def prepare(root, build, base_rom):
     trampolines = build / 'menu.S'
     trampolines.write_text('\n'.join(assembly) + '\n')
     return dict(sources=[root/'tools/n64/reverse/coop.c', trampolines], hooks=hooks,
-                exports=['Coop_MenuUpdate', 'Coop_MenuDraw'], symbols=dict(
+                exports=['Coop_MenuUpdate', 'Coop_MenuDraw', 'gCoopPilotPreset', 'Coop_ApplyPilotPreset'], symbols=dict(
                     sMenuEntryState=0x801B9124, sMainMenuState=0x801B912C,
                     sVsMenuCursor=0x801B91A8, sDrawCursor=0x801B91BC,
                     sMainMenuFromCancel=0x801B9244, Display_SetupPlayerSfxPos=0x80057814,

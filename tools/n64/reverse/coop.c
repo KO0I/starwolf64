@@ -42,13 +42,44 @@ s32 gCoopPlayers, gCoopRequested;
 static Player players[4];
 static s32 initialized[4], respawn[4], topology[4], equipped[4];
 static s32 cursor, selection = 2, repeat, lobby;
-static const u8 colors[4][3] = {{255,30,0},{90,90,255},{0,220,160},{255,220,0}};
-static char* names[4] = {"WOLF", "KRYSTAL", "KAMI", "PANTHER"};
+typedef struct {
+    u32 magic, version;
+    u8 pilotIds[4];
+} CoopPilotPreset;
+_Static_assert(sizeof(CoopPilotPreset) == 12, "browser pilot preset ABI");
+__attribute__((used)) volatile CoopPilotPreset gCoopPilotPreset = {0x4350494C, 1, {0,1,2,3}};
+static const u8 pilotColors[4][3] = {{255,30,0},{90,90,255},{0,220,160},{255,220,0}};
+u8 gCoopPilotIds[4] = {0,1,2,3};
+u8 gCoopPilotColors[4][3] = {{255,30,0},{90,90,255},{0,220,160},{255,220,0}};
+static u16 markerPalettes[4][16] __attribute__((aligned(8)));
+
+void Coop_ApplyPilotPreset(void) {
+    u32 used = 0, seen = 0;
+    bool valid = gCoopPilotPreset.magic == 0x4350494C && gCoopPilotPreset.version == 1;
+    for (s32 slot = 0; slot < 4; slot++) {
+        u32 pilot = valid ? gCoopPilotPreset.pilotIds[slot] : slot;
+        if (pilot >= 4) pilot = slot;
+        gCoopPilotIds[slot] = pilot;
+        used |= 1 << pilot;
+    }
+    for (s32 slot = 0; slot < 4; slot++) {
+        u32 pilot = gCoopPilotIds[slot], color = pilot;
+        /* Reserve each selected pilot's base hue before assigning duplicate hues. */
+        if (seen & (1 << pilot)) {
+            do { color = (color + 1) % 4; } while (used & (1 << color));
+            used |= 1 << color;
+        }
+        seen |= 1 << pilot;
+        for (s32 channel = 0; channel < 3; channel++)
+            gCoopPilotColors[slot][channel] = pilotColors[color][channel];
+    }
+}
 
 bool Coop_Enabled(void) {
     return gCoopPlayers >= 2 && !gVersusMode && gCurrentLevel != LEVEL_VERSUS;
 }
 void Coop_BeginCampaign(void) {
+    Coop_ApplyPilotPreset();
     gCoopPlayers = gCoopRequested;
     gCoopRequested = 0;
     gReverseProof[4] = gCoopPlayers;
@@ -67,6 +98,7 @@ void Coop_MenuUpdate(void) {
     OSContPad* hold = &gControllerHold[gMainController];
     s32 step = 0;
     if (sMainMenuState == 0) {
+        Coop_ApplyPilotPreset();
         Reverse_InstallHooks();
         cursor = sVsMenuCursor; lobby = repeat = 0;
         gCoopPlayers = gCoopRequested = 0;
@@ -307,8 +339,7 @@ void Coop_DrawHUD(void) {
     f32 x = (slot & 1) * 160 + 8, y = (slot / 2) * 120 + 8;
     if (slot >= gCoopPlayers) { text(x, y, "CO-OP CAMPAIGN", 0); return; }
     RCP_SetupDL(&gMasterDisp, SETUPDL_83);
-    gDPSetPrimColor(gMasterDisp++, 0, 0, colors[slot][0], colors[slot][1], colors[slot][2], 255);
-    Graphics_DisplaySmallText(x, y, 0.8f, 0.8f, names[slot]);
+    gDPSetPrimColor(gMasterDisp++, 0, 0, gCoopPilotColors[slot][0], gCoopPilotColors[slot][1], gCoopPilotColors[slot][2], 255);
     if (!gControllerPlugged[slot]) {
         Graphics_DisplaySmallText(x, y + 25, 0.7f, 0.7f, "CONNECT CONTROLLER");
         return;
@@ -328,7 +359,7 @@ void Coop_DrawHUD(void) {
     Graphics_FillRectangle(&gMasterDisp, x + 96, y + 15, x + 136, y + 19, 40, 40, 40, 180);
     s32 remaining = 40 - (s32)(gPlayer[slot].boostMeter * .4f);
     if (remaining > 0) Graphics_FillRectangle(&gMasterDisp, x + 96, y + 15, x + 96 + remaining, y + 19,
-                                             colors[slot][0], colors[slot][1], colors[slot][2], 255);
+                                             gCoopPilotColors[slot][0], gCoopPilotColors[slot][1], gCoopPilotColors[slot][2], 255);
     RCP_SetupDL(&gMasterDisp, SETUPDL_83);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
     if (respawn[slot]) Graphics_DisplaySmallText(x, y + 80, 0.8f, 0.8f, "REJOINING");
@@ -385,7 +416,7 @@ extern Gfx D_1024F60[];
 static f32 reticleScale[4] = {1,1,1,1};
 
 static void tintCommands(Gfx* first, s32 slot, bool environmentOnly) {
-    u32 rgb = (colors[slot][0] << 24) | (colors[slot][1] << 16) | (colors[slot][2] << 8);
+    u32 rgb = (gCoopPilotColors[slot][0] << 24) | (gCoopPilotColors[slot][1] << 16) | (gCoopPilotColors[slot][2] << 8);
     for (; first < gMasterDisp; first++) {
         u32 op = first->words.w0 >> 24;
         if (op == G_SETENVCOLOR || (!environmentOnly && op == G_SETPRIMCOLOR))
@@ -402,8 +433,8 @@ void Reverse_Reticle(Player* p) {
         Matrix_Push(&gGfxMatrix);
         Matrix_Translate(gGfxMatrix, at->x, at->y, at->z, MTXF_APPLY);
         RCP_SetupDL(&gMasterDisp, SETUPDL_63);
-        gDPSetPrimColor(gMasterDisp++, 0, 0, colors[slot][0], colors[slot][1], colors[slot][2], 255);
-        gDPSetEnvColor(gMasterDisp++, colors[slot][0], colors[slot][1], colors[slot][2], 255);
+        gDPSetPrimColor(gMasterDisp++, 0, 0, gCoopPilotColors[slot][0], gCoopPilotColors[slot][1], gCoopPilotColors[slot][2], 255);
+        gDPSetEnvColor(gMasterDisp++, gCoopPilotColors[slot][0], gCoopPilotColors[slot][1], gCoopPilotColors[slot][2], 255);
         if (i == 1) {
             Math_SmoothStepToF(&reticleScale[slot], gChargeTimers[slot] >= 20 ? 2 : 1, 1, .4f, 0);
             Matrix_Scale(gGfxMatrix, reticleScale[slot], reticleScale[slot], 1, MTXF_APPLY);
@@ -421,8 +452,22 @@ void Reverse_PlayerSfx(Player* p) {
         Matrix_MultVec3f(gGfxMatrix, &position, &teammateView[p->num]);
     }
 }
-static void drawTeammateMarks(void) {
+static void drawCrewMark(s32 slot) {
     static const s32 crewSlot[] = {0, 3, 2, 1};
+    Gfx* source = SEGMENTED_TO_VIRTUAL(sCoopCrewMarkDLs[crewSlot[gCoopPilotIds[slot]]]);
+    for (s32 index = 0; index < 32 && (source[index].words.w0 >> 24) != (u8)G_ENDDL; index++) {
+        Gfx command = source[index];
+        if (command.words.w0 == 0xFD100000) {
+            u16* palette = SEGMENTED_TO_VIRTUAL(command.words.w1);
+            for (s32 color = 0; color < 16; color++) markerPalettes[slot][color] = palette[color];
+            u8* rgb = gCoopPilotColors[slot];
+            markerPalettes[slot][0] = ((rgb[0] >> 3) << 11) | ((rgb[1] >> 3) << 6) | ((rgb[2] >> 3) << 1) | 1;
+            command.words.w1 = (u32)markerPalettes[slot];
+        }
+        *gMasterDisp++ = command;
+    }
+}
+static void drawTeammateMarks(void) {
     gCoopMarkerMask[gPlayerNum] = 0;
     if (!Coop_Enabled() || gCamCount == 1 || (gGameFrameCount & 4)) return;
     RCP_SetupDL_40();
@@ -438,7 +483,7 @@ static void drawTeammateMarks(void) {
         Matrix_Translate(gGfxMatrix, 0, 150, 0, MTXF_APPLY);
         Matrix_SetGfxMtx(&gMasterDisp);
         gDPSetTextureFilter(gMasterDisp++, G_TF_POINT);
-        gSPDisplayList(gMasterDisp++, sCoopCrewMarkDLs[crewSlot[i]]);
+        drawCrewMark(i);
         Matrix_Pop(&gGfxMatrix);
         gCoopMarkerMask[gPlayerNum] |= 1 << i;
     }
@@ -499,7 +544,7 @@ bool Coop_DrawLaser(PlayerShot* shot) {
         Matrix_Push(&gGfxMatrix);
         Matrix_Translate(gGfxMatrix, twin ? (i ? -36 : 36) : 0, 0, 0, MTXF_APPLY);
         if (gLaserStrength[slot] == LASERS_HYPER) Matrix_Scale(gGfxMatrix, 1.5f, 1.5f, 1, MTXF_APPLY);
-        gDPSetPrimColor(gMasterDisp++, 0, 0, colors[slot][0], colors[slot][1], colors[slot][2], 255);
+        gDPSetPrimColor(gMasterDisp++, 0, 0, gCoopPilotColors[slot][0], gCoopPilotColors[slot][1], gCoopPilotColors[slot][2], 255);
         Matrix_SetGfxMtx(&gMasterDisp);
         gSPDisplayList(gMasterDisp++, sCoopLaserMesh);
         Matrix_Scale(gGfxMatrix, .3f, .3f, 1, MTXF_APPLY);
