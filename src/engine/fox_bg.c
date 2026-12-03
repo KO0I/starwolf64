@@ -1,4 +1,5 @@
 #include "global.h"
+#include "bolse_station.h"
 #include "assets/ast_katina.h"
 #include "assets/ast_venom_1.h"
 #include "assets/ast_venom_2.h"
@@ -1326,6 +1327,10 @@ void Background_DrawGround(void) {
     f32 temp_fv1;
     f32 temp_fa0;
 
+    if (Bolse_StationIsActive()) {
+        Bolse_DrawDynamicGround();
+        return;
+    }
     if ((gCurrentLevel != LEVEL_VENOM_2) && ((gPlayer[0].cam.eye.y > 4000.0f) || !gDrawGround)) {
         return;
     }

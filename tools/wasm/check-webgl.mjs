@@ -1,6 +1,9 @@
+import {checkCrewRoster} from './check-crew-roster.mjs';
 import {checkTitleText,checkRankingMenu} from './check-menu-text.mjs';
 import {checkSixDofFlight} from './check-6dof-flight.mjs';
+import {checkMissionFlow} from './check-mission-flow.mjs';
 import {createServer} from 'node:http';
+import {createHash} from 'node:crypto';
 import {readFile, writeFile, mkdir, mkdtemp, realpath, readdir} from 'node:fs/promises';
 import {resolve, sep, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -13,6 +16,7 @@ const game = site || process.argv.includes('--game');
 const preloaded = process.argv.includes('--preloaded');
 const touch = process.argv.includes('--touch');
 const collision = process.argv.includes('--collision');
+const bolse = process.argv.includes('--bolse');
 if(touch&&!game) throw Error('--touch requires --game');
 const previewUrl = process.argv.includes('--url') ? process.argv[process.argv.indexOf('--url')+1] : undefined;
 const option = name => { const index=process.argv.indexOf(name); return index<0?undefined:process.argv[index+1]; };
@@ -170,6 +174,25 @@ try {
     if(process.argv.includes('--site-download')) {
       const downloadPath=await mkdtemp(resolve(output,'game-download-'));
       await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath});
+      const manifest=JSON.parse(await readFile(resolve(root,'site.json'),'utf8'));
+      const format=await value('document.getElementById("download-format").value');
+      if(format!=='rom') throw Error('ROM is not the default download');
+      if(manifest.romDownloads?.original) {
+        await call('Runtime.evaluate',{expression:'document.getElementById("download").click()',userGesture:true});
+        let romDownload;
+        for(let attempt=0;attempt<600;attempt++) {
+          romDownload=(await readdir(downloadPath)).find(name=>name.endsWith('.z64'));
+          if(romDownload) break;
+          await sleep(100);
+        }
+        if(!romDownload) throw Error('Default ROM download did not complete');
+        const bytes=await readFile(resolve(downloadPath,romDownload));
+        const expected=manifest.romDownloads.original.target;
+        if(bytes.length!==expected.size||createHash('sha256').update(bytes).digest('hex')!==expected.sha256)
+          throw Error('Downloaded Original ROM differs from the verified target');
+        siteResult.romDownload=resolve(downloadPath,romDownload);
+      }
+      await value('(()=>{const select=document.getElementById("download-format");select.value="pc";select.dispatchEvent(new Event("change"));})()');
       await call('Runtime.evaluate',{expression:'document.getElementById("download").click()',userGesture:true});
       let downloaded;
       for(let attempt=0;attempt<600;attempt++) {
@@ -186,7 +209,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     p=json.loads(z.read('prepared-assets.json'))
     assert p['prepared'] and len(p['archives'])==3
     assert 'runtime/Starship.wasm' in z.namelist() and 'start.py' in z.namelist()
-    assert not any(n.endswith(('.z64','.v64','.n64')) for n in z.namelist())
+    if 'rom' in p:
+        a=p['rom']; data=z.read(a['path'])
+        assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']
     for a in p['archives']:
         data=z.read(a['path'])
         assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']
@@ -258,14 +283,17 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if(game&&result) result.audio={...evaluation.result.value?.audio,state:evaluation.result.value?.audioState};
     isolated = evaluation.result.value?.isolated;
     if(evaluation.result.value?.error) throw Error(evaluation.result.value.error);
-    if(game ? result?.gameState===2&&result.frames>=40&&result.audio?.peak>0.00001 : result?.status === 'pass' || result?.status === 'fail') break;
+    if(game ? (bolse?result?.gameState===7&&result.level===17&&result.playerState===3:result?.gameState===2&&result.frames>=40)&&result.audio?.peak>0.00001 : result?.status === 'pass' || result?.status === 'fail') break;
     if (errors.length) throw Error('Browser reported an error before completing');
     await sleep(100);
   }
   await sleep(100);
   if (!result) throw Error('Renderer probe timed out');
   if (game) {
-    if(result.gameState!==2 || result.frames<40) throw Error('Title screen not reached: '+JSON.stringify(result));
+    if(bolse) {
+      if(result.gameState!==7||result.level!==17||result.playerState!==3||!result.sixDof)
+        throw Error('Bolse preview did not start in active 6DOF flight: '+JSON.stringify(result));
+    } else if(result.gameState!==2 || result.frames<40) throw Error('Title screen not reached: '+JSON.stringify(result));
     if(!result.onWorker || result.audio?.state!=='running' || !(result.audio?.peak>0.00001))
       throw Error('Worker/audio check failed: '+JSON.stringify(result));
   } else if (result.status !== 'pass') throw Error('Renderer probe failed: ' + JSON.stringify(result));
@@ -279,6 +307,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if (result.glError !== 0 || result.checks?.length !== 3) throw Error('Incomplete renderer checks');
   }
   if (errors.length) throw Error('Browser errors: ' + JSON.stringify(errors));
+  if(game&&process.argv.includes('--crew-roster')) result.roster=await checkCrewRoster({call,value,sleep,output});
   if(game&&process.argv.includes('--menu-text')) result.menuText=await checkTitleText({call,value,sleep,output});
   if(game&&process.argv.includes('--launch-sequence')) {
     const samples=[];result.intro={samples};
@@ -339,7 +368,71 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     }
     result.voiceBlips=phases;
   }
-  if(game) {
+  if(game&&bolse) {
+    const waitFrames=async(target)=>{
+      const deadline=Date.now()+15000;
+      let state;
+      do {
+        await sleep(100);
+        state=await value('window.STARSHIP_GAME_STATE');
+      } while(state.gameFrame<target&&Date.now()<deadline);
+      if(state.gameFrame<target) throw Error('Bolse flight stopped: '+JSON.stringify(state));
+      return state;
+    };
+    // The native level starts with a controller lock. Measure actual flight frames after it expires.
+    const before=await waitFrames(100);
+    await value('Module._Wasm_SetControllerState(0,40,0)');
+    const steered=await waitFrames(before.gameFrame+30);
+    await value('Module._Wasm_SetControllerState(0,-40,0)');
+    const after=await waitFrames(steered.gameFrame+30);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    const turn=Math.abs(((steered.playerRoll-before.playerRoll+540)%360)-180);
+    if(turn<2||after.level!==17||after.playerState!==3||!after.sixDof)
+      throw Error('Bolse did not respond to flight controls: '+JSON.stringify({before,steered,after}));
+    const entryDeadline=Date.now()+15000;
+    let interior;
+    do {
+      await sleep(100);
+      interior=await value('window.STARSHIP_GAME_STATE');
+    } while(interior.gameFrame<260&&Date.now()<entryDeadline);
+    if(interior.gameFrame<260||interior.level!==17||interior.playerState!==3||!interior.sixDof)
+      throw Error('Bolse preview stopped during entry: '+JSON.stringify(interior));
+    const toggleReadyDeadline=Date.now()+15000;
+    let ready=interior;
+    while(!ready.canToggleSixDof&&Date.now()<toggleReadyDeadline) {
+      await sleep(100);ready=await value('window.STARSHIP_GAME_STATE');
+    }
+    if(!ready.canToggleSixDof) throw Error('Bolse flight toggle unavailable: '+JSON.stringify(ready));
+    await value('Module._Wasm_SetControllerState(0x0001,0,0)');
+    const panelFlight=await waitFrames(ready.gameFrame+6);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    if(panelFlight.sixDof||panelFlight.sixDofPreference!==ready.sixDofPreference)
+      throw Error('Bolse did not enter panel flight without changing saved preference: '+JSON.stringify(panelFlight));
+    const neutral=await waitFrames(panelFlight.gameFrame+6);
+    await value('Module._Wasm_SetControllerState(0,40,0)');
+    const panelSteered=await waitFrames(neutral.gameFrame+30);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    if(Math.abs(panelSteered.playerYaw-neutral.playerYaw)<0.5)
+      throw Error('Panel mode did not steer: '+JSON.stringify({neutral,panelSteered}));
+    await waitFrames(panelSteered.gameFrame+6);
+    await value('Module._Wasm_SetControllerState(0x0001,0,0)');
+    const restored=await waitFrames(panelSteered.gameFrame+12);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    if(!restored.sixDof||restored.sixDofPreference!==ready.sixDofPreference)
+      throw Error('Bolse 6DOF toggle did not restore flight mode: '+JSON.stringify(restored));
+    result.bolse={before,steered,after,interior,panelFlight,panelSteered,restored};
+  }
+  if(game&&option('--mission-flow')) {
+    result.missionFlow=await checkMissionFlow({call,value,sleep,output,
+      mission:option('--mission-level')||'corneria',scenario:option('--mission-flow'),
+      timeout:Number(option('--mission-timeout-ms')||240000)});
+  }
+  if(game&&process.argv.includes('--no-mission-probes')) {
+    if(await value('typeof Module._Wasm_RequestMissionProbe!=="undefined"||typeof window.STARSHIP_MISSION_PROBE!=="undefined"'))
+      throw Error('Public build exposes verification-only mission fixtures');
+    result.noMissionProbes=true;
+  }
+  if(game&&!bolse&&!option('--mission-flow')) {
     await call('Page.bringToFront');
     await sleep(1600); // Let the game's initial controller lock expire.
     let menu;
@@ -528,7 +621,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await writeFile(resolve(output,'recovery.png'),Buffer.from(shot.data,'base64'));
     result.recovery={firstError:recovery.error,disabled:recovery.disabled,download:resolve(downloadPath,'starship-crash-report.json')};
   }
-  console.log(game?(result.training?'PASS: title, menu, Training and steering':'PASS: title and Start-key menu'):'PASS: actual GLES renderer in WebGL 2', JSON.stringify(result?.intro?{...result,intro:{samples:result.intro.samples.length,last:result.intro.samples.at(-1)}}:result));
+  console.log(game?(result.missionFlow?'PASS: browser mission flow':result.bolse?'PASS: direct Bolse preview and playable 6DOF controls':result.training?'PASS: title, menu, Training and steering':'PASS: title and Start-key menu'):'PASS: actual GLES renderer in WebGL 2', JSON.stringify(result?.missionFlow?{mission:result.missionFlow.mission,scenario:result.missionFlow.scenario,status:result.missionFlow.status,samples:result.missionFlow.samples.length}:result?.intro?{...result,intro:{samples:result.intro.samples.length,last:result.intro.samples.at(-1)}}:result));
 } catch (error) {
   failure = String(error.stack || error);
   process.exitCode = 1;

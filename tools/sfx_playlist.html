@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Starship sound effects</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#edf1f5;background:#0c1017;--muted:#9ba8b8;--line:#263142;--accent:#a5f2d2}
+*{box-sizing:border-box}body{margin:0}main{max-width:980px;margin:auto;padding:48px 28px 72px}
+a{color:var(--accent)}button,input,select{font:inherit}button,a,input,select{touch-action:manipulation}
+button{cursor:pointer}button:disabled{opacity:.38;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.eyebrow{font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--accent);margin:0 0 12px}h1{font-size:clamp(32px,6vw,52px);letter-spacing:-.05em;font-weight:650;margin:0 0 14px}
+.intro{color:var(--muted);line-height:1.6;max-width:630px;margin:0 0 20px}.stats{color:#bac7d7;font-size:13px;margin-bottom:28px}
+.deck{background:#151e2a;border:1px solid #334455;border-radius:18px;padding:24px;margin:0 0 28px;box-shadow:0 14px 60px #0003}
+.deck-label{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin:0 0 9px}
+#now-title{font-size:23px;font-weight:600;margin:0 0 7px}#now-symbol{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted);overflow-wrap:anywhere;min-height:17px;margin:0 0 18px}
+.transport{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.transport button{border:1px solid #3b4e64;background:#1d2b3c;color:#edf1f5;border-radius:9px;padding:10px 16px}
+.transport #play-all{background:var(--accent);border-color:var(--accent);color:#092318;font-weight:650}.transport button:hover:enabled{filter:brightness(1.12)}
+audio{display:block;width:100%;margin-top:18px;height:42px}#status{color:var(--muted);font-size:13px;min-height:20px;margin:12px 0 0}
+.filters{display:flex;gap:14px;align-items:flex-end;margin-bottom:16px}.field{display:flex;flex-direction:column;gap:7px}.field:first-child{flex:1}.field label{font-size:12px;color:var(--muted)}
+input,select{padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:#141c28;color:#edf1f5;min-height:44px;min-width:0}input{width:100%}
+#result-count{font-size:12px;color:var(--muted);margin:0 0 10px}.track-list{margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}.row:hover{background:#141c26}
+.track{display:flex;align-items:center;gap:16px;width:100%;min-width:0;text-align:left;padding:17px 8px;border:0;background:none;color:inherit;border-radius:4px}
+.track[aria-current="true"]{color:var(--accent)}.number{flex:0 0 28px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}.track[aria-current="true"] .number{color:var(--accent)}
+.track-text{flex:1;min-width:0}.track-title{display:block;font-size:14px;font-weight:550;line-height:1.4}.track-symbol{display:block;margin-top:5px;font-family:ui-monospace,monospace;font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.track-meta{flex:0 0 150px;font-size:11px;color:var(--muted);text-align:right;line-height:1.6}.duration{display:block;font-variant-numeric:tabular-nums;color:#d0d8e3}
+.download{font-size:11px;white-space:nowrap;text-decoration:none;color:var(--muted);padding:12px 8px}.download:hover{color:var(--accent)}
+#empty{padding:30px 0;color:var(--muted)}footer{padding-top:26px;color:var(--muted);font-size:12px;line-height:1.9}footer a{margin-right:16px;white-space:nowrap}
+@media(max-width:600px){main{padding:28px 16px 48px}.deck{padding:19px}.filters{flex-direction:column;align-items:stretch}.track{gap:9px;padding:15px 3px}.track-meta{flex-basis:78px;font-size:10px}.track-title{font-size:13px}.track-symbol{font-size:9px}.download{font-size:10px;padding:12px 3px}.row{gap:4px}.number{flex-basis:20px}}
+
+/* Match the main game's Lylat Flight Club theme. */
+:root{font-family:"Times New Roman",Georgia,serif;background:#000;color:#f1edff;--muted:#c7bed9;--line:#62577e;--accent:#75ffff}
+body{min-height:100vh;background-color:#000;background-image:radial-gradient(circle at 18px 29px,#fff 0 1px,transparent 1.5px),radial-gradient(circle at 119px 68px,#91c9ff 0 1px,transparent 1.5px),radial-gradient(circle at 62px 141px,#e8b9ff 0 1px,transparent 1.5px),radial-gradient(circle at 183px 107px,#fff 0 .7px,transparent 1.2px),radial-gradient(circle at 34px 184px,#4c527d 0 1px,transparent 1.5px),linear-gradient(to bottom,#000 0%,#230c5c 22%,#8e1e65 42%,#ed8428 62%,#aa2427 80%,#000 100%);background-size:211px 223px,283px 197px,173px 239px,307px 271px,157px 181px,100% 100%;background-repeat:repeat,repeat,repeat,repeat,repeat,no-repeat;background-attachment:fixed}
+main{max-width:920px;width:calc(100% - 32px);margin:24px auto;padding:24px 28px;background:#030318c9;border:4px ridge #9891ba;box-shadow:5px 5px #000}
+.masthead{text-align:center}.eyebrow{font:bold 12px "Courier New",monospace;color:#fff075;letter-spacing:.14em;margin:4px 0 12px}
+h1{font-family:Georgia,serif;font-size:clamp(38px,7.5vw,72px);font-style:italic;font-weight:900;line-height:1.12;letter-spacing:-3px;color:#f3dfff;text-shadow:2px 2px #a3007a,3px 3px #42005d,-1px -1px #76ffff;margin:12px 0 18px}
+@supports(background-clip:text){h1{background:linear-gradient(#fff 12%,#c8c0e9 35%,#8970b6 48%,#fff 51%,#f09dff 65%,#c928c7 85%);background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-stroke:.3px #f3dfff}}
+.club-badge{display:inline-block;padding:3px 10px;background:#ffe82d;color:#210030;border:2px outset #fff295;font:bold 11px "Courier New",monospace;letter-spacing:.08em}
+.intro{color:#f1edff;font-size:15px;font-style:italic;text-align:center;max-width:none;margin:18px 0 12px}
+.stats{font:12px "Courier New",monospace;color:#bff7ff;text-align:center;margin:0 0 22px}
+.rainbow-rule{height:3px;margin:0 0 24px;border:0;background:linear-gradient(90deg,#75ffff,#7c61dc,#ff63d7,#fff075,#ff7f28,#75ffff)}
+a{color:#75ffff;text-decoration:underline}a:visited{color:#f7a3ff}a:hover{color:#fff275}
+.deck{border:3px ridge #b6b4d0;border-radius:0;background:#10102f;padding:18px;margin:0 0 24px;box-shadow:3px 3px #000}
+.deck-label{margin:-18px -18px 18px;padding:7px 12px;background:linear-gradient(90deg,#3d0967,#181557);color:#fff5a3;box-shadow:inset 0 -1px #a1a0c3;font:bold 12px "Courier New",monospace;letter-spacing:.06em}
+#now-title{font-family:Georgia,serif;color:#fff5a3;font-size:25px}#now-symbol{font-family:"Courier New",monospace;color:#bff7ff}
+.transport button{min-height:44px;border:2px outset;border-color:#efedf8 #737083 #737083 #efedf8;border-radius:0;background:#c4c4d2;color:#171127;box-shadow:inset 1px 1px #dedce9,inset -1px -1px #9b98ac;font:bold 13px Arial,sans-serif}
+.transport #play-all{background:#fff075;color:#210030;border-color:#fff3aa #9d8436 #9d8436 #fff3aa;box-shadow:inset 1px 1px #fffbd0,inset -1px -1px #c2a23f}
+.transport button:hover:enabled{background:#e4e4f1;filter:none}.transport #play-all:hover{background:#ffffae}.transport button:active:enabled{border-style:inset}
+.transport button:disabled{background:#9291a7;color:#242236;opacity:.8}
+#status{font:12px/1.5 "Courier New",monospace;color:#bff7ff}
+.filters{background:#10102f;border:3px ridge #9891ba;padding:14px;box-shadow:3px 3px #000}
+.field label{font:bold 12px "Courier New",monospace;color:#fff5a3}
+input,select{border:2px inset;border-color:#6f6c85 #c6c3d6 #c6c3d6 #6f6c85;border-radius:0;background:#020417;color:#a5ffff;font:12px "Courier New",monospace}
+input::placeholder{color:#aaa4c1;opacity:1}
+#result-count{color:#fff075;font:12px "Courier New",monospace;margin:20px 0 10px}
+.track-list{border:3px ridge #9891ba;background:#08091fe8;box-shadow:3px 3px #000}
+.row{padding:0 6px;border-bottom:1px solid #574573}.row:last-child{border-bottom:0}.row:hover{background:#272046}
+.track{border-radius:0;color:#f1edff;min-height:64px;font-family:"Times New Roman",Georgia,serif}
+.track-title{font-size:15px}.track-symbol{color:#bff7ff;font-family:"Courier New",monospace}.number{color:#fff075;font-family:"Courier New",monospace}
+.track-meta{color:#c7bed9;font-family:"Courier New",monospace;font-size:10px}.duration{color:#fff5a3}
+.track[aria-current="true"]{color:#fff;background:#3d0967;box-shadow:inset 3px 0 #fff075}.track[aria-current="true"] .number{color:#fff075}
+.download{font:bold 11px "Courier New",monospace;color:#75ffff;text-decoration:underline}
+footer{margin-top:24px;padding-top:14px;border-top:2px ridge #9a94b3;text-align:center;font-size:13px;color:#c7bed9}
+@media(max-width:600px){main{width:calc(100% - 20px);margin:10px auto;padding:20px 12px;border-width:3px}h1{letter-spacing:-2px}.deck{padding:14px}.deck-label{margin:-14px -14px 16px}.filters{padding:10px}.track{padding:14px 4px;gap:7px}.track-title{font-size:14px}.track-meta{font-size:9px;flex-basis:72px}.track-symbol{font-size:9px}.row{padding:0 3px}.download{font-size:10px}.number{font-size:10px}}
+
+</style>
+</head>
+<body>
+<main>
+<header class="masthead"><p class="eyebrow">Lylat Flight Club</p>
+<h1>Sound effects</h1>
+<span class="club-badge">STEREO SOUND TEST</span></header>
+<p class="intro">Menu clicks, map cues, alerts, and pickups. Choose a sound or play through the collection.</p>
+<p id="stats" class="stats"></p>
+<div class="rainbow-rule" aria-hidden="true"></div>
+<section class="deck" aria-label="Audio player">
+<p class="deck-label">Now playing</p>
+<h2 id="now-title">Choose a sound</h2>
+<p id="now-symbol">Start with Play all, or select any clip below.</p>
+<div class="transport">
+<button id="play-all" type="button">Play all</button>
+<button id="previous" type="button" disabled>Previous</button>
+<button id="next" type="button" disabled>Next</button>
+</div>
+<audio id="player" controls preload="metadata"></audio>
+<p id="status" role="status" aria-live="polite">Ready to listen.</p>
+</section>
+<div class="filters">
+<div class="field"><label for="search">Find a sound</label><input id="search" type="search" placeholder="Search names or identifiers" autocomplete="off"></div>
+<div class="field"><label for="category">Collection</label><select id="category"><option value="">All sounds</option></select></div>
+</div>
+<p id="result-count"></p>
+<ol id="tracks" class="track-list" aria-label="Sound effects"></ol>
+<p id="empty" hidden>No sounds match this search.</p>
+<footer>
+<a href="Starship sound effects.m3u8" download>Playlist for VLC</a>
+<a href="Starship sound effects.wav" download>Continuous audio mix</a>
+<p>Each clip includes its original sound identifier. Sustained sounds use short previews. Use the player above to adjust volume.</p>
+</footer>
+</main>
+<script id="tracks-data" type="application/json">__PLAYLIST_JSON__</script>
+<script>
+'use strict';
+const tracks = JSON.parse(document.querySelector('#tracks-data').textContent);
+const player = document.querySelector('#player');
+const list = document.querySelector('#tracks');
+const search = document.querySelector('#search');
+const category = document.querySelector('#category');
+const playAll = document.querySelector('#play-all');
+const previous = document.querySelector('#previous');
+const next = document.querySelector('#next');
+const status = document.querySelector('#status');
+let filtered = tracks.map((track, index) => ({...track, index}));
+let queue = [];
+let position = -1;
+let generation = 0;
+function time(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(Math.round(seconds % 60)).padStart(2, '0');
+}
+document.querySelector('#stats').textContent = tracks.length + ' sounds · ' + time(tracks.reduce((sum, track) => sum + track.seconds, 0)) + ' of audio · Stereo';
+for (const name of new Set(tracks.map(track => track.category))) {
+  const option = document.createElement('option');
+  option.value = name; option.textContent = name; category.append(option);
+}
+function updateSelection() {
+  const current = queue[position];
+  for (const button of list.querySelectorAll('.track')) {
+    if (current && Number(button.dataset.index) === current.index) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+  }
+  playAll.disabled = !filtered.length;
+  previous.disabled = position <= 0;
+  next.disabled = !current || position >= queue.length - 1;
+}
+function render() {
+  list.replaceChildren();
+  for (const track of filtered) {
+    const row = document.createElement('li'); row.className = 'row';
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'track'; button.dataset.index = track.index;
+    const number = document.createElement('span'); number.className = 'number'; number.textContent = String(track.track).padStart(2, '0');
+    const text = document.createElement('span'); text.className = 'track-text';
+    const title = document.createElement('span'); title.className = 'track-title'; title.textContent = track.title;
+    const symbol = document.createElement('span'); symbol.className = 'track-symbol'; symbol.textContent = track.symbol;
+    text.append(title, symbol);
+    const meta = document.createElement('span'); meta.className = 'track-meta'; meta.textContent = track.category;
+    const duration = document.createElement('span'); duration.className = 'duration'; duration.textContent = track.seconds.toFixed(2) + 's';
+    if (track.loop_preview) duration.title = 'Short preview of a sustained sound';
+    meta.append(duration); button.append(number, text, meta);
+    button.addEventListener('click', () => {queue = filtered.slice(); position = filtered.findIndex(item => item.index === track.index); playCurrent();});
+    const download = document.createElement('a'); download.href = track.file; download.download = ''; download.className = 'download'; download.textContent = 'WAV';
+    download.setAttribute('aria-label', 'Download ' + track.title);
+    row.append(button, download); list.append(row);
+  }
+  document.querySelector('#empty').hidden = filtered.length > 0;
+  document.querySelector('#result-count').textContent = filtered.length + ' of ' + tracks.length + ' sounds';
+  updateSelection();
+}
+function playCurrent() {
+  const track = queue[position];
+  if (!track) return;
+  const request = ++generation;
+  player.src = track.file;
+  document.querySelector('#now-title').textContent = track.title;
+  document.querySelector('#now-symbol').textContent = track.symbol;
+  status.textContent = 'Track ' + (position + 1) + ' of ' + queue.length + (track.loop_preview ? ' · Sustained sound preview' : '');
+  updateSelection();
+  player.play().catch(error => {
+    if (request === generation && error.name !== 'AbortError') status.textContent = 'Playback could not start. Press Play in the audio player to try again.';
+  });
+}
+function filter() {
+  ++generation;
+  player.pause(); player.removeAttribute('src'); player.load();
+  queue = []; position = -1;
+  const term = search.value.trim().toLowerCase();
+  filtered = tracks.map((track, index) => ({...track, index})).filter(track =>
+    (!category.value || track.category === category.value) &&
+    (!term || [track.title, track.symbol, track.category].join(' ').toLowerCase().includes(term)));
+  document.querySelector('#now-title').textContent = 'Choose a sound';
+  document.querySelector('#now-symbol').textContent = 'Start with Play all, or select any clip below.';
+  status.textContent = filtered.length ? 'Ready to listen.' : 'Try a different search or collection.';
+  render();
+}
+playAll.addEventListener('click', () => {queue = filtered.slice(); position = 0; playCurrent();});
+previous.addEventListener('click', () => {if (position > 0) {--position; playCurrent();}});
+next.addEventListener('click', () => {if (position < queue.length - 1) {++position; playCurrent();}});
+player.addEventListener('ended', () => {
+  if (position < queue.length - 1) {++position; playCurrent();}
+  else if (position >= 0) status.textContent = 'Finished · ' + queue.length + ' sounds played.';
+});
+player.addEventListener('error', () => {if (player.hasAttribute('src')) status.textContent = 'This audio file could not be opened. Keep the WAV folder alongside this page.';});
+search.addEventListener('input', filter);
+category.addEventListener('change', filter);
+render();
+</script>
+</body>
+</html>

@@ -11,6 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SHARED = ('include/intro_cards.h', 'include/intro_card_textures.h', 'src/engine/intro_cards.inc',
           'tools/n64/intro_cards.c', 'tools/n64/intro_cards.ld', 'tools/intro_cards_rom.py',
           'tools/build_intro_cards.py', 'assets/intro/disclaimer.png', 'assets/intro/credit.png',
+          'src/engine/intro_audio.inc', 'include/intro_audio_data.h', 'tools/intro_audio.py',
+          'assets/intro/source-audio.wav', 'assets/intro/chip.wav', 'assets/intro/chirp.wav',
+          'assets/intro/chip.vadpcm', 'assets/intro/chirp.vadpcm',
+          'assets/intro/chip.audio.json', 'assets/intro/chirp.audio.json',
           'assets/intro/rom-payload.bin', 'assets/intro/rom-payload.json', 'assets/intro/README.md')
 
 
@@ -23,7 +27,10 @@ def replace_once(source, old, new):
 
 
 def game(source):
-    source = replace_once(source, 'f32 gProjectFar;', 'f32 gProjectFar;\n\n#include "intro_cards.inc"\nstatic s32 sIntroCardFrame;')
+    if '#include "intro_cards.inc"' not in source:
+        source = replace_once(source, 'f32 gProjectFar;', 'f32 gProjectFar;\n\n#include "intro_cards.inc"\nstatic s32 sIntroCardFrame;')
+    if '#include "intro_audio.inc"' not in source:
+        source = source.replace('#include "intro_cards.inc"', '#include "intro_audio.inc"\n#include "intro_cards.inc"')
     source = replace_once(source, '            case GSTATE_BOOT:\n', '            case GSTATE_BOOT:\n                sIntroCardFrame = 0;\n')
     return replace_once(source, '            case GSTATE_START:\n', '''            case GSTATE_START:
                 if (sIntroCardFrame < INTRO_TOTAL_FRAMES) {
@@ -31,6 +38,12 @@ def game(source):
                     break;
                 }
 ''')
+
+
+def audio_thread(source):
+    source = replace_once(source, '#include "audiothread_cmd.h"', '#include "audiothread_cmd.h"\n\nvoid IntroAudio_Mix(short* samples, unsigned int frames, int channels);')
+    return replace_once(source, '    AudioSynth_Update(gCurAbiCmdBuffer, &abiCmdCount, samples, num_samples);',
+        '    AudioSynth_Update(gCurAbiCmdBuffer, &abiCmdCount, samples, num_samples);\n    IntroAudio_Mix(samples, num_samples, GetNumAudioChannels());')
 
 
 def wolfen(source):
@@ -81,7 +94,7 @@ def main():
         roots = [Path(line.split(' ', 1)[1]) for line in rows.splitlines() if line.startswith('worktree ')]
         roots = [p for p in roots if (p/'src/engine/fox_game.c').is_file()]
     transforms = {'.gitignore':lambda s: s if '!tools/build_intro_cards.py' in s else s+'\n!tools/build_intro_cards.py\n',
-                  'src/engine/fox_game.c':game, 'tools/build_wolfen.py':wolfen,
+                  'src/engine/fox_game.c':game, 'src/audio/audio_thread.c':audio_thread, 'tools/build_wolfen.py':wolfen,
                   'tools/build_6dof_rom.py':gameplay, 'tools/rom_targets.py':targets,
                   'tools/build_reverse_rom.py':campaign, 'tools/build_bolse_rom.py':campaign}
     plans, report = [], []
@@ -101,6 +114,9 @@ def main():
             after = (ROOT / relative).read_bytes()
             if before != after:
                 plans.append((path, before, after)); changes.append(relative)
+        if not (root / 'tools/voice_blips_codec.py').exists():
+            plans.append((root/'tools/voice_blips_codec.py', None, (ROOT/'tools/voice_blips_codec.py').read_bytes()))
+            changes.append('tools/voice_blips_codec.py')
         if not (root / 'tools/n64_scenes.py').exists():
             plans.append((root/'tools/n64_scenes.py', None, (ROOT/'tools/n64_scenes.py').read_bytes()))
             changes.append('tools/n64_scenes.py')

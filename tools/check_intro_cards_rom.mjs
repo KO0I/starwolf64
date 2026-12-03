@@ -57,9 +57,22 @@ try{
 
   await call('Page.enable');
   await call('Emulation.setDeviceMetricsOverride',{width:960,height:760,deviceScaleFactor:1,mobile:false});
+  if(args.includes('--audio')) await evaluate(`(()=>{
+    window.introAudioBlocks=[];
+    const start=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(...args){
+      const h=EJS_emulator.gameManager.Module.HEAPU8;
+      const base=window.introAudioBase??(window.introAudioBase=findVoiceRam(h));
+      if(base!==null&&this.buffer){
+        const v=new DataView(h.buffer,base),game=v.getInt32(0x177834,true),frame=v.getInt32(${frameAddress},true);
+        if(game===105)introAudioBlocks.push({frame,rate:this.buffer.sampleRate,samples:Array.from(this.buffer.getChannelData(0))});
+      }
+      return start.apply(this,args);
+    };
+  })()`);
   const seen = new Set();
   for(let i=0;i<160;i++) {
-    const state=await evaluate(`(()=>{const h=EJS_emulator.gameManager.Module.HEAPU8,b=findVoiceRam(h);if(b===null)return null;const v=new DataView(h.buffer,b);return {game:v.getInt32(0x177834,true),frame:v.getInt32(${frameAddress},true)};})()`);
+    const state=await evaluate(`(()=>{const h=EJS_emulator.gameManager.Module.HEAPU8,b=findVoiceRam(h);if(b===null)return null;const v=new DataView(h.buffer,b);return {game:v.getInt32(0x177834,true),frame:v.getInt32(${frameAddress},true),audioHook:v.getUint32(0x1e0b0,true)};})()`);
     if(state?.game===105) {
       const label=state.frame<180?'disclaimer':state.frame<210?'credit-heading':state.frame<240?'chip':'chip-chirp';
       if(!seen.has(label)&&state.frame>3) {
@@ -69,12 +82,22 @@ try{
       }
     }
     if(state?.game===2&&seen.size===4) {
+      if(state.audioHook!==0x0c009428)throw Error('Audio hook was not restored');
       console.log('PASS normal title scene after both cards',state);
       report.cards=[...seen];report.titleReached=true;
       await writeFile(join(output,'verification.json'),JSON.stringify(report,null,2));
       break;
     }
     await sleep(150);
+  }
+  if(args.includes('--audio')) {
+    const blocks=await evaluate('introAudioBlocks');
+    await writeFile(join(output,'audio-blocks.json'),JSON.stringify(blocks));
+    const peak=(start,end)=>Math.max(0,...blocks.filter(b=>b.frame>=start&&b.frame<end).map(b=>b.samples.reduce((p,v)=>Math.max(p,Math.abs(v)),0)));
+    report.audio={before:peak(30,210),chip:peak(210,240),chirp:peak(240,270)};
+    if(report.audio.chip<.01||report.audio.chirp<.01)throw Error('Missing cue audio: '+JSON.stringify(report.audio));
+    await writeFile(join(output,'verification.json'),JSON.stringify(report,null,2));
+    console.log('PASS audio from emulator output buffers',report.audio);
   }
   if(seen.size!==4||!report.titleReached)throw Error('Incomplete intro sequence: '+JSON.stringify([...seen]));
 }finally{

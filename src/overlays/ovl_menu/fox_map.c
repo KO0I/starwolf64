@@ -6,6 +6,7 @@
 
 #include "mods.h"
 #include "global.h"
+#include "finale.h"
 #include "fox_map.h"
 #include "fox_option.h"
 #include "sf64save.h"
@@ -1527,17 +1528,18 @@ void Map_Setup_Play(void) {
 
 void Map_Setup_GameOver(void) {
     s32 i;
+    LevelId saveLevel = Finale_IsActive() ? (Finale_HardRoute() ? LEVEL_VENOM_2 : LEVEL_VENOM_1) : gCurrentLevel;
 
     gTotalHits += gHitCount;
     gLifeCount[gPlayerNum] = 0;
 
     D_menu_801CD974 = 1;
-    sCurrentPlanetId = Map_GetPlanetId(gCurrentLevel);
+    sCurrentPlanetId = Map_GetPlanetId(saveLevel);
 
     gMissionHitCount[gMissionNumber] = gHitCount;
 
     Map_TeamStatus_Refill();
-    Map_PlanetSaveSlot_Setup(gCurrentLevel, SAVETYPE_PLAYED);
+    Map_PlanetSaveSlot_Setup(saveLevel, SAVETYPE_PLAYED);
     Save_Write();
     Map_PathStatus_Setup();
 
@@ -6457,8 +6459,11 @@ void Map_Arwing_Draw(s32 index) {
 
     gSPDisplayList(gMasterDisp++, aMapArwingDL);
 
-    // @port renable interpolation
-    FrameInterpolation_ShouldInterpolateFrame(true);
+    if (sPaths[index].unk_14 == 2) {
+        FrameInterpolation_ShouldInterpolateFrame(true);
+    } else {
+        FrameInterpolation_RecordCloseChild();
+    }
 
     Matrix_Pop(&gGfxMatrix);
 }

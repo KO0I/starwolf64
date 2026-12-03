@@ -23,6 +23,8 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build/wasm/public-build")
     parser.add_argument("--rom", type=Path)
     parser.add_argument("--patched", type=Path)
+    parser.add_argument("--original-rom", type=Path, help="Original-campaign custom-character ROM for the WASM site's download")
+    parser.add_argument("--reverse-rom", type=Path, help="Reverse campaign ROM and matching build report for browser play and download")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--domain", help="Custom domain for the exported CNAME")
     args = parser.parse_args()
@@ -32,7 +34,8 @@ def main():
         if args.rom or args.patched:
             parser.error("ROM patch options require --runtime emulator")
         from wasm.export_site import export
-        export(args.build_dir, args.output or ROOT / "build/wasm/site", domain=args.domain)
+        export(args.build_dir, args.output or ROOT / "build/wasm/site", domain=args.domain,
+               original_rom=args.original_rom, reverse_rom=args.reverse_rom)
         return
     args.rom = args.rom or ROOT / BASE_NAME
     args.patched = args.patched or ROOT / "browser/wolfen.z64"

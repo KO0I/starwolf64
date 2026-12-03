@@ -191,6 +191,16 @@ body.club-player {
 @media (max-width:360px) { .club-editor .brand strong { font-size:14px; } }
 
 </style>
+<style>#sfx-status{text-align:center;color:#bff7ff;font:13px "Courier New",monospace}#sound-effects-player{display:block;width:min(100%,980px);height:90vh;margin:20px auto;border:0}body.playing #sound-effects-host{display:none}</style>
+
+<style id="sound-effects-footer-link">
+#setup footer .preview-links{display:grid;grid-template-columns:repeat(2,minmax(0,160px));justify-content:center;gap:12px;margin-top:14px}
+#setup footer .preview-link{display:flex;flex-direction:column;justify-content:center;min-width:0;min-height:48px;padding:7px 8px;border:2px outset #c6c4db;background:#230d49;color:#b7ffff;text-decoration:none;font:bold 11px/1.4 "Courier New",monospace;box-shadow:2px 2px #000}
+#setup footer .preview-link:hover{background:#3d0967;color:#fff075}
+#setup footer .multiplayer-badge{background:#075347;color:#d5fff2;border-color:#a2ebd1 #14443c #14443c #a2ebd1}
+#setup footer .multiplayer-badge:hover{background:#0b6c5e;color:#fff5a3}
+#setup footer .preview-link:focus-visible{outline:2px solid #75ffff;outline-offset:4px}
+</style>
 </head><body class="flight-club club-player">
 <main id="setup"><header><h1 class="club-logo">A Wolf In Space</h1></header>
 <p id="intro">Choose your Star Fox 64 US v1.1 ROM. The game and mod are prepared on this device.</p>
@@ -199,11 +209,31 @@ body.club-player {
 <small>Supports .z64, .v64, .n64, or a ZIP containing one ROM. Your ROM is never uploaded.</small></div>
 <p id="status" role="status" aria-live="polite">Loading the builder…</p><p id="error" role="alert" hidden></p>
 </section>
-<div id="actions"><button id="play" disabled>Play</button><button id="download" disabled>Download game</button></div>
-<small id="download-note">Includes your prepared game and a Python 3 launcher for desktop use. Keep it for your own use.</small>
-<footer><p>Single player · Keyboard, gamepad and touch</p><a href="https://github.com/KO0I/starwolf64/tree/starwolf/dev">Source and build process</a></footer>
+<section id="campaign-setup" aria-label="Campaign and pilots">
+<label for="campaign">Campaign</label><select id="campaign"><option value="original" selected>Original campaign</option><option value="custom">Custom forward campaign</option><option value="reverse">Reverse campaign</option></select>
+<p id="campaign-description"></p>
+<fieldset><legend>Choose your pilots</legend><div id="pilots"></div></fieldset>
+<small id="pilot-note"></small>
+</section>
+<div id="actions"><button id="play" disabled>Play</button><button id="sound-effects" disabled>Sound effects</button></div>
+<section id="download-options" aria-label="Downloads">
+<div><label for="download-format">Download format</label><select id="download-format"><option value="rom" selected>ROM (.z64)</option><option value="pc">Browser Edition Download (.zip)</option></select><button id="download" disabled>ROM (.z64)</button><small id="download-format-note">Built locally from your ROM.</small></div>
+<div><button id="download-mod" disabled>Starship asset mod (.o2r pack)</button><small>Character and ship assets for Starship, with installation notes and credits. Campaign and co-op code require their matching game build.</small></div>
+</section>
+<p id="sfx-status" role="status" aria-live="polite"></p>
+<small id="download-note">ROM and browser-game downloads are prepared from your own copy. The mod pack does not include the base game or campaign engine.</small>
+<footer><p>Keyboard, gamepad and touch · See each edition for multiplayer options</p><a href="https://github.com/KO0I/starwolf64/tree/starwolf/dev">Source and build process</a><div class="preview-links"><a class="preview-link multiplayer-badge" data-multiplayer-link href="https://nepthys.tail1396a4.ts.net:8670/multiplayer/" target="_blank" rel="noopener">MULTIPLAYER<br>SARGASSO HIDEOUT</a><a class="preview-link sound-effects-badge" data-sound-effects-link href="https://nepthys.tail1396a4.ts.net:8672/" target="_blank" rel="noopener">SOUND EFFECTS<br>BRING YOUR ROM</a></div></footer>
 </main>
-<div id="toolbar" hidden><button id="change-rom">Change ROM</button><button id="game-download">Download game</button><span id="play-status" role="status"></span></div>
+<style>
+#campaign-setup select{width:100%;min-height:42px;padding:8px;font-size:16px}#campaign-description{font-size:15px;line-height:1.4}
+#campaign-setup fieldset{border:1px solid #77728e;padding:12px;margin:16px 0 10px}#campaign-setup legend{padding:0 8px;color:#fff075}
+#pilots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#pilots label{display:block;font-size:14px}#pilots small{display:block;margin-top:6px;text-align:left}
+.pilot-color{display:inline-block;width:10px;height:10px;border:1px solid white;margin-right:6px}
+#download-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#download-options select{width:100%;min-height:42px;margin-bottom:9px;padding:8px;font-size:16px}#download-options button{width:100%;min-height:48px;padding:8px}#download-options small{display:block;margin-top:9px;line-height:1.4}
+@media(max-width:650px){#download-options{grid-template-columns:1fr}#download-options small{margin-bottom:8px}}@media(max-width:360px){#pilots{grid-template-columns:1fr}}
+</style>
+<div id="toolbar" hidden><button id="change-rom">Change ROM</button><button id="game-download" disabled>ROM (.z64)</button><span id="play-status" role="status"></span></div>
 <div id="game-host" hidden></div>
+<div id="sound-effects-host"></div>
 <script type="module" src="./app.mjs"></script>
 </body></html>

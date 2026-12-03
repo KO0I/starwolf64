@@ -1,0 +1,19 @@
+{
+  "width": 44,
+  "height": 44,
+  "format": "RGBA16",
+  "endianness": "big",
+  "mouth_rect": [
+    12,
+    34,
+    35,
+    43
+  ],
+  "generated_with": "built-in image_gen",
+  "source_sheet": "matching-eye-generated-sheet.png",
+  "original_portraits": [
+    "ast_star_wolf/D_STAR_WOLF_F005AC0",
+    "ast_star_wolf/D_STAR_WOLF_F0069E0"
+  ],
+  "cybernetics_reference": "Rucker alternate Bill with Andrew 2 optics"
+}

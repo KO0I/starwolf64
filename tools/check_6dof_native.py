@@ -15,6 +15,11 @@ HARNESS = r'''
 static OSContPad pad;
 OSContPad* gInputPress = &pad;
 static int enabled, inverted, currentVoice, saves, sfxCalls;
+static bool stationSixDof = true;
+bool Bolse_StationUses6DOF(void) { return stationSixDof; }
+void Bolse_StationSet6DOF(bool value) { stationSixDof = value; }
+float Bolse_StationFloorAngle(const Player* player) { return 0; }
+
 static u32 playedSfx;
 static f32* playedSource;
 static u8 playedToken;
@@ -26,6 +31,7 @@ void Audio_PlaySfx(u32 id, f32* source, u8 token, f32* frequency, f32* volume, s
 s32 gPlayState, gRadioState, gCallTimer;
 LevelMode gLevelMode;
 GameState gGameState;
+LevelId gCurrentLevel;
 u8 gLevelType;
 s32 gFovYMode;
 f32 gGroundHeight, gPathProgress;
@@ -125,7 +131,19 @@ int main(void) {
     player.num = 0;
     pad.button = 0;
     CHECK(!Player_Uses6DOF(&player));
-    CHECK(sfxCalls == 2);
+    gCurrentLevel = LEVEL_BOLSE;
+    CHECK(Player_Uses6DOF(&player));
+    CHECK(Player_CanToggle6DOF(&player));
+    pad.button = R_CBUTTONS;
+    Player_Update6DOFToggle(&player);
+    CHECK(!Player_Uses6DOF(&player) && !enabled && saves == 2 && pad.button == 0);
+    pad.button = R_CBUTTONS;
+    Player_Update6DOFToggle(&player);
+    CHECK(Player_Uses6DOF(&player) && !enabled && saves == 2 && pad.button == 0);
+    gCurrentLevel = LEVEL_TRAINING;
+    CHECK(!Player_Uses6DOF(&player));
+    pad.button = 0;
+    CHECK(sfxCalls == 4);
     enabled = 1;
     CHECK(Player_Uses6DOF(&player));
     for (int form = FORM_LANDMASTER; form <= FORM_ON_FOOT; form++) {
@@ -229,6 +247,77 @@ int main(void) {
     gLevelType = LEVELTYPE_PLANET;
     Camera_UpdateArwingOnRails(&player);
     CHECK(fabsf(player.camRoll + 1.5f) < 0.001f);
+    const struct {
+        LevelId level;
+        LevelMode mode;
+        s32 form;
+    } missions[] = {
+        {LEVEL_CORNERIA, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_METEO, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_SECTOR_X, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_AREA_6, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_SECTOR_Y, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_VENOM_1, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_SOLAR, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_ZONESS, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_VENOM_ANDROSS, LEVELMODE_ON_RAILS, FORM_ARWING},
+        {LEVEL_MACBETH, LEVELMODE_ON_RAILS, FORM_LANDMASTER},
+        {LEVEL_TITANIA, LEVELMODE_ON_RAILS, FORM_LANDMASTER},
+        {LEVEL_AQUAS, LEVELMODE_ON_RAILS, FORM_BLUE_MARINE},
+        {LEVEL_FORTUNA, LEVELMODE_ALL_RANGE, FORM_ARWING},
+        {LEVEL_KATINA, LEVELMODE_ALL_RANGE, FORM_ARWING},
+        {LEVEL_BOLSE, LEVELMODE_ALL_RANGE, FORM_ARWING},
+        {LEVEL_SECTOR_Z, LEVELMODE_ALL_RANGE, FORM_ARWING},
+        {LEVEL_VENOM_2, LEVELMODE_ALL_RANGE, FORM_ARWING},
+    };
+    for (s32 mission = 0; mission < ARRAY_COUNT(missions); mission++) {
+        memset(&player, 0, sizeof(player));
+        memset(&pad, 0, sizeof(pad));
+        gCurrentLevel = missions[mission].level;
+        gLevelMode = missions[mission].mode;
+        player.form = missions[mission].form;
+        player.state = PLAYERSTATE_ACTIVE;
+        player.pos.y = 350;
+        enabled = 0;
+        stationSixDof = false;
+        if (player.form != FORM_ARWING) {
+            for (enabled = 0; enabled < 2; enabled++) {
+                CHECK(!Player_Uses6DOF(&player));
+                CHECK(!Player_CanToggle6DOF(&player));
+                pad.button = R_CBUTTONS;
+                Player_Update6DOFToggle(&player);
+                CHECK(pad.button == R_CBUTTONS);
+            }
+            continue;
+        }
+        s32 beforeSaves = saves;
+        CHECK(Player_CanToggle6DOF(&player));
+        pad.button = R_CBUTTONS;
+        Player_Update6DOFToggle(&player);
+        CHECK(Player_Uses6DOF(&player) && pad.button == 0);
+        CHECK(enabled == (gCurrentLevel != LEVEL_BOLSE));
+        CHECK(saves == beforeSaves + (gCurrentLevel != LEVEL_BOLSE));
+        pad.stick_x = -60;
+        for (s32 frame = 0; frame < 50; frame++) {
+            Player_Steer6DOF(&player, gLevelMode == LEVELMODE_ALL_RANGE);
+        }
+        CHECK(fabsf(player.rot.z) > 90);
+        float heldRoll = player.rot.z;
+        pad.stick_x = 0;
+        for (s32 frame = 0; frame < 120; frame++) {
+            Player_Steer6DOF(&player, gLevelMode == LEVELMODE_ALL_RANGE);
+        }
+        CHECK(fabsf(Flight6DOF_Wrap(player.rot.z - heldRoll)) < 0.001f);
+        player.bankAngle = player.rot.z;
+        if (gLevelMode == LEVELMODE_ALL_RANGE) Camera_Update6DOF(&player, true);
+        else Camera_UpdateArwingOnRails(&player);
+        CHECK(fabsf(Flight6DOF_Wrap(player.camRoll + heldRoll)) < 0.001f);
+        pad.button = R_CBUTTONS;
+        Player_Update6DOFToggle(&player);
+        CHECK(!Player_Uses6DOF(&player) && !enabled && pad.button == 0);
+        CHECK(saves == beforeSaves + 2 * (gCurrentLevel != LEVEL_BOLSE));
+    }
+    puts("PASS: 17 campaign flight cases, retained roll and camera alignment, tank/sub excluded from 6DOF, isolated Bolse preference");
     puts("PASS: classic pitch controls, toggle sound IDs and edge/radio gating, full camera roll on rails and all-range, rolled chase offset, and standard camera behavior");
     return 0;
 }
@@ -257,7 +346,8 @@ def main():
         harness.write_text(HARNESS)
         executable = directory/'steering'
         command = [*flags, '-O0', '-ffunction-sections', '-fdata-sections', str(harness),
-                   str(ROOT/'src/engine/fox_std_lib.c'), str(ROOT/'src/sys/sys_matrix.c'), '-Wl,--gc-sections', '-lm', '-o', str(executable)]
+                   str(ROOT/'src/engine/fox_std_lib.c'), str(ROOT/'src/sys/sys_matrix.c'),
+                   str(ROOT/'src/sys/sys_math.c'), str(ROOT/'src/libc_math64.c'), '-Wl,--gc-sections', '-lm', '-o', str(executable)]
         log = output/'native-steering.log'
         with log.open('w') as stream:
             code = subprocess.run(command, cwd=ROOT, env=dict(os.environ, TMPDIR=str(directory)),

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "lock_on.h"
 #include "port/mods/PortEnhancements.h"
 
 static Vtx sGlyphVertices[] = {
@@ -229,7 +230,7 @@ void Multilock_DrawIndicators(void) {
             continue;
         }
         scale = VEC3F_MAG(&view);
-        if (scale >= 20000.0f) {
+        if (scale >= (Player_Uses6DOF(&gPlayer[0]) ? LOCK_ON_6DOF_VIEW_RANGE : 20000.0f)) {
             continue;
         }
         scale *= 0.0015f;

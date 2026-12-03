@@ -462,7 +462,15 @@ fullscreen.addEventListener('click',async()=>{
   } catch(error) {addLog('Fullscreen: '+error.message);}
 });
 document.addEventListener('fullscreenchange',()=>{fullscreen.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';releaseControls();});
-const saveKey='starwolf64.wasm.save.v1';
+let saveKey='starwolf64.wasm.save.v1';
+let campaignSettings=null;
+window.STARSHIP_INSTALL_SELECTION=settings=>{
+  if(started||!settings||![0,1].includes(settings.gOriginalCampaign)||
+     [0,1,2,3].some(slot=>!Number.isInteger(settings['gCrewSlot'+slot])||settings['gCrewSlot'+slot]<0||settings['gCrewSlot'+slot]>=7))
+    throw Error('Invalid campaign or pilot choices.');
+  campaignSettings={...settings};
+  saveKey=settings.gOriginalCampaign?'starwolf64.wasm.save.original.v1':'starwolf64.wasm.save.v1';
+};
 window.STARSHIP_SAVE_STATUS={restored:false,writes:0,error:null};
 function saveError(error) {
   window.STARSHIP_SAVE_STATUS.error=String(error);
@@ -495,7 +503,6 @@ var Module = {
   printErr:function(text){console.error(text);addLog(text);if(/RuntimeError:|Out of bounds memory access|Aborted\(/i.test(text)) stopGame(text);},
   onAbort:stopGame,
   onRuntimeInitialized:function(){
-    restoreSave();
     runtimeReady=true;
     const exists=path=>{try{return Module.FS.stat(path).size>0;}catch{return false;}};
     preloaded=exists('/sf64.o2r')&&exists('/starship.o2r');
@@ -520,12 +527,17 @@ window.STARSHIP_INSTALL_ASSETS=archives=>{
   document.getElementById('game-state').textContent='Game and mod ready';checkReady();
 };
 for (const id of ['sf64','starship','mods','save']) document.getElementById(id).addEventListener('change',checkReady);
+if(new URLSearchParams(location.search).get('mission')==='bolse') {
+  document.querySelector('#boot-panel h1').textContent='Bolse station combat preview';
+  launch.textContent='PLAY BOLSE';
+}
 launch.addEventListener('click',async()=>{
   if (started || !runtimeReady) return;
   unlockAudio();
   started = true; checkReady();
   document.getElementById('game-state').textContent = 'Loading assets…';
   try {
+    restoreSave();
     const write = async(file,path)=>Module.FS.writeFile(path,new Uint8Array(await file.arrayBuffer()));
     const base=document.getElementById('sf64').files[0];
     const port=document.getElementById('starship').files[0];
@@ -546,11 +558,17 @@ launch.addEventListener('click',async()=>{
       gWasmPantherScale:({near:1.5,far:0.5,distant:0.25})[diagnostic.get('distance')]||0.5,
       gWasmPantherYaw:({front:0,quarter:35,profile:70})[diagnostic.get('angle')]||0
     }:{};
+    let roster=[0,1,2,3];
+    try {
+      const stored=JSON.parse(localStorage.getItem('starship-roster'));
+      if(Array.isArray(stored)&&stored.length===4&&stored.every(p=>Number.isInteger(p)&&p>=0&&p<7))roster=stored;
+    } catch {}
+    const crewPreferences=Object.fromEntries(roster.map((pilot,slot)=>['gCrewSlot'+slot,pilot]));
     let sixDofPreference=0;
     try {sixDofPreference=Number(localStorage.getItem('starship-six-dof')==='1');} catch {}
     Module.FS.writeFile('/starship.cfg.json', JSON.stringify({
       Window:{Width:640,Height:480},
-      CVars:{gDeveloperTools:{LogLevel:2},gInterpolationFPS:30,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,...characterView}
+      CVars:{gDeveloperTools:{LogLevel:2},gInterpolationFPS:30,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,gBolsePreview:Number(diagnostic.get('mission')==='bolse'),...characterView,...crewPreferences,...campaignSettings}
     }));
     document.getElementById('game-state').textContent='Starting game…';
     Module.callMain([]);
@@ -584,7 +602,7 @@ function updateFlightAssistIndicator() {
   previousFlightAssistState=indicatorState;
   flightAssistButton.classList.toggle('flight-toggle-ready',ready);
   const title=incoming?'Answer incoming radio call':message?'Radio message in progress':
-    ready?(active?'Toggle 6DOF flight off':'Toggle 6DOF flight on'):station?'6DOF flight required in Bolse':'';
+    ready?(active?'Toggle 6DOF flight off':'Toggle 6DOF flight on'):station?'Flight mode toggle temporarily unavailable':'';
   flightAssistButton.title=title;
   flightAssistButton.setAttribute('aria-label',title?'C right, '+title:'C right');
   flightAssistButton.setAttribute('aria-pressed',String(active));

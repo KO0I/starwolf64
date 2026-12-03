@@ -11,7 +11,7 @@ from build_wolfen import Builder, ROOT, ROM_NAME, crc64
 from site_characters import SiteCharacters
 
 
-def inspect(resources, path):
+def inspect(resources, path, variant):
     names = {crc64(name): name for name in resources}
     stream = resources[path]
     cursor, scale, texture, vertices = 88, 1., None, None
@@ -67,11 +67,14 @@ def inspect(resources, path):
                 group = groups.setdefault(texture, [])
                 group.append(vertices[ids])
     assert not stack and scale == 1., 'Kami details leaked a modelview transform'
-    expected = {'teal_snout': 10, 'red_nose': 2, 'black_eye_details': 28}
-    assert len(groups.get('pink_horn_bands', [])) >= 4, f'{path}: horn bands are missing'
+    expected = {'teal_snout': 10, 'red_nose': 2,
+                'black_eye_details': 0 if variant == 'on_foot' else 12}
+    assert not groups.get('pink_horn_bands'), f'{path}: flat horn overlay geometry was not baked'
     for name, count in expected.items():
-        faces = np.array(groups[name])
+        faces = np.array(groups.get(name, []))
         assert len(faces) == count, f'{path}: missing {name} triangles'
+        if count == 0:
+            continue
         area = np.linalg.norm(np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0]), axis=1) / 2
         assert area.min() > 0, f'{path}: {name} collapsed during vertex packing'
     return {name: {'triangles': len(faces), 'min_area': float(np.linalg.norm(np.cross(
@@ -87,13 +90,13 @@ def main():
         reviewed.build()
         paths = {'title': 'characters/kami/title/limb_19', 'on_foot': 'characters/kami/on_foot/limb_16',
                  'pilot': reviewed.heads['kami']['path']}
-        result = {variant: inspect(builder.resources, path) for variant, path in paths.items()}
+        result = {variant: inspect(builder.resources, path, variant) for variant, path in paths.items()}
         destination = ROOT / 'browser/runtime/kami-details/packed-geometry.json'
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(json.dumps(result, indent=2) + '\n')
         for variant, parts in result.items():
-            print(f'{variant}: 12 snout/nose + 12 lash + 16 lower-eyeliner triangles survive native packing; '
-                  f'smallest eye triangle {parts["black_eye_details"]["min_area"]:.5f}', flush=True)
+            print(f'{variant}: snout {parts["teal_snout"]["triangles"]}, nose {parts["red_nose"]["triangles"]}, '
+                  f'lashes {parts.get("black_eye_details", {}).get("triangles", 0)}; flat markings are baked', flush=True)
     print('PASS: all three Kami heads retain their facial geometry and restore matrix state')
 
 

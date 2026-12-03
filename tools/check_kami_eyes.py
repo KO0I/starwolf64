@@ -54,8 +54,27 @@ def main():
                         group['coordinates'].extend(points)
             assert texture is not None and groups, f'{variant}: head texture is absent'
             assert len(groups) >= 2, f'{variant}: eyes still share the low-detail whole-head texture'
-            focused = [group for group in groups.values() if struct.unpack_from('<I', group['texture'], 64)[0] == 3]
+            focused = [group for group in groups.values()
+                       if struct.unpack_from('<III', group['texture'], 64) == (3, 64, 64)]
             assert len(focused) == 1, f'{variant}: focused face texture is ambiguous'
+            horns = [group for group in groups.values()
+                     if struct.unpack_from('<III', group['texture'], 64) == (3, 32, 128)]
+            assert len(horns) == 2, f'{variant}: baked horn textures are missing'
+            for horn_index, horn in enumerate(horns):
+                kind, width, height, size = struct.unpack_from('<4I', horn['texture'], 64)
+                assert size == 2048 and width * height == 4096, 'Horn texture exceeds CI4 texture memory'
+                assert horn['palette'] is not None
+                palette_colors = np.frombuffer(horn['palette'][80:112], '>u2').astype(np.uint16)
+                packed_horn = np.frombuffer(horn['texture'][80:80 + size], np.uint8)
+                horn_ids = np.stack([packed_horn >> 4, packed_horn & 15], axis=-1).reshape(height, width)
+                horn_pixels = palette_colors[horn_ids]
+                horn_rgb = np.stack([((horn_pixels >> shift) & 31) * 255 // 31 for shift in (11, 6, 1)], axis=-1)
+                pink = ((horn_rgb[:, :, 0] > 180) & (horn_rgb[:, :, 1] < 140) &
+                        (horn_rgb[:, :, 2] > 80) & (horn_rgb[:, :, 2] < horn_rgb[:, :, 0]))
+                assert int(pink.sum()) >= 16, f'{variant}: baked pink horn band disappeared'
+                Image.fromarray(horn_rgb.astype(np.uint8)).save(
+                    args.output / f'{variant}-horn-{horn_index}-runtime.png')
+                print(f'{variant}: horn {horn_index} retains {int(pink.sum())} pink texels in {width}x{height} CI4', flush=True)
             face = focused[0]
             texture, coordinates = face['texture'], face['coordinates']
             kind, width, height, size = struct.unpack_from('<4I', texture, 64)

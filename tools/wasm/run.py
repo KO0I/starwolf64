@@ -145,7 +145,7 @@ def probe():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("bootstrap", "probe", "dependencies", "dependency-probe", "renderer-probe", "preload-preview", "configure", "build", "public"))
+    parser.add_argument("command", choices=("bootstrap", "probe", "dependencies", "dependency-probe", "renderer-probe", "preload-preview", "configure", "build", "public", "mission-probe"))
     parser.add_argument("--base", type=Path)
     parser.add_argument("--port", type=Path)
     parser.add_argument("--mod", type=Path, action="append", default=[])
@@ -182,11 +182,18 @@ def main():
             dependencies.prepare(ROOT, LOCK, run)
             dependencies.verify(ROOT)
             configure(ROOT, BUILD / "public-build", "public-configure",
-                      ["-DSTARSHIP_WASM_PRELOAD_DIRECTORY="])
+                      ["-DSTARSHIP_WASM_PRELOAD_DIRECTORY=", "-DSTARSHIP_GAMEPLAY_PROBES=OFF"])
             run("public-build", ["cmake", "--build", BUILD / "public-build", "--target",
                                   "Starship", "wasm-extractor", "--parallel", "2"], sdk=True)
             from export_site import export
             export(BUILD / "public-build", BUILD / "site")
+        elif command == "mission-probe":
+            dependencies.prepare(ROOT, LOCK, run)
+            dependencies.verify(ROOT)
+            configure(ROOT, BUILD / "mission-flow", "mission-flow-configure",
+                      ["-DSTARSHIP_WASM_PRELOAD_DIRECTORY=", "-DSTARSHIP_GAMEPLAY_PROBES=ON"])
+            run("mission-flow-build", ["cmake", "--build", BUILD / "mission-flow", "--target", "Starship",
+                                      "--parallel", "2"], sdk=True)
         elif command == "preload-preview":
             dependencies.prepare(ROOT, LOCK, run)
             dependencies.verify(ROOT)
@@ -209,7 +216,7 @@ def main():
                     destination.write_bytes(data)
             (snapshot.parent / (identity + ".json")).write_text(json.dumps(manifest, indent=2) + "\n")
             configure(ROOT, BUILD / "game", "preloaded-configure",
-                      [f"-DSTARSHIP_WASM_PRELOAD_DIRECTORY={snapshot}"])
+                      [f"-DSTARSHIP_WASM_PRELOAD_DIRECTORY={snapshot}", "-DSTARSHIP_GAMEPLAY_PROBES=OFF"])
             run("preloaded-build", ["cmake", "--build", BUILD / "game", "--target", "Starship",
                                     "--parallel", "2"], sdk=True)
             print("Private preview assets preloaded from snapshot " + identity)
@@ -229,7 +236,7 @@ def main():
         elif command == "configure":
             dependencies.prepare(ROOT, LOCK, run)
             dependencies.verify(ROOT)
-            configure(ROOT, BUILD / "game", "game-configure")
+            configure(ROOT, BUILD / "game", "game-configure", ["-DSTARSHIP_GAMEPLAY_PROBES=OFF"])
         else:
             dependencies.prepare(ROOT, LOCK, run)
             dependencies.verify(ROOT)

@@ -31,7 +31,7 @@ def source_hashes(root):
                     pending.append(candidate)
     assets = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "assets"], cwd=root)
     paths.update(root / name for name in assets.decode().split("\0") if name
-                 and Path(name).parts[1] not in ("wasm", "yaml"))
+                 and Path(name).parts[1] not in ("wasm", "yaml", "print"))
     return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(paths)}
 
 

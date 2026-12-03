@@ -1,4 +1,6 @@
 #include "global.h"
+#include "bolse_station.h"
+#include "finale.h"
 #include "assets/ast_corneria.h"
 #include "assets/ast_sector_x.h"
 #include "assets/ast_sector_y.h"
@@ -555,6 +557,9 @@ void Object_LoadLevelObjects(void) {
     s32 i;
     s32 j;
 
+    if (Finale_IsActive()) {
+        return;
+    }
     if ((gCurrentLevel == LEVEL_METEO) && (gLevelPhase == 1)) {
         gLevelObjects = SEGMENTED_TO_VIRTUAL(D_ME_602B148);
     } else if ((gCurrentLevel == LEVEL_SECTOR_X) && (gLevelPhase == 1)) {
@@ -1536,7 +1541,7 @@ void ActorMissileSeek_Update(Actor* this) {
     f32 sp7C;
     f32 sp78;
 
-    var_ra = (gLevelMode == LEVELMODE_ALL_RANGE) ? 2 : 0;
+    var_ra = Bolse_StationIsActive() ? 1 : (gLevelMode == LEVELMODE_ALL_RANGE ? 2 : 0);
 
     if (this->iwork[2] == 0) {
         if (this->obj.id == OBJ_ACTOR_MISSILE_SEEK_TEAM) {
@@ -1574,7 +1579,7 @@ void ActorMissileSeek_Update(Actor* this) {
             }
 
             if (gLevelMode == LEVELMODE_ALL_RANGE) {
-                if (gTeamShields[spC4 - 1] > 0) {
+                if (gTeamShields[Bolse_StationIsActive() ? spC4 : spC4 - 1] > 0) {
                     this->iwork[1] = spC4;
                     goto label;
                 } else {
@@ -1640,7 +1645,7 @@ void ActorMissileSeek_Update(Actor* this) {
         }
 
         if ((fabsf(this->fwork[27] - this->obj.pos.x) < 60.0f) && (fabsf(this->fwork[28] - this->obj.pos.y) < 60.0f) &&
-            (fabsf(this->fwork[29] - this->obj.pos.z) < 60.0f) && ((spC4 == 2) || (spC4 == 3) || (spC4 == 4))) {
+            (fabsf(this->fwork[29] - this->obj.pos.z) < 60.0f) && (Bolse_StationIsActive() ? (spC4 >= 1 && spC4 <= 3) : ((spC4 == 2) || (spC4 == 3) || (spC4 == 4)))) {
             gActors[spC4].dmgType = DMG_BEAM;
             gActors[spC4].damage = 20;
             gActors[spC4].dmgSource = DMG_SRC_2;

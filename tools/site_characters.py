@@ -10,6 +10,7 @@ import numpy as np
 from build_wolfen import ROOT, END, HEAD_LIFT, COCKPIT_DROP, cartridge_crc, crc64, manifest, inverse
 from package_site_characters import DEFAULT, verify as verify_package
 from site_character_krystal import focus_eyes as focus_krystal_eyes
+from site_character_forehead import flatten_jewelry
 from site_character_gfx import GLB, Compiler
 from site_character_bodies import Bodies
 from site_character_edits import apply_budget, triangle_count
@@ -103,6 +104,7 @@ class SiteCharacters:
         wolf_fit_bounds = (low.copy(), high.copy())
         for name, offset in HEAD_SLOTS.items():
             source = f'heads/{name}/head.glb'
+            forehead = None
             if name == 'kami':
                 derived = self.bodies.pilot_heads[name]
                 glb, details = derived['glb'], derived['generated_details']
@@ -116,6 +118,7 @@ class SiteCharacters:
                     details = install_wolf_head(glb, 'pilot')
                 if name == 'krystal':
                     focus_krystal_eyes(glb)
+                    forehead = flatten_jewelry(glb, 'pilot')
                 if name == 'panther':
                     details = install_panther_head(glb, 'pilot')
             glb.doc.setdefault('asset', {}).setdefault('extras', {})['runtime_smooth_head_normals'] = True
@@ -146,6 +149,13 @@ class SiteCharacters:
             meshes = [(index, fit @ world[index]) for index, node in enumerate(glb.doc['nodes']) if 'mesh' in node]
             path = 'ast_arwing/' + self.builder.assets['ast_arwing', offset][0]
             address, native, triangles = self.head_compiler.emit(glb, meshes, path)
+            if forehead:
+                forehead['native_textures'] = []
+                for material in glb.doc['materials']:
+                    if material.get('name') in forehead['materials']:
+                        texture = self.head_compiler.texture(glb, material)
+                        forehead['native_textures'].append({'path': texture[1],
+                                                            'palette': texture[6][1] if texture[6] else None})
             before = bytes(self.builder.segments['ast_arwing'][offset:offset + 8])
             struct.pack_into('>II', self.builder.segments['ast_arwing'], offset, 0x06010000, address)
             self.head_patches.append((offset, before, address))
@@ -154,7 +164,8 @@ class SiteCharacters:
                 raise ValueError(f'{name} cockpit head exceeds {head_budget} triangles')
             self.heads[name] = {'source': source, 'triangles': triangles,
                                 'fit': fit.tolist(), 'path': path, 'address': address, 'seat_drop': seat_drop,
-                                'generated_details': details, 'triangle_reduction': reduction, 'hair_trim': trim}
+                                'generated_details': details, 'triangle_reduction': reduction, 'hair_trim': trim,
+                                'forehead_jewelry': forehead}
             if name == 'vitzy':
                 if triangles > 216:
                     raise ValueError('Vitzy exceeds the supplied 216-triangle budget')
@@ -291,6 +302,7 @@ class SiteCharacters:
                 removed = (head['triangle_reduction'] or {}).get('removed_triangles', 0)
                 expected = manifest_doc['pilot_heads'][name]['triangles'] - removed
                 expected += (head['generated_details'] or {}).get('added_triangles', 0)
+            expected -= (head.get('forehead_jewelry') or {}).get('removed_triangles', 0)
             if head['triangles'] != expected:
                 raise ValueError(f'Reviewed head lost triangles: {name}')
         for offset, raw, path, native, header in self.head_compiler.blocks:
@@ -320,8 +332,11 @@ class SiteCharacters:
                           'Pilot meshes use the game head steering; facial animation clips remain in the source pack.',
                           'Large atlases are reduced to the N64 texture memory budget.',
                           'Verified runtime selections limit Krystal/Kami title bodies to 768 and the Kami cockpit head to 512 triangles.',
+                          'Complete on-foot models, including heads and weapons, are limited to 128 triangles for Krystal and 148 for Kami.',
                           'Krystal cockpit uses the eye-preserving 360-triangle reduction of its 520-triangle source head.',
-                          'Kami cockpit geometry is taken directly from her prepared title body head.']}
+                          'Kami cockpit geometry is taken directly from her prepared title body head.',
+                          'Krystal forehead jewelry is painted into existing head textures.',
+                          'Tail meshes bend rearward while source attachment vertices remain fixed.']}
 
     def summary(self):
         return 'Wolf, Panther, Krystal, Kami; five reviewed pilot heads; Vitzy Bill cockpit'

@@ -8,6 +8,8 @@
 #include "prevent_bss_reordering2.h"
 #include "global.h"
 #include "fox_title.h"
+#include "crew_roster.h"
+#include <stdio.h>
 #include "medusa.h"
 #include "assets/ast_title.h"
 #include "assets/ast_text.h"
@@ -158,11 +160,85 @@ TitleAnimation sTeamAnim[4] = {
     { &aSlippyRunningAnim, &aSlippyAnim, aSlippySkel },
 };
 
+static s32 sRosterSelection = -1;
+
+static f32 sRosterArrowX, sRosterArrowY;
+
+static void Title_Roster_ProjectArrow(void) {
+    Vec3f origin = { 0, 0, 0 }, view;
+    Matrix_MultVec3f(gGfxMatrix, &origin, &view);
+    f32 focal = 120.0f / tanf(gFovY * M_DTOR * 0.5f);
+    sRosterArrowX = 160.0f + view.x * focal / -view.z;
+    sRosterArrowY = 120.0f - view.y * focal / -view.z + 2.0f;
+    if (sRosterArrowY > 204.0f) sRosterArrowY = 204.0f;
+}
+
+static void Title_Roster_Arrow(void) {
+    s32 x = (s32)sRosterArrowX;
+    s32 y = (s32)(sRosterArrowY + SIN_DEG(gGameFrameCount * 12) * 1.5f);
+    u32 color = GPACK_RGBA5551(80, 235, 255, 255);
+    gDPPipeSync(gMasterDisp++);
+    gDPSetCycleType(gMasterDisp++, G_CYC_FILL);
+    gDPSetFillColor(gMasterDisp++, (color << 16) | color);
+    for (s32 row = 0; row < 8; row++) {
+        gDPFillRectangle(gMasterDisp++, x-row, y+row, x+row, y+row);
+    }
+    gDPFillRectangle(gMasterDisp++, x-2, y+8, x+2, y+14);
+    gDPPipeSync(gMasterDisp++);
+}
+
+static bool Title_Roster_Input(void) {
+    static const s32 order[4] = { TEAM_PEPPY, TEAM_SLIPPY, TEAM_FOX, TEAM_FALCO };
+    u16 pressed = gControllerPress[gMainController].button;
+    s32 position = 0;
+    if (gControllerLock || sLevelStartState || !CrewRoster_Ready()) {
+        return false;
+    }
+    for (s32 i = 0; i < 4; i++) {
+        if (order[i] == sRosterSelection) position = i;
+    }
+    if (pressed & (L_JPAD | R_JPAD)) {
+        if (sRosterSelection < 0) position = pressed & R_JPAD ? 0 : 3;
+        else position = (position + (pressed & R_JPAD ? 1 : 3)) % 4;
+        sRosterSelection = order[position];
+        AUDIO_PLAY_SFX(NA_SE_CURSOR, gDefaultSfxSource, 4);
+    } else if (sRosterSelection >= 0 && (pressed & (U_JPAD | D_JPAD))) {
+        CrewRoster_Cycle(sRosterSelection, pressed & U_JPAD ? 1 : -1);
+        sTitleTeam[sRosterSelection].frameCount = 0;
+        AUDIO_PLAY_SFX(NA_SE_CURSOR, gDefaultSfxSource, 4);
+    }
+    if (sRosterSelection >= 0 && (pressed & (B_BUTTON | START_BUTTON | A_BUTTON))) {
+        sRosterSelection = -1;
+    }
+    if (sRosterSelection >= 0) {
+        D_menu_801B82BC = 900;
+        return true;
+    }
+    return false;
+}
+
+static void Title_Roster_Label(void) {
+    char label[64];
+    if (!CrewRoster_Ready()) return;
+    RCP_SetupDL(&gMasterDisp, SETUPDL_83_OPTIONAL);
+    if (sRosterSelection >= 0) Title_Roster_Arrow();
+    RCP_SetupDL(&gMasterDisp, SETUPDL_83_OPTIONAL);
+    gDPSetPrimColor(gMasterDisp++, 0, 0, 100, 235, 255, 255);
+    if (sRosterSelection >= 0) {
+        snprintf(label, sizeof(label), "%s  /  SLOT %d", CrewRoster_Name(sRosterSelection), sRosterSelection + 1);
+        Graphics_DisplaySmallText(104, 222, 0.8f, 0.8f, label);
+        Graphics_DisplaySmallText(64, 234, 0.65f, 0.65f, "LEFT/RIGHT SLOT  UP/DOWN PILOT  B DONE");
+    } else {
+        Graphics_DisplaySmallText(100, 219, 0.65f, 0.65f, "D-PAD LEFT/RIGHT: CREW");
+    }
+}
+
 u16* sGralPepperMsg[5] = {
     gMsg_ID_10, gMsg_ID_20, gMsg_ID_30, gMsg_ID_40, gMsg_ID_50,
 };
 
 void Title_Setup(void) {
+    sRosterSelection = -1;
     gVIsPerFrame = 2;
     gGameFrameCount = 0;
     gTitleState = TITLE_UPDATE_ENTRY;
@@ -228,6 +304,19 @@ void Title_Main(void) {
             break;
 
         case TITLE_UPDATE_ENTRY:
+#ifdef __EMSCRIPTEN__
+            if (CVarGetInteger("gBolsePreview", 0)) {
+                CVarSetInteger("gBolsePreview", 0);
+                CVarSetInteger("gBolsePreviewLoadout", 1);
+                gClearPlayerInfo = true;
+                gVersusMode = false;
+                gPlayerNum = 0;
+                gNextLevel = LEVEL_BOLSE;
+                gNextLevelPhase = 0;
+                gNextGameState = GSTATE_PLAY;
+                break;
+            }
+#endif
             gDrawMode = DRAW_TITLE;
             Title_UpdateEntry();
             break;
@@ -278,8 +367,9 @@ static bool sSkipInterpolation = false;
 
 void Title_Draw(void) {
     static s32 camSkipTimes;
+    bool skipInterpolation = sSkipInterpolation;
 
-    if (sSkipInterpolation) {
+    if (skipInterpolation) {
         // @port Skip interpolation
         FrameInterpolation_ShouldInterpolateFrame(false);
         printf("CAMERA 1 SKIPED: %d\n", camSkipTimes++);
@@ -303,9 +393,12 @@ void Title_Draw(void) {
             Matrix_Pop(&gGfxMatrix);
 
             Title_StarfoxLogo_Draw();
-            Title_CopyrightSymbol_Draw();
-            Title_Copyright_Draw();
-            Title_PressStart_Draw();
+            if (sRosterSelection < 0) {
+                Title_CopyrightSymbol_Draw();
+                Title_Copyright_Draw();
+                Title_PressStart_Draw();
+            }
+            Title_Roster_Label();
             Title_Matrix_Push();
             Title_64Logo_Draw();
 
@@ -371,7 +464,7 @@ void Title_Draw(void) {
         Wipe_Draw(WIPE_VERTICAL, sWipeHeight);
     }
 
-    if (sSkipInterpolation) {
+    if (skipInterpolation) {
         // @port Re-enable Interpolation if it was skipped
         FrameInterpolation_ShouldInterpolateFrame(true);
     } else {
@@ -2684,8 +2777,10 @@ void Title_TeamRunning_Draw(TitleTeam teamIdx) {
         gSPClearGeometryMode(gMasterDisp++, G_CULL_BACK);
     }
 
+    if (!CrewRoster_Draw(teamIdx, sTitleTeam[teamIdx].frameCount, true, &gIdentityMatrix)) {
     Animation_GetFrameData(sTeamAnim[teamIdx].cutscene, frame, frameTable);
     Animation_DrawSkeleton(0, sTeamAnim[teamIdx].skeleton, frameTable, NULL, NULL, NULL, &gIdentityMatrix);
+    }
 
     if (teamIdx == TEAM_PEPPY) {
         gSPSetGeometryMode(gMasterDisp++, G_CULL_BACK);
@@ -2758,11 +2853,16 @@ void Title_Team_Draw(TitleTeam teamIdx) {
 
     Matrix_SetGfxMtx(&gMasterDisp);
 
+    if (!CrewRoster_Draw(teamIdx, sTitleTeam[teamIdx].frameCount, false, &gIdentityMatrix)) {
     Math_SmoothStepToVec3fArray(frameTable, sCharFrameTable[teamIdx], 1,
                                 Animation_GetFrameData(sTeamAnim[teamIdx].title, frame, frameTable), 0.2f, 100.0f,
                                 0.0001f);
     Animation_DrawSkeleton(1, sTeamAnim[teamIdx].skeleton, sCharFrameTable[teamIdx], Title_Team_OverrideLimbDraw, NULL,
                            &teamIdx, &gIdentityMatrix);
+    }
+    if (sCutsceneState == TITLE_SCREEN && sRosterSelection == teamIdx) {
+        Title_Roster_ProjectArrow();
+    }
 
     Matrix_Pop(&gGfxMatrix);
 
@@ -3062,6 +3162,12 @@ void Title_TeamName_Draw(void) {
 
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
 
+    if (CrewRoster_Ready()) {
+        static const int slots[4] = { TEAM_SLIPPY, TEAM_PEPPY, TEAM_FALCO, TEAM_FOX };
+        const char* name = CrewRoster_Name(slots[D_menu_801B8340]);
+        Graphics_DisplaySmallText(160.0f - strlen(name) * 4.8f, temp, 1.2f, 1.2f, name);
+        return;
+    }
     switch (D_menu_801B8340) {
         case 0:
             Lib_TextureRect_IA8(&gMasterDisp, gTitleSlippyCard, 144, 13, temp_fs2, temp, 1.0f, 1.0f);
@@ -3475,6 +3581,8 @@ void Title_Screen_Input(void) {
     f32 stickX;
     f32 stickY;
 
+    if (Title_Roster_Input()) return;
+
     if ((D_menu_801B82B0 == 0) && !D_menu_801B9040 &&
         ((gControllerPress[gMainController].stick_x != 0) || (gControllerPress[gMainController].stick_y != 0))) {
         D_menu_801B9040 = true;
@@ -3713,6 +3821,8 @@ void Title_Radio_PlayMessage(u16** msgList, RadioCharacterId character) {
 }
 
 #ifdef __EMSCRIPTEN__
+int Title_GetRosterSelection(void) { return sRosterSelection; }
+
 void Wasm_GetTitleStatus(double* state) {
     state[0] = sCutsceneState;
     state[1] = sSceneState;

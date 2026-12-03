@@ -191,13 +191,22 @@ class Compiler:
 
         palette = None
         if ci4:
-            indexed = Image.fromarray(rgba[:, :, :3].astype(np.uint8)).quantize(
-                colors=16, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE)
-            colors = np.array(indexed.getpalette()[:48], dtype=np.uint16).reshape(16, 3)
+            fixed_palette = material.get('extras', {}).get('runtime_texture_palette')
+            if fixed_palette is None:
+                indexed = Image.fromarray(rgba[:, :, :3].astype(np.uint8)).quantize(
+                    colors=16, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE)
+                colors = np.array(indexed.getpalette()[:48], dtype=np.uint16).reshape(16, 3)
+                indices = np.array(indexed).reshape(-1)
+            else:
+                colors = np.asarray(fixed_palette, dtype=float)
+                if colors.shape != (16, 3) or not np.isfinite(colors).all() or np.any(colors < 0) or np.any(colors > 255):
+                    raise ValueError('Runtime CI4 palette must contain sixteen RGB colors')
+                colors = np.rint(colors).astype(np.uint16)
+                difference = rgba[:, :, None, :3].astype(np.int32) - colors.astype(np.int32)
+                indices = np.argmin(np.sum(difference * difference, axis=-1), axis=-1).astype(np.uint8).reshape(-1)
             packed = (colors[:, 0] >> 3) << 11 | (colors[:, 1] >> 3) << 6 | (colors[:, 2] >> 3) << 1 | 1
             palette_raw = packed.astype('>u2').tobytes()
             palette = resource(palette_raw, 2, 16, 1)
-            indices = np.array(indexed).reshape(-1)
             raw = ((indices[::2] << 4) | indices[1::2]).tobytes()
             address, path = resource(raw, 3, width, height, palette_raw)
         else:

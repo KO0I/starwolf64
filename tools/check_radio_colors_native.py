@@ -2,6 +2,7 @@
 """Check actual radio draw functions and capture standard/custom dialogue colors."""
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,21 +17,33 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--worktree', type=Path, required=True, help='Merged reverse campaign with a built native preview')
     parser.add_argument('--native-build', type=Path, required=True)
+    parser.add_argument('--output', type=Path, default=ROOT / 'build/radio-colors/native')
+    parser.add_argument('--executable', type=Path)
+    parser.add_argument('--runtime-output', type=Path)
     args = parser.parse_args()
     root = args.worktree.resolve()
     sys.path.insert(0, str(root / 'tools'))
     from preview_reverse_titania import prepare_runtime
-    from radio_colors_rom import RED_IDS, BLUE_IDS
-    output = ROOT / 'build/radio-colors/native'
+    import importlib.util
+    policy_spec = importlib.util.spec_from_file_location('radio_color_policy', ROOT / 'tools/radio_colors_rom.py')
+    policy = importlib.util.module_from_spec(policy_spec)
+    policy_spec.loader.exec_module(policy)
+    RED_IDS, BLUE_IDS = policy.RED_IDS, policy.BLUE_IDS
+    output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    runtime = prepare_runtime(args.native_build.resolve(), root / 'build/reverse-titania')
+    executable = (args.executable or root / 'build/reverse-titania/Starship').resolve()
+    executable_sha256 = hashlib.sha256(executable.read_bytes()).hexdigest()
+    runtime = prepare_runtime(args.native_build.resolve(), (args.runtime_output or output / 'runtime-preview').resolve())
     config = json.loads((runtime / 'starship.cfg.json').read_text())
     config['CVars'].update(gLevelSelector=0, gInvincible=1, gDebugPause=0)
     (runtime / 'starship.cfg.json').write_text(json.dumps(config))
     display = next(':' + str(i) for i in range(91, 120) if not Path('/tmp/.X11-unix/X' + str(i)).exists())
     env = dict(os.environ, DISPLAY=display, SHIP_HOME=str(runtime), LIBGL_ALWAYS_SOFTWARE='1', SDL_AUDIODRIVER='dummy')
     game = None
-    report = {}
+    report = dict(check='radio-colors', surface='native', campaign='reverse',
+                  executable_sha256=executable_sha256, executable_path=str(executable),
+                  fixture='GDB-controlled speaker/portrait matrix and rendered native/Titania dialogue',
+                  ram_writes=True, controller_inputs_only=False)
 
     def debug(commands):
         script = output / 'gdb-commands.txt'
@@ -70,7 +83,7 @@ def main():
         xserver = subprocess.Popen(['Xvfb', display, '-screen', '0', '1280x960x24', '-nolisten', 'tcp'], stdout=xlog, stderr=xlog)
         try:
             time.sleep(.7)
-            game = subprocess.Popen([str(root / 'build/reverse-titania/Starship')], cwd=runtime, env=env, stdout=log, stderr=log,
+            game = subprocess.Popen([str(executable)], cwd=runtime, env=env, stdout=log, stderr=log,
                 preexec_fn=lambda: ctypes.CDLL(None).prctl(0x59616D61, ctypes.c_ulong(-1).value, 0, 0, 0))
             time.sleep(5)
             stage('LEVEL_CORNERIA')
@@ -108,7 +121,6 @@ def main():
                 try: game.wait(timeout=3)
                 except subprocess.TimeoutExpired: game.kill(); game.wait(timeout=3)
             xserver.terminate(); xserver.wait(timeout=10)
-            prepare_runtime(args.native_build.resolve(), root / 'build/reverse-titania')
 
 
 if __name__ == '__main__':

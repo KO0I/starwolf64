@@ -5,6 +5,24 @@
   "body_triangles": 246,
   "head_triangles": 160,
   "head_triangle_budget": 160,
+  "face_reveal_verified": true,
+  "face_reveal": {
+    "reference": "Andross exposed forehead, eye sockets and cheek ridges",
+    "front_hairline_before_y": 1.53,
+    "front_hairline_after_y": 1.59,
+    "temple_inner_half_width_before": 0.192,
+    "temple_inner_half_width_after": 0.21,
+    "brow_vertical_ratio": 0.74,
+    "exposed_face_triangles": 12,
+    "head_triangles": 160,
+    "changes": [
+      "raised and widened hairline",
+      "lighter slate and warm cream exposed skin",
+      "thinner less projecting brows",
+      "sculpted cheek ridge",
+      "wider mouth crease"
+    ]
+  },
   "head_height_factor": 1.2,
   "head_width_and_depth_unchanged": true,
   "head_base_fixed": true,
@@ -22,9 +40,9 @@
     "nasal_projection_reduced_m": 0.03960001468658447,
     "paired_nostrils": true,
     "pointed_ear_outlines_preserved": true,
-    "head_palette_unchanged": true
+    "original_fur_palette_preserved": true
   },
-  "head_sha256": "abe8fd8a2c99985308004e44d94c3dab210c8dd9423d8fe013db830f3072281c",
+  "head_sha256": "bc2254110a8a0f817092b39f365961c410762b22042f644d7a65b61b293cf4e0",
   "animations": [
     "Idle",
     "Run",
@@ -33,6 +51,6 @@
   "self_contained_glb": true,
   "valid_geometry": true,
   "rig": "Original Fox rigid limb hierarchy",
-  "sha256": "07618e5f97a05d8060444c791f0537eb33576bb9489f1a727e057bdd2d1651d0",
+  "sha256": "efd6023f1fff2a1a183cd8c880a4beb26dc1b7f327002656d3644f0e51ce0488",
   "mesh_objects": 33
 }

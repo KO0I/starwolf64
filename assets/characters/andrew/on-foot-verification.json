@@ -1,0 +1,17 @@
+{
+  "head_triangles": 160,
+  "body_triangles": 97,
+  "triangles": 257,
+  "fox_body_geometry_and_rig_preserved": true,
+  "source_clips_preserved": true,
+  "animations": [
+    "D_versus_301CCE4",
+    "D_versus_301CFEC",
+    "D_versus_301D3DC",
+    "Run as Krystal",
+    "Run as Kami",
+    "Run as Panther",
+    "Run as Pigma",
+    "Talk"
+  ]
+}

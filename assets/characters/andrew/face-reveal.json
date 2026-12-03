@@ -1,0 +1,17 @@
+{
+  "reference": "Andross exposed forehead, eye sockets and cheek ridges",
+  "front_hairline_before_y": 1.53,
+  "front_hairline_after_y": 1.59,
+  "temple_inner_half_width_before": 0.192,
+  "temple_inner_half_width_after": 0.21,
+  "brow_vertical_ratio": 0.74,
+  "exposed_face_triangles": 12,
+  "head_triangles": 160,
+  "changes": [
+    "raised and widened hairline",
+    "lighter slate and warm cream exposed skin",
+    "thinner less projecting brows",
+    "sculpted cheek ridge",
+    "wider mouth crease"
+  ]
+}

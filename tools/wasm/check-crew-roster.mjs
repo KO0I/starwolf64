@@ -1,0 +1,92 @@
+import {writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+
+export async function checkCrewRoster({call,value,sleep,output}) {
+  const assert=(condition,message)=>{if(!condition)throw Error(message)};
+  const wait=async predicate=>{
+    const deadline=Date.now()+12000;
+    let state;
+    while(Date.now()<deadline) {
+      state=await value('window.STARSHIP_ROSTER');
+      if(state&&predicate(state))return state;
+      await sleep(80);
+    }
+    throw Error('Roster state timed out: '+JSON.stringify(state));
+  };
+  const pulse=async button=>{
+    await value(`Module._Wasm_SetControllerState(${button},0,0)`);
+    await sleep(180);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    await sleep(120);
+  };
+  const picture=async name=>{
+    const shot=await call('Page.captureScreenshot',{format:'png'});
+    await writeFile(resolve(output,name+'.png'),Buffer.from(shot.data,'base64'));
+  };
+  let game=await value('window.STARSHIP_GAME_STATE');
+  if(game.titleCutscene!==0) {
+    await pulse(0x1000);
+    const deadline=Date.now()+15000;
+    while(Date.now()<deadline) {
+      game=await value('window.STARSHIP_GAME_STATE');
+      if(game.titleCutscene===0)break;
+      await sleep(100);
+    }
+  }
+  await sleep(1400);
+  let state=await wait(s=>s.ready&&s.selected===-1);
+  const original=state.pilots.join(',');
+  await pulse(0x0800);
+  await sleep(800);
+  assert((await value('window.STARSHIP_ROSTER')).pilots.join(',')===original,'Up before selection changed a pilot');
+  await picture('roster-initial');
+  const visited=[];
+  for(let position=0;position<4;position++) {
+    await pulse(0x0100);
+    state=await wait(s=>s.selected===[2,3,0,1][position]);
+    const slot=state.selected;
+    visited.push(slot);
+    for(let change=0;change<7;change++) {
+      const expected=(state.pilots[slot]+1)%7;
+      await pulse(0x0800);
+      state=await wait(s=>s.pilots[slot]===expected);
+      if(position===0&&expected>=4)await picture('roster-'+['wolf','panther','krystal','kami','leon','andrew','pigma'][expected]);
+    }
+  }
+  assert(state.pilots.join(',')===original,'A full pilot cycle did not restore the original roster');
+  for(let position=0;position<4;position++) {
+    await pulse(0x0100);
+    state=await wait(s=>s.selected===[2,3,0,1][position]);
+    const slot=state.selected;
+    while(state.pilots[slot]!==4) {
+      const expected=(state.pilots[slot]+1)%7;
+      await pulse(0x0800);
+      state=await wait(s=>s.pilots[slot]===expected);
+    }
+  }
+  state=await wait(s=>s.pilots.every(p=>p===4));
+  assert(state.hues.join(',')==='0,1,2,3','Duplicate pilots do not have four unique hues');
+  await picture('roster-four-leons');
+  await pulse(0x4000);
+  state=await wait(s=>s.selected===-1);
+  assert(state.pilots.every(p=>p===4),'B discarded the selected roster');
+  await pulse(0x0200);
+  await wait(s=>s.selected===1);
+  await pulse(0x4000);
+  await wait(s=>s.selected===-1);
+  assert(await value("localStorage.getItem('starship-roster')")==='[4,4,4,4]','Roster was not saved to browser storage');
+  await call('Page.reload');
+  const reloadDeadline=Date.now()+45000;
+  let ready=false;
+  while(Date.now()<reloadDeadline) {
+    ready=await value("typeof runtimeReady!=='undefined'&&runtimeReady&&!document.getElementById('launch').disabled");
+    if(ready)break;
+    await sleep(100);
+  }
+  assert(ready,'Roster reload runtime did not initialize');
+  await call('Runtime.evaluate',{expression:"document.getElementById('launch').click()",userGesture:true});
+  state=await wait(s=>s.ready&&s.pilots.every(p=>p===4));
+  assert(state.hues.join(',')==='0,1,2,3','Reload lost duplicate hue assignments');
+  console.log('PASS: all seven pilots in all four slots, selector arrow, cycling, duplicates and B');
+  return {visited,allPilotsEverySlot:true,duplicates:state,persistenceVerified:true};
+}

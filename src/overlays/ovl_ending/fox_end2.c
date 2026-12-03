@@ -1,4 +1,5 @@
 #include "global.h"
+#include "finale.h"
 #include "assets/ast_arwing.h"
 #include "assets/ast_ending_expert.h"
 #include "assets/ast_allies.h"
@@ -765,7 +766,7 @@ void Ending_80190CF0(u32 arg0, AssetInfo* asset) {
     u8 alpha = 255;
     f32 temp;
 
-    if (gVenomHardClear == 1) {
+    if (Finale_Completed() || gVenomHardClear == 1) {
         return;
     }
 

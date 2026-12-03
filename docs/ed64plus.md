@@ -32,6 +32,28 @@ SD-card setup.
 
 ## Build a candidate
 
+### Original campaign with local co-op
+
+Run `make rom-original` to create `build/rom/starwolf64-original-coop.z64`.
+This separate cartridge keeps the original campaign routes and missions with
+the custom visual assets. Select **Main Game** for the solo story, or
+**Versus → Co-op Campaign** for 2–4 local players. Co-op needs an Expansion Pak
+or an emulator configured with 8 MiB RAM. Online play depends on the emulator's
+netplay support; the ROM does not contain the browser's WebRTC connection code.
+
+The builder uses the prepared asset ROM `browser/wolfen.z64`, produced by
+`python3 tools/build_wolfen.py`, and the MIPS toolchain at `/opt/libdragon/bin`.
+Override these with `ROM_ORIGINAL_INPUT` and `N64_TOOLCHAIN`. The output includes
+a matching JSON report used by the site's ROM exporter. Run
+`make test-rom-original` for controller-driven solo and four-player checks through
+the original map and Corneria. The current candidate passed those checks in
+`parallel_n64`, including all 24 original route rows and independent steering,
+firing and bomb supplies for all four players. Reports and screenshots are under
+`build/rom/original-coop-proof/`. These checks do not establish a complete campaign
+playthrough or physical cartridge compatibility.
+
+### Standard and 6DOF cartridges
+
 Use Python with NumPy, SciPy and Pillow. Supply your existing private US 1.1
 big-endian ROM, `sf64.o2r`, and its matching `audio_data/` export in the project
 root. The base ROM SHA-1 must be

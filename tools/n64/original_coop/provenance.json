@@ -1,0 +1,22 @@
+{
+  "coop.c": {
+    "source": "build/coop-pr/tools/n64/reverse/coop.c",
+    "sha256": "ebcafe832c37c8399f03d9cb5e6efcd51bc312727c31a6e48d0fbf8ad5802471"
+  },
+  "multilock.c": {
+    "source": "build/coop-pr/tools/n64/multilock.c",
+    "sha256": "cfa109088b13d151b807b617ae81ad8c87308c63de8abd75b13bf6162b5a935b"
+  },
+  "multilock_gfx.c": {
+    "source": "build/coop-pr/tools/n64/multilock_gfx.c",
+    "sha256": "2f6db499f23df3a8d6764dffc1f97134975d0c49dff258c3e7b6ff964478d0f9"
+  },
+  "multilock_abi.h": {
+    "source": "build/coop-pr/tools/n64/multilock_abi.h",
+    "sha256": "06c00dcf901b4d655d4f8f5c56130d7675a7d99c973ac3331060cadd798b6469"
+  },
+  "weapon_hooks.py": {
+    "source": "build/coop-pr/tools/build_multilock_rom.py",
+    "sha256": "548e2ffbb918975a69358baea9ea6eec3fd4aec0538c01e03ba34ebdf68f5a1a"
+  }
+}

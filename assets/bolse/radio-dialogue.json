@@ -1,0 +1,66 @@
+{
+  "page_frames": 180,
+  "messages": {
+    "weapons_demand": "give up your\nbionuclear weapons!",
+    "caiman_reply": "Bio …what?\nWhat the hell is a",
+    "caiman_reply_end": "bionuclear weapon?",
+    "rucker_surrender": "If you surrender\nnow, we might stop\nshooting!",
+    "caiman_food": "We grow food on\nthis habitat,\nyou jerks!",
+    "pinkerton_handout": "You want a handout?\nTake THIS!",
+    "rucker_comply": "Comply or die!",
+    "caiman_comply_die": "We know it’s comply\nand die when it\ncomes to you.",
+    "pinkerton_money": "You can’t win, you\ndon’t have enough\nmoney!"
+  },
+  "pages": [
+    {
+      "speaker": "PINKERTON",
+      "message": "weapons_demand",
+      "capture": "pinkerton-demand"
+    },
+    {
+      "speaker": "RUCKER",
+      "message": "weapons_demand",
+      "capture": "rucker-demand"
+    },
+    {
+      "speaker": "CAIMAN",
+      "message": "caiman_reply",
+      "capture": "caiman-reply"
+    },
+    {
+      "speaker": "CAIMAN",
+      "message": "caiman_reply_end",
+      "capture": "caiman-reply-end"
+    },
+    {
+      "speaker": "RUCKER",
+      "message": "rucker_surrender",
+      "capture": "rucker-surrender"
+    },
+    {
+      "speaker": "CAIMAN",
+      "message": "caiman_food",
+      "capture": "caiman-food"
+    },
+    {
+      "speaker": "PINKERTON",
+      "message": "pinkerton_handout",
+      "capture": "pinkerton-handout"
+    },
+    {
+      "speaker": "RUCKER",
+      "message": "rucker_comply",
+      "capture": "rucker-comply"
+    },
+    {
+      "speaker": "CAIMAN",
+      "message": "caiman_comply_die",
+      "capture": "caiman-comply-die"
+    },
+    {
+      "speaker": "PINKERTON",
+      "message": "pinkerton_money",
+      "capture": "pinkerton-money"
+    }
+  ]
+}

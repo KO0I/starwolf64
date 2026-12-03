@@ -1,0 +1,205 @@
+{
+  "reference_sha256": "9f5750ef23192e982b92ae5145cf522458191a3f8b3c9869ac6996ef80151f81",
+  "models": {
+    "body.glb": {
+      "triangles": 650,
+      "nodes": 28,
+      "bounds_meters": [
+        [
+          -0.3975184004259171,
+          1.7390407724970913e-09,
+          -0.31707352750441614
+        ],
+        [
+          0.7477721056392895,
+          2.1759443204543167,
+          0.36957648045876457
+        ]
+      ],
+      "animations": [
+        "aFalcoRunningAnim",
+        "aFalcoAnim",
+        "Run as Krystal",
+        "Run as Kami",
+        "Run as Panther",
+        "Run as Pigma",
+        "Talk",
+        "Idle"
+      ],
+      "sha256": "50d840d2e38662ce9c13dbadf9a3ebebfa52bd42f9632af20dcb2c46121ef84e"
+    },
+    "head.glb": {
+      "triangles": 116,
+      "nodes": 3,
+      "bounds_meters": [
+        [
+          -0.3959999978542328,
+          1.3700000006705522,
+          -0.2932499980926514
+        ],
+        [
+          0.3959999978542328,
+          2.15770902633667,
+          0.39340000987052914
+        ]
+      ],
+      "animations": [
+        "Talk",
+        "Idle"
+      ],
+      "sha256": "f55689c4491c23271744b917303848b3e93275b53b96f2e9ae04f50f920ba822"
+    },
+    "head-ajar.glb": {
+      "triangles": 116,
+      "nodes": 3,
+      "bounds_meters": [
+        [
+          -0.3959999978542328,
+          1.3426680248631249,
+          -0.2932499980926514
+        ],
+        [
+          0.3959999978542328,
+          2.15770902633667,
+          0.39340000987052914
+        ]
+      ],
+      "animations": [],
+      "sha256": "6216625f58ce86ff1de8df730186654ea7c9ed6b5fcfb019327ed62f181d6f81"
+    },
+    "head-open.glb": {
+      "triangles": 116,
+      "nodes": 3,
+      "bounds_meters": [
+        [
+          -0.3959999978542328,
+          1.2967369252910066,
+          -0.2932499980926514
+        ],
+        [
+          0.3959999978542328,
+          2.15770902633667,
+          0.39340000987052914
+        ]
+      ],
+      "animations": [],
+      "sha256": "12d20e3a703da79ec0e40f0219e9e556cb589c1d157a19b2f2f1895d8891aa29"
+    }
+  },
+  "head_reference_sha256": {
+    "head-style-sheet.jpg": "86bc19274bf49c537ce84cca6fd7523fb5413b7c239122c55f0a3fb74a71e5c2",
+    "head-profile-reference.jpg": "31fe25a413b7820be1c64cf9b92b66f98b2f3eb6725121f52109f8efb1f2b51c"
+  },
+  "head_style": "Broad projecting lower muzzle with a separate slope below the rounded half-lidded eye turrets",
+  "lower_face_adjustment": {
+    "width_scale": 0.9,
+    "forward_scale": 0.7
+  },
+  "upper_triangle_adjustment": {
+    "apex_angle_scale": 0.9,
+    "base": "fixed lower cheek corners"
+  },
+  "rear_head_adjustment": {
+    "backward_scale": 1.15
+  },
+  "body_parts": {
+    "Falco_3_0": 24,
+    "Falco_4_0_shoulder": 8,
+    "Falco_4_0_sleeve": 12,
+    "Falco_6_0": 24,
+    "Falco_7_0_shoulder": 7,
+    "Falco_7_0_sleeve": 13,
+    "Falco_10_0": 12,
+    "Falco_13_0": 12,
+    "Falco_20_0": 2,
+    "Falco_20_1": 2,
+    "Falco_20_2": 37,
+    "Falco_20_3": 4,
+    "Falco_20_4": 8,
+    "Falco_20_6": 3,
+    "Falco_21_0": 38,
+    "Panther_right_hand": 32,
+    "Panther_left_hand": 32,
+    "Panther_right_foot_boot": 30,
+    "Panther_right_shaft_boot": 8,
+    "Panther_left_foot_boot": 30,
+    "Panther_left_shaft_boot": 8,
+    "Kami_tail_green": 100,
+    "Kami_tail_yellow": 88,
+    "forehead_bright": 1,
+    "forehead_shadow": 1,
+    "muzzle_bright": 2,
+    "muzzle_shadow": 2,
+    "crown_right": 2,
+    "crown_left": 2,
+    "skull_base_right": 1,
+    "skull_base_left": 1,
+    "rear_throat": 4,
+    "right_eye_lower_turret": 6,
+    "right_ivory_sclera": 12,
+    "right_eye_upper_lid": 18,
+    "right_round_pupil": 5,
+    "right_nostril": 2,
+    "left_eye_lower_turret": 6,
+    "left_ivory_sclera": 12,
+    "left_eye_upper_lid": 18,
+    "left_round_pupil": 5,
+    "left_nostril": 2,
+    "mouth_cavity": 2,
+    "cream_jaw": 10,
+    "tongue": 2
+  },
+  "rig": "Original Falco rigid hierarchy and animations, with articulated sheet head and jaw",
+  "donor_assembly": {
+    "body": "characters/falco/title/body.glb",
+    "hands": "characters/panther/title/body.glb",
+    "boots": "characters/panther/title/body.glb#limb_08,limb_09,limb_11,limb_12",
+    "tail": "characters/kami/title/body.glb#Kami_retained_spiral_tail",
+    "tail_scale": 1.35,
+    "source_sha256": {
+      "falco": "17925926576eefbcb838809fa79e8d71042ca40a2960e10162c3c71463db2093",
+      "panther": "3cbe2364102146d6be78d5d6e4c2969f186977b9b4b1075994460fa77b862c2c",
+      "kami": "163184877a17f0c35274d8a535f715927a559c941f6f144753b7bb2bd862465b"
+    },
+    "hand_geometry_sha256": {
+      "right": "a6adf5fb7b0ba6aae5dec749b0feec23eb193db8df2e34b3c583faf446566f06",
+      "left": "a6adf5fb7b0ba6aae5dec749b0feec23eb193db8df2e34b3c583faf446566f06"
+    },
+    "boot_geometry_sha256": {
+      "right_foot": "ea330e3145db6f822df68afb93ea2ef0be87b0b749c2bb07542989434ebfd351",
+      "right_shaft": "ff7342e399923cf066a21791012641f1d65490fa8de0af355464df45cb833df9",
+      "left_foot": "6c557dc65bf35a0af9ccc7066d76ac70da4b7f99d45f2a76ab8ada34e53ba561",
+      "left_shaft": "3b330aa18955e610a681bd88c9b158909d856ff094ffe8f2eaf39c14871f9c83"
+    },
+    "falco_part_triangles": {
+      "3:0": 24,
+      "4:0": 20,
+      "6:0": 24,
+      "7:0": 20,
+      "10:0": 12,
+      "13:0": 12,
+      "20:0": 2,
+      "20:1": 2,
+      "20:2": 37,
+      "20:3": 4,
+      "20:4": 8,
+      "20:6": 3,
+      "21:0": 38
+    },
+    "falco_rig_transforms_preserved": true,
+    "falco_animation_clips_preserved": true,
+    "palette": "Sheet black suit, purple sleeves/collar, magenta scarf, silver armor and Panther boots; green hands; green/yellow tail"
+  },
+  "donor_verification": {
+    "falco_geometry_triangles_matched": 206,
+    "panther_hand_triangles_matched": 64,
+    "panther_boot_triangles_matched": 76,
+    "kami_tail_triangles_matched": 188,
+    "tail_scale": 1.35,
+    "falco_rig_transforms_verified": 23,
+    "falco_clips_verified": 6,
+    "run_boot_pivot_movement_meters": 0.48665859964863306,
+    "talk_jaw_motion_verified": true
+  },
+  "runtime_installed": false
+}

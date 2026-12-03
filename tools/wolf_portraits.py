@@ -1,5 +1,6 @@
 """Install Wolf and the supplied crew portraits in native and browser assets."""
 import struct
+from pathlib import Path
 from build_wolfen import TABLE, manifest, mio0
 
 SIZE = 44 * 44 * 2
@@ -36,7 +37,44 @@ def load_portrait_segment(builder, stem):
             builder.assets[stem, int(fields['offset'], 16) & 0xFFFFFF] = name, fields
 
 
+def station_portrait_payloads(character):
+    import json
+    from PIL import Image
+    from crew_portraits import encode_rgba16
+    folder = Path(__file__).resolve().parents[1] / 'assets/bolse' / character
+    spec = json.loads((folder / 'manifest.json').read_text())
+    left, top, right, bottom = spec['mouth_rect']
+    frames = {}
+    for frame in ('closed', 'talking'):
+        with Image.open(folder / f'{character}-{frame}.png') as image:
+            if image.size != (44, 44) or image.convert('RGBA').getchannel('A').getextrema() != (255, 255):
+                raise ValueError('Station radio needs an opaque 44x44 portrait: '+character+'/'+frame)
+            frames[frame] = encode_rgba16(image)
+    changed = 0
+    for pixel in range(44*44):
+        offset = pixel*2
+        if frames['closed'][offset:offset+2] != frames['talking'][offset:offset+2]:
+            x, y = pixel%44, pixel//44
+            if not (left <= x < right and top <= y < bottom):
+                raise ValueError('Station mouth animation changes the face or implant: '+character)
+            changed += 1
+    if not changed:
+        raise ValueError('Missing station talking frame: '+character)
+    return frames
+
+
 def replace_portraits(builder):
+    # Dedicated portraits keep station characters separate from the campaign's swaps.
+    for character, prefix, stem, names in (
+        ('rucker', 'rucker_bill', 'ast_katina', ('D_KA_6009CB0', 'D_KA_600ABD0')),
+        ('pinkerton', 'pinkerton', 'ast_star_wolf', ('D_STAR_WOLF_F005AC0', 'D_STAR_WOLF_F0069E0')),
+    ):
+        frames = station_portrait_payloads(character)
+        for frame, name in zip(('closed', 'talking'), names):
+            original = builder.base.read(f'{stem}/{name}')
+            if struct.unpack_from('<4I', original, 64) != (2, 44, 44, SIZE):
+                raise ValueError('Unexpected station portrait metadata: '+character)
+            builder.resources[f'bolse/{prefix}_{frame}'] = original[:80] + frames[frame]
     for stem in ('ast_allies', 'ast_great_fox'):
         load_portrait_segment(builder, stem)
     load_portrait_segment(builder, 'ast_map')
@@ -74,6 +112,10 @@ def replace_portraits(builder):
     install(builder)
 
 def verify_portraits(builder):
+    for character, prefix in (('rucker', 'rucker_bill'), ('pinkerton', 'pinkerton')):
+        for frame, expected in station_portrait_payloads(character).items():
+            if builder.resources[f'bolse/{prefix}_{frame}'][80:] != expected:
+                raise ValueError('Station cybernetic portrait mismatch: '+character+'/'+frame)
     restored = {stem: bytearray(builder.segments[stem]) for stem in builder.portrait_originals}
     from extended_portraits import verify
     restored['ast_map'] = verify(builder)

@@ -235,6 +235,60 @@ def reduce_head(g):
         'protected_features':['eye whites','eye sockets','pupils','red muzzle bridge','philtrum','nostrils','ear insets']}
 
 
+def expose_face(g):
+    """Separate exposed facial planes from the hair without adding triangles."""
+    import numpy as np
+    colors={'Face navy':'596b7b','Face cream':'d3bea0','Face navy shadow':'485767','Face cream shadow':'b5a289'}
+    face_materials={}
+    for name,hexcode in colors.items():
+        rgb=np.array([int(hexcode[i:i+2],16)/255 for i in (0,2,4)])
+        linear=np.where(rgb<=.04045,rgb/12.92,((rgb+.055)/1.055)**2.4)
+        face_materials[name]=len(g.doc['materials'])
+        g.doc['materials'].append({'name':name,'pbrMetallicRoughness':{'baseColorFactor':[*linear.tolist(),1],
+            'metallicFactor':0,'roughnessFactor':.88},'doubleSided':False})
+    exposed=0
+    for node in g.doc['nodes']:
+        name=node.get('name','')
+        if name not in ('Split-color faceted skull','Split lower jaw','Quiet mouth','Sculpted brow blue','Sculpted brow cream'):continue
+        mesh=g.doc['meshes'][node['mesh']];groups={}
+        for part in mesh['primitives']:
+            xyz=g.accessor(part['attributes']['POSITION']).astype(float).copy()
+            if name=='Split-color faceted skull':
+                front_row=np.isclose(xyz[:,1],1.53,atol=1e-5)&(xyz[:,2]>.20)
+                xyz[front_row,1]=1.59
+                corner=front_row&(np.abs(xyz[:,0])>.10)
+                xyz[corner,0]=np.sign(xyz[corner,0])*.210
+                cheek=np.isclose(xyz[:,1],1.34,atol=1e-5)&(np.abs(xyz[:,0])>.13)&(xyz[:,2]>.22)
+                xyz[cheek,2]+=.006
+                temple=np.isclose(xyz[:,1],1.53,atol=1e-5)&(np.abs(xyz[:,0])>.23)&(xyz[:,2]>.13)
+                xyz[temple,2]-=.008
+            elif name.startswith('Sculpted brow'):
+                xyz[:,1]=1.49+(xyz[:,1]-1.49)*.74+.012
+                xyz[:,2]-=.012
+            elif name=='Quiet mouth':
+                xyz[:,0]*=1.15;xyz[:,2]+=.006
+            faces=xyz[ids(g,part)]
+            normals=np.cross(faces[:,1]-faces[:,0],faces[:,2]-faces[:,0]);normals/=np.linalg.norm(normals,axis=1,keepdims=True)
+            for face,normal in zip(faces,normals):
+                material=part['material'];center=face.mean(0)
+                visible=(normal[2]>.82 and 1.17<center[1]<1.59 and abs(center[0])<.22) if name=='Split-color faceted skull' else name=='Split lower jaw' and normal[2]>.5
+                if visible:
+                    color='navy' if center[0]<0 else 'cream';shade=' shadow' if center[1]<1.18 else ''
+                    material=face_materials['Face '+color+shade];exposed+=1
+                groups.setdefault(material,[]).append(face)
+        primitives=[]
+        for material,faces in sorted(groups.items()):
+            faces=np.asarray(faces);normal=np.cross(faces[:,1]-faces[:,0],faces[:,2]-faces[:,0]);normal/=np.linalg.norm(normal,axis=1,keepdims=True)
+            primitives.append({'material':int(material),'attributes':{'POSITION':g.values(faces.reshape(-1,3),'VEC3'),
+                'NORMAL':g.values(np.repeat(normal,3,axis=0),'VEC3')}})
+        mesh['primitives']=primitives
+    assert exposed>=12,exposed
+    return {'reference':'Andross exposed forehead, eye sockets and cheek ridges','front_hairline_before_y':1.53,
+        'front_hairline_after_y':1.59,'temple_inner_half_width_before':.192,'temple_inner_half_width_after':.210,
+        'brow_vertical_ratio':.74,'exposed_face_triangles':exposed,'head_triangles':160,
+        'changes':['raised and widened hairline','lighter slate and warm cream exposed skin','thinner less projecting brows','sculpted cheek ridge','wider mouth crease']}
+
+
 def lengthen_head(g):
     """Stretch vertically about the neck while retaining the current topology."""
     import numpy as np
@@ -339,6 +393,15 @@ def refine_head():
         'traits':['broader lower jaw','heavier brow ridge','shorter wider red nasal bridge','paired nostrils'],
         'retained':['split navy and cream palette','pointed red ears','narrow ivory eyes']}
     g.doc['extras']['head_triangle_budget']=160
+    before_reveal=OUT/'head-before-face-reveal.glb'
+    if not before_reveal.exists():
+        shutil.copy2(OUT/'head.glb',before_reveal)
+        shutil.copy2(OUT/'andrew.glb',OUT/'andrew-before-face-reveal.glb')
+        for name in ('front','preview','right'):
+            shutil.copy2(OUT/(name+'.png'),OUT/('before-face-reveal-'+name+'.png'))
+    face_review=expose_face(g)
+    g.doc['extras']['face_reveal']=face_review
+    (OUT/'face-reveal.json').write_text(json.dumps(face_review,indent=2)+'\n')
     lengthen_head(g)
     (OUT/'head.glb').write_bytes(g.raw())
     refs={}
@@ -522,7 +585,7 @@ def verify():
                 assert np.array_equal(head.accessor(pa['attributes'][attr]),high.accessor(pb['attributes'][attr])),(name,attr)
     closed=['Split-color faceted skull','Split lower jaw','Sculpted brow blue','Sculpted brow cream','Pointed ear blue','Pointed ear cream']
     for name in closed:
-        triangles=np.concatenate([head.accessor(p['attributes']['POSITION'])[ids(head,p)] for p in parts(head,name)])
+        triangles=np.concatenate([stretched.accessor(p['attributes']['POSITION'])[ids(stretched,p)] for p in parts(stretched,name)])
         verts,inverse=np.unique(np.round(triangles.reshape(-1,3),6),axis=0,return_inverse=True)
         faces=inverse.reshape(-1,3);edges={}
         for face in faces:
@@ -531,22 +594,18 @@ def verify():
                 edges.setdefault(key,[]).append(1 if a<b else -1)
         assert all(len(directions)==2 and sum(directions)==0 for directions in edges.values()),name
         assert len(verts)-len(edges)+len(faces)==2,name
-    for old_node,new_node in zip(head.doc['nodes'],stretched.doc['nodes']):
+    expected=copy.deepcopy(head);face_review=expose_face(expected);lengthen_head(expected)
+    assert expected.doc['materials']==stretched.doc['materials']
+    for old_node,new_node in zip(expected.doc['nodes'],stretched.doc['nodes']):
         assert old_node==new_node
         if 'mesh' not in old_node:continue
-        old_parts=head.doc['meshes'][old_node['mesh']]['primitives']
-        new_parts=stretched.doc['meshes'][new_node['mesh']]['primitives']
+        old_parts=expected.doc['meshes'][old_node['mesh']]['primitives'];new_parts=stretched.doc['meshes'][new_node['mesh']]['primitives']
         assert len(old_parts)==len(new_parts)
-        for old_part,new_part in zip(old_parts,new_parts):
-            assert old_part['material']==new_part['material']
-            assert np.array_equal(ids(head,old_part),ids(stretched,new_part))
-            old_positions=head.accessor(old_part['attributes']['POSITION']).astype(float)
-            expected=old_positions.copy();expected[:,1]=HEAD_BASE_Y+(expected[:,1]-HEAD_BASE_Y)*HEAD_HEIGHT_FACTOR
-            actual=stretched.accessor(new_part['attributes']['POSITION'])
-            assert np.allclose(actual,expected,atol=2e-7,rtol=0)
-            old_normals=head.accessor(old_part['attributes']['NORMAL']).astype(float)
-            old_normals[:,1]/=HEAD_HEIGHT_FACTOR;old_normals/=np.linalg.norm(old_normals,axis=1,keepdims=True)
-            assert np.allclose(stretched.accessor(new_part['attributes']['NORMAL']),old_normals,atol=2e-6)
+        for pa,pb in zip(old_parts,new_parts):
+            assert pa['material']==pb['material']
+            assert np.array_equal(ids(expected,pa),ids(stretched,pb))
+            for attr in ('POSITION','NORMAL'):
+                assert np.allclose(expected.accessor(pa['attributes'][attr]),stretched.accessor(pb['attributes'][attr]),atol=2e-7),new_node['name']
     short_points=points(head);tall_points=points(stretched)
     assert np.allclose(np.ptp(short_points[:,[0,2]],axis=0),np.ptp(tall_points[:,[0,2]],axis=0),atol=2e-7)
     assert abs(np.ptp(tall_points[:,1])/np.ptp(short_points[:,1])-HEAD_HEIGHT_FACTOR)<1e-6
@@ -560,10 +619,10 @@ def verify():
     assert abs(height-expected_height)<2e-6,(height,expected_height)
     assert total==406 and body_triangles==246
     family={'jaw_width_ratio':jaw_ratio,'nasal_projection_reduced_m':muzzle_depth_reduction,
-        'paired_nostrils':True,'pointed_ear_outlines_preserved':True,'head_palette_unchanged':True}
+        'paired_nostrils':True,'pointed_ear_outlines_preserved':True,'original_fur_palette_preserved':True}
 
     return {'name':'Andrew','body_source':SOURCE,'source_sha256':hashlib.sha256((OUT/'fox-title-source.glb').read_bytes()).hexdigest(),
-        'body_triangles':body_triangles,'head_triangles':total-body_triangles,'head_triangle_budget':160,'head_height_factor':HEAD_HEIGHT_FACTOR,'head_width_and_depth_unchanged':True,'head_base_fixed':True,'protected_face_topology_preserved':True,'closed_simplified_parts':True,'triangles':total,'height_m':height,
+        'body_triangles':body_triangles,'head_triangles':total-body_triangles,'head_triangle_budget':160,'face_reveal_verified':True,'face_reveal':face_review,'head_height_factor':HEAD_HEIGHT_FACTOR,'head_width_and_depth_unchanged':True,'head_base_fixed':True,'protected_face_topology_preserved':True,'closed_simplified_parts':True,'triangles':total,'height_m':height,
         'fox_body_positions_normals_uvs_unchanged':True,'fox_body_triangles_unchanged':True,
         'fox_body_transforms_unchanged':True,'fox_idle_and_run_animation_samples_unchanged':True,
         'andrew_head_matches_reviewed_source':True,'family_resemblance_checks':family,'head_sha256':hashlib.sha256(head_raw).hexdigest(),
@@ -645,7 +704,12 @@ def finish():
     for col,(name,label) in enumerate((('before-head-height-preview.png','Before / 160 triangles'),('preview.png','20% taller / 160 triangles'))):
         picture=Image.open(OUT/name).convert('RGB').crop((210,0,660,405)).resize((600,540))
         comparison.paste(picture,(col*600,50));draw.text((col*600+20,14),label,font=small,fill='#f1e7c9')
-    comparison.save(OUT/'head-height-comparison.png')
+    if not (OUT/'head-height-comparison.png').exists():comparison.save(OUT/'head-height-comparison.png')
+    comparison=Image.new('RGB',(1200,600),'#202630');draw=ImageDraw.Draw(comparison)
+    for col,(name,label) in enumerate((('before-face-reveal-preview.png','Before / hair-covered face'),('preview.png','Exposed forehead and cheeks / 160 triangles'))):
+        picture=Image.open(OUT/name).convert('RGB').crop((210,0,660,405)).resize((600,540))
+        comparison.paste(picture,(col*600,50));draw.text((col*600+20,14),label,font=small,fill='#f1e7c9')
+    comparison.save(OUT/'face-reveal-comparison.png')
     (OUT/'README.md').write_text('# Andrew with Fox\'s body\n\n'
         'Andrew\'s revised split-color head is attached to the original Fox title body from the reviewed character archive. '
         'The body keeps Fox\'s exact geometry, normals, UVs, limb transforms, idle animation and running animation. '
@@ -659,7 +723,10 @@ def finish():
         'head-before-andross-review.glb preserves the previous head. head-review.json records the design choices and source hashes. '
         'The head is reduced to 160 triangles, with the previous 246-triangle head retained as head-246.glb. '
         'The head is 20% taller than the previous 160-triangle version, anchored at the neck; width and depth are unchanged. '
+        'The face is more exposed with a raised, widened hairline, thinner brows, cheek ridges and separate slate/cream skin materials, using Andross as the structural reference. '
+        'face-reveal.json and face-reveal-comparison.png record this update. '
         'Its facial features, ears and jaw share the vertical extension, and the talking jaw pivot follows the new proportions. '
+        'The on-foot version uses Fox\'s original on-foot body, retaining its movement clips and the 160-triangle head. '
         'The body retains its previous size. head-160-before-height.glb and andrew-before-head-height.glb retain the earlier proportions. '
         'Eyes, nose, nostrils and ear insets keep their topology; the skull, jaw, hidden brow and ear surfaces, and mouth are simplified. '
         'head-reduction.json records the per-part triangle budgets. '
@@ -679,11 +746,13 @@ def finish():
     export_obj_materials()
     names=['andrew.glb','head.glb','andrew.blend','andrew.obj','andrew.mtl','fox-title-source.glb','andrew_character.py','viewer.html',
         'preview.png','views.png','front.png','three-quarter.png','right.png','left.png','opposite.png','back.png',
-        'verification.json','model-info.json','head-height-comparison.png','head-160-before-height.glb','andrew-before-head-height.glb',
+        'verification.json','model-info.json','face-reveal.json','face-reveal-comparison.png','head-before-face-reveal.glb','andrew-before-face-reveal.glb',
+        'before-face-reveal-front.png','before-face-reveal-preview.png','before-face-reveal-right.png','head-height-comparison.png','head-160-before-height.glb','andrew-before-head-height.glb',
         'before-head-height-front.png','before-head-height-preview.png','before-head-height-right.png','head-reduction.json','head-246.glb',
         'head-reduction-comparison.png','before-head-reduction-front.png','before-head-reduction-preview.png','before-head-reduction-right.png','head-review.json','head-before-andross-review.glb','before-family-review.png',
         'andross-radio-reference.png','andross-ending-reference.png','andrew-radio-reference.png','README.md','CREDITS.md','README_TheRegressor.txt','reference-1.jpg','reference-2.jpg','reference-3.jpg']
     names += [p.name for p in OUT.glob('*.png') if p.name.startswith('Andrew_') or p.name.startswith('D_TITLE_')]
+    names += [n for n in ('andrew-on-foot.glb','fox-on-foot-source.glb','on-foot-verification.json','andrew_site.py') if (OUT/n).exists()]
     names += [n for n in ('browser-verification.json','viewer-mobile.png','viewer-desktop.png') if (OUT/n).exists()]
     with zipfile.ZipFile(OUT/'andrew-character.zip','w',zipfile.ZIP_DEFLATED) as z:
         for name in sorted(set(names)):z.write(OUT/name,'andrew/'+name)

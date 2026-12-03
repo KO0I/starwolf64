@@ -5,7 +5,6 @@ import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 
 const args=process.argv.slice(2), option=(key,fallback)=>args.includes(key)?args[args.indexOf(key)+1]:fallback;
-const allRange=false;
 const rom=resolve(option('--rom','build/rom/starwolf64.z64'));
 const output=resolve(option('--output','build/radio-colors/rom'));
 const core=option('--core','mupen64plus_next');
@@ -31,7 +30,8 @@ const profile=await mkdtemp(join(output,'chrome-'));
 const chrome=spawn('/usr/bin/chromium',['--headless','--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let ws;
-const report={rom,core,fixture:'title radio and static',external_chatter:false,cases:[]};
+const report={check:'radio-colors',surface:'rom',campaign:'reverse',rom,core,
+  fixture:'RAM-controlled title-scene speaking and static frames',external_chatter:false,cases:[]};
 try{
   let port;
   for(let i=0;i<100;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);break;}catch{}await sleep(100);}
@@ -56,9 +56,8 @@ try{
   await call('Page.enable');
   await call('Emulation.setDeviceMetricsOverride',{width:960,height:760,deviceScaleFactor:1,mobile:false});
   await sleep(5000);
-  report.check='Multilock cartridge gameplay with controlled enemy and item fixtures';
   report.rom_sha256=createHash('sha256').update(romBytes).digest('hex');
-  report.ram_writes=false;report.controller_inputs_only=true;report.samples=[];
+  report.ram_writes=true;report.controller_inputs_only=false;
   await evaluate(`(()=>{
     const h=EJS_emulator.gameManager.Module.HEAPU8,b=findVoiceRam(h);
     if(b===null)throw Error('Cannot locate RDRAM');
@@ -75,14 +74,22 @@ try{
     const result=await call('Page.captureScreenshot',{format:'png'});
     await writeFile(join(output,name+'.png'),Buffer.from(result.data,'base64'));
   };
-  const tap=async button=>{
-    await evaluate(`EJS_emulator.gameManager.simulateInput(0,${button},1)`);
-    await sleep(150);
-    await evaluate(`EJS_emulator.gameManager.simulateInput(0,${button},0)`);
-  };
-
   report.initial=await state();
-  if(report.initial.game!==2)throw Error('Title scene is not loaded: '+JSON.stringify(report.initial));
+  if(report.initial.game!==2){
+    await evaluate(`(()=>{
+      const v=new DataView(EJS_emulator.gameManager.Module.HEAPU8.buffer,smokeRam);
+      v.setInt32(0x177AE0,0,true);
+      v.setUint16(0x161A32^2,2,true);
+    })()`);
+    report.setup_transition='Requested GSTATE_TITLE through gNextGameState; reset title initialization';
+    let transitioned=false;
+    for(let i=0;i<60;i++){
+      await sleep(250);
+      if((await state()).game===2){transitioned=true;break;}
+    }
+    if(!transitioned)throw Error('Title scene transition failed: '+JSON.stringify(await state()));
+    await sleep(1500);
+  }
   await evaluate(`(()=>{
     const d=()=>new DataView(EJS_emulator.gameManager.Module.HEAPU8.buffer,smokeRam);
     window.radioView=d;
@@ -98,11 +105,12 @@ try{
     };
   })()`);
   for(const [speaker,staticPortrait,label,color] of [
-    [0,true,'wolf-static-red','red'],[80,true,'cornerian-static-blue','blue']]){
+    [0,true,'wolf-static-red','red'],[80,true,'cornerian-static-blue','blue'],
+    [0,false,'wolf-speaking-red','red'],[80,false,'cornerian-speaking-blue','blue']]){
     await evaluate(`seedRadio(${speaker},${staticPortrait})`);
     await sleep(1200);
     const snapshot=await evaluate(`(()=>{const v=radioView(),r=EJS_emulator.gameManager.Module.canvas.getBoundingClientRect();return {game:v.getInt32(0x177834,true),speaker:v.getFloat32(0x177D68,true),state:v.getInt32(0x17829C,true),portrait:v.getInt32(0x1782A4,true),box:{x:r.x,y:r.y,width:r.width,height:r.height}};})()`);
-    if(snapshot.game!==2||snapshot.speaker!==speaker)throw Error('Radio fixture drift: '+JSON.stringify(snapshot));
+    if(snapshot.game!==2||snapshot.speaker!==speaker||snapshot.state!==(staticPortrait?2:8))throw Error('Radio fixture drift: '+JSON.stringify(snapshot));
     await shot(label);
     const pixels=JSON.parse(execFileSync('python3',['-c',`
 import json,sys

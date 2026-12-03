@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reverse campaign</title><style>html,body,#game{width:100%;height:100%;margin:0;background:#000;color:#fff}#message{font:16px system-ui;text-align:center;padding:20px}</style></head>
+<body><div id="game"></div><p id="message" role="status">Preparing the N64 player.</p>
+<script type="module">
+import {configureEmulatorStartup} from './emulator-startup.mjs';
+window.EJS_gameName='Starwolf Reverse';
+configureEmulatorStartup(window);
+let romUrl,started=false;
+window.STARSHIP_INSTALL_ROM=bytes=>{
+  if(started||!ArrayBuffer.isView(bytes)||bytes.BYTES_PER_ELEMENT!==1||bytes.length!==32*1024*1024) throw Error('Invalid prepared reverse ROM.');
+  if(romUrl)URL.revokeObjectURL(romUrl);
+  romUrl=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+  document.getElementById('message').textContent='Reverse campaign ready.';
+};
+window.STARSHIP_START=()=>{
+  if(started||!romUrl)return;
+  started=true;
+  Object.assign(window,{EJS_player:'#game',EJS_core:'n64',EJS_gameUrl:romUrl,EJS_gameName:'Starwolf Reverse',
+    EJS_pathtodata:'https://cdn.emulatorjs.org/4.2.3/data/',EJS_startOnLoaded:true,EJS_volume:0.7,
+    EJS_backgroundColor:'#000',EJS_color:'#75ffff'});
+  window.EJS_onGameStart=()=>{document.getElementById('message').hidden=true;window.STARSHIP_EMULATOR_READY=true;};
+  const loader=document.createElement('script');loader.src=window.EJS_pathtodata+'loader.js';loader.crossOrigin='anonymous';
+  loader.onerror=()=>{document.getElementById('message').textContent='The N64 player could not load. Check your connection and reload.';};
+  document.getElementById('message').textContent='Loading the N64 player…';document.body.append(loader);
+};
+window.STARSHIP_RUNTIME_READY=true;
+window.addEventListener('pagehide',()=>{if(romUrl)URL.revokeObjectURL(romUrl);});
+</script></body></html>

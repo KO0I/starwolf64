@@ -5,6 +5,7 @@
 
 #include "prevent_bss_reordering.h"
 #include "global.h"
+#include "lock_on.h"
 #include "wolfen.h"
 #include "assets/vitzy_fighter.h"
 #include "sf64object.h"
@@ -1217,6 +1218,10 @@ void Actor_DrawAllRange(Actor* this) {
             var_fv1 = -25000.0f;
         }
 
+        if (Player_Uses6DOF(&gPlayer[gPlayerNum]) && this->info.targetOffset != 0.0f) {
+            var_fv1 = fminf(var_fv1,-LOCK_ON_6DOF_VIEW_RANGE);
+        }
+
         // @port draw no matter what
         // goto render;
 
@@ -1253,6 +1258,10 @@ void Actor_DrawAllRange(Actor* this) {
             var_fv0 = 0.0f;
             var_fv1 = -20000.0f;
             var_fa1 = 0.5f;
+        }
+
+        if (Player_Uses6DOF(&gPlayer[gPlayerNum]) && this->info.targetOffset != 0.0f) {
+            var_fv1 = fminf(var_fv1,-LOCK_ON_6DOF_VIEW_RANGE);
         }
 
         // @port draw no matter what

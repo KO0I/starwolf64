@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.16.0 FATAL_ERROR)
 # Set the project version and language
 project(Starship VERSION 2.0.0 LANGUAGES C CXX ASM)
 include(FetchContent)
+option(STARSHIP_GAMEPLAY_PROBES "Enable verification-only browser mission fixtures" OFF)
 if(EMSCRIPTEN)
     include(cmake/wasm/dependencies.cmake)
 endif()
@@ -135,7 +136,7 @@ include_directories(
 )
 
 # Collect source files to build the executable
-file(GLOB_RECURSE ALL_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
+file(GLOB_RECURSE ALL_FILES CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
     # "src/assets/*.c"
     "src/audio/*.c"
     "src/audio/*.h"
@@ -285,6 +286,12 @@ if(EMSCRIPTEN)
     add_subdirectory(libultraship "${CMAKE_CURRENT_BINARY_DIR}/libultraship")
 else()
     add_subdirectory(libultraship ${CMAKE_CURRENT_SOURCE_DIR}/libultraship)
+endif()
+if(STARSHIP_GAMEPLAY_PROBES)
+    if(NOT EMSCRIPTEN)
+        message(FATAL_ERROR "STARSHIP_GAMEPLAY_PROBES requires Emscripten")
+    endif()
+    target_compile_definitions(${PROJECT_NAME} PRIVATE STARSHIP_GAMEPLAY_PROBES=1)
 endif()
 add_dependencies(${PROJECT_NAME} libultraship)
 target_link_libraries(${PROJECT_NAME} PRIVATE libultraship)

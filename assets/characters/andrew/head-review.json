@@ -13,6 +13,23 @@
     "narrow ivory eyes"
   ],
   "head_triangle_budget": 160,
+  "face_reveal": {
+    "reference": "Andross exposed forehead, eye sockets and cheek ridges",
+    "front_hairline_before_y": 1.53,
+    "front_hairline_after_y": 1.59,
+    "temple_inner_half_width_before": 0.192,
+    "temple_inner_half_width_after": 0.21,
+    "brow_vertical_ratio": 0.74,
+    "exposed_face_triangles": 12,
+    "head_triangles": 160,
+    "changes": [
+      "raised and widened hairline",
+      "lighter slate and warm cream exposed skin",
+      "thinner less projecting brows",
+      "sculpted cheek ridge",
+      "wider mouth crease"
+    ]
+  },
   "height_factor": 1.2,
   "height_anchor_y": 1.095,
   "reference_sha256": {
@@ -21,5 +38,5 @@
     "andrew-radio-reference.png": "5d1c515a61da45b51e63b8387e0de9b3c1b9a1b265d16055ba4662b8ae65c5b8"
   },
   "interpretation": "Shared simian facial structure; Andrew retains the supplied identity and color split.",
-  "head_sha256": "abe8fd8a2c99985308004e44d94c3dab210c8dd9423d8fe013db830f3072281c"
+  "head_sha256": "bc2254110a8a0f817092b39f365961c410762b22042f644d7a65b61b293cf4e0"
 }

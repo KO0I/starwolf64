@@ -27,3 +27,6 @@ if(STARSHIP_WASM_PRELOAD_DIRECTORY)
     file(GLOB_RECURSE preview_archives CONFIGURE_DEPENDS "${STARSHIP_WASM_PRELOAD_DIRECTORY}/*.o2r")
     set_property(TARGET Starship APPEND PROPERTY LINK_DEPENDS ${preview_archives})
 endif()
+
+# Audio previews consume only archives extracted by the BYOROM builder.
+target_sources(Starship PRIVATE "${PROJECT_SOURCE_DIR}/tools/render_sfx_wasm.cpp")

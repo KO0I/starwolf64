@@ -223,7 +223,8 @@ class Medusa:
         return [(opcode, address), (hashed >> 32, hashed & 0xFFFFFFFF)]
 
     def build(self):
-        raw, native = [], []
+        raw = [(0xE7000000, 0), (0xBA001402, 0)]
+        native = list(raw)
         # Hull shading includes ambient light even in an unlit cutscene.
         raw.append((0xB6000000, 0x20000))
         native.append((0xB6000000, 0x20000))
@@ -535,6 +536,15 @@ class Medusa:
         _, start, end, compressed = struct.unpack_from('>IIII', rom, entry)
         if compressed or rom[start:end] != ending:
             raise ValueError('Browser ending still uses the old Great Fox exhaust')
+        othermode_h = 1 << 20
+        for first, second in self.raw_stream:
+            opcode = first >> 24
+            if opcode == 0xBA:
+                shift, length = (first >> 8) & 255, first & 255
+                mask = ((1 << length) - 1) << shift
+                othermode_h = (othermode_h & ~mask) | (second & mask)
+            if opcode in (0xB1, 0xBF) and (othermode_h >> 20) & 3:
+                raise ValueError('Medusa triangle inherits a non-single-cycle material')
         for first, second in self.raw_stream:
             if first >> 24 == 0xB7 and second & 0x20000:
                 break

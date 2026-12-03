@@ -31,6 +31,11 @@ class SnapshotSourcesTests(unittest.TestCase):
             self.assertIn('assets/portraits/new.png', source_hashes(root))
             (assets / 'build.log').write_text('temporary diagnostic')
             self.assertNotIn('assets/portraits/build.log', source_hashes(root))
+            before_print = source_hashes(root)
+            print_assets = root / 'assets/print'
+            print_assets.mkdir()
+            (print_assets / 'cartridge-cover.png').write_bytes(b'print artwork')
+            self.assertEqual(before_print, source_hashes(root))
 
 
 if __name__ == '__main__':

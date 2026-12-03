@@ -1,4 +1,6 @@
 #include "global.h"
+#include "lock_on.h"
+#include "bolse_station.h"
 #include "assets/vitzy_fighter.h"
 #include "assets/ast_landmaster.h"
 #include "assets/ast_aquas.h"
@@ -76,7 +78,7 @@ void PlayerShot_ExplodeBomb(PlayerShot* shot) {
                 func_enmy_80062B60(shot->obj.pos.x, shot->obj.pos.z, 0, shot->unk_48 * 3.0f);
             }
         }
-        if (gCurrentLevel == LEVEL_BOLSE) {
+        if (gCurrentLevel == LEVEL_BOLSE && (!Bolse_StationIsActive() || !gBolseDynamicGround)) {
             var_fv0 = 180.0f - (shot->obj.pos.y / 20.0f);
             if (var_fv0 < 50.0f) {
                 var_fv0 = 50.0f;
@@ -857,7 +859,7 @@ void PlayerShot_CollisionCheck(PlayerShot* shot) {
                     test.y = test.x;
                 }
                 test.z = test.x;
-                if ((i != shot->sourceId) &&
+                if ((i != shot->sourceId) && !Bolse_StationIsFriendlyShot(shot) &&
                     ((player->state == PLAYERSTATE_ACTIVE) || (player->state == PLAYERSTATE_DOWN)) &&
                     (fabsf(player->trueZpos - shot->obj.pos.z) < test.z) &&
                     (fabsf(player->pos.x - shot->obj.pos.x) < test.x) &&
@@ -1100,7 +1102,39 @@ void PlayerShot_DrawHitmark(PlayerShot* shot) {
     }
 }
 
+static Vtx sStrikerLaserVertices[] = {
+    VTX(-6,0,-150,0,0,255,255,255,255), VTX(6,0,-150,0,0,255,255,255,255),
+    VTX(6,0,150,0,0,255,255,255,255), VTX(-6,0,150,0,0,255,255,255,255),
+    VTX(0,-6,-150,0,0,255,255,255,255), VTX(0,6,-150,0,0,255,255,255,255),
+    VTX(0,6,150,0,0,255,255,255,255), VTX(0,-6,150,0,0,255,255,255,255),
+};
+static Gfx sStrikerLaserMesh[] = {
+    gsSPVertex(sStrikerLaserVertices,8,0),
+    gsSP2Triangles(0,1,2,0,0,2,3,0), gsSP2Triangles(4,5,6,0,4,6,7,0),
+    gsSPEndDisplayList(),
+};
+
+static void PlayerShot_DrawStrikerLaser(void) {
+    RCP_SetupDL(&gMasterDisp, SETUPDL_29);
+    gSPClearGeometryMode(gMasterDisp++, G_LIGHTING | G_CULL_BACK | G_FOG);
+    gSPTexture(gMasterDisp++,0,0,0,G_TX_RENDERTILE,G_OFF);
+    gDPSetCycleType(gMasterDisp++,G_CYC_1CYCLE);
+    gDPSetRenderMode(gMasterDisp++,G_RM_AA_ZB_OPA_SURF,G_RM_AA_ZB_OPA_SURF2);
+    gDPSetCombineMode(gMasterDisp++,G_CC_PRIMITIVE,G_CC_PRIMITIVE);
+    gDPSetPrimColor(gMasterDisp++,0,0,35,130,255,255);
+    Matrix_SetGfxMtx(&gMasterDisp);
+    gSPDisplayList(gMasterDisp++,sStrikerLaserMesh);
+    Matrix_Scale(gGfxMatrix,0.3f,0.3f,1,MTXF_APPLY);
+    gDPSetPrimColor(gMasterDisp++,0,0,150,225,255,255);
+    Matrix_SetGfxMtx(&gMasterDisp);
+    gSPDisplayList(gMasterDisp++,sStrikerLaserMesh);
+}
+
 void PlayerShot_DrawLaser(PlayerShot* shot) {
+    if (Bolse_StationIsFriendlyShot(shot)) {
+        PlayerShot_DrawStrikerLaser();
+        return;
+    }
     f32 width;
     f32 length;
     u8 var_a1;
@@ -1736,12 +1770,39 @@ void PlayerShot_UpdateShot7(PlayerShot* shot) {
     shot->unk_58 = 0;
 }
 
+static bool PlayerShot_LockTargetWithinRange(PlayerShot* shot, Vec3f target, f32 range, bool swept) {
+    if (!swept) {
+        return fabsf(shot->obj.pos.x-target.x) <= range && fabsf(shot->obj.pos.y-target.y) <= range &&
+               fabsf(shot->obj.pos.z-target.z) <= range;
+    }
+    /* The search moves up to 800 units per tick; intersect the complete segment with the capture box. */
+    f32 end[3] = {shot->obj.pos.x,shot->obj.pos.y,shot->obj.pos.z};
+    f32 velocity[3] = {shot->vel.x,shot->vel.y,shot->vel.z};
+    f32 center[3] = {target.x,target.y,target.z};
+    f32 first = 0, last = 1;
+    for (s32 axis = 0; axis < 3; axis++) {
+        f32 start = end[axis]-velocity[axis];
+        if (fabsf(velocity[axis]) < 0.00001f) {
+            if (fabsf(start-center[axis]) > range) return false;
+        } else {
+            f32 enter = (center[axis]-range-start)/velocity[axis];
+            f32 leave = (center[axis]+range-start)/velocity[axis];
+            if (enter > leave) { f32 swap = enter; enter = leave; leave = swap; }
+            first = fmaxf(first,enter);
+            last = fminf(last,leave);
+            if (first > last) return false;
+        }
+    }
+    return true;
+}
+
 bool PlayerShot_FindLockTarget(PlayerShot* shot) {
     s32 i;
     s32 j;
     f32 lockRange;
     Actor* actor;
     Player* player;
+    bool sixDof = Player_Uses6DOF(&gPlayer[shot->sourceId]);
 
     if (Multilock_IsEnabled(shot->sourceId) && !Multilock_CanLockOn()) {
         return false;
@@ -1751,11 +1812,12 @@ bool PlayerShot_FindLockTarget(PlayerShot* shot) {
     } else {
         lockRange = 200.0f;
     }
+    if (sixDof) lockRange *= LOCK_ON_6DOF_CAPTURE_SCALE;
     for (i = 0, actor = &gActors[0]; i < ARRAY_COUNT(gActors); i++, actor++) {
         if ((actor->obj.status == OBJ_ACTIVE) && (actor->info.targetOffset != 0.0f) &&
-            ((actor->lockOnTimers[shot->sourceId] == 0) && (fabsf(shot->obj.pos.x - actor->obj.pos.x) <= lockRange) &&
-             (fabsf(shot->obj.pos.y - (actor->obj.pos.y + actor->info.targetOffset)) <= lockRange) &&
-             (fabsf(shot->obj.pos.z - actor->obj.pos.z) <= lockRange))) {
+            actor->lockOnTimers[shot->sourceId] == 0 &&
+            PlayerShot_LockTargetWithinRange(shot,(Vec3f){actor->obj.pos.x,
+                actor->obj.pos.y+actor->info.targetOffset,actor->obj.pos.z},lockRange,sixDof)) {
             if (Multilock_IsEnabled(shot->sourceId) && !Multilock_TryLock(actor)) {
                 continue;
             }
@@ -1779,9 +1841,8 @@ bool PlayerShot_FindLockTarget(PlayerShot* shot) {
         for (i = 0, player = gPlayer; i < gCamCount; i++, player++) {
             if ((player->state == PLAYERSTATE_ACTIVE) && !player->somersault && (player->form != FORM_ON_FOOT) &&
                 (i != shot->sourceId) && (gVsLockOnTimers[i][shot->sourceId] == 0) &&
-                (fabsf(shot->obj.pos.x - player->pos.x) <= lockRange) &&
-                (fabsf(shot->obj.pos.y - player->pos.y) <= lockRange) &&
-                (fabsf(shot->obj.pos.z - player->trueZpos) <= lockRange)) {
+                PlayerShot_LockTargetWithinRange(shot,(Vec3f){player->pos.x,player->pos.y,player->trueZpos},
+                                                lockRange,sixDof)) {
                 gVsLockOnTimers[0][shot->sourceId] = gVsLockOnTimers[1][shot->sourceId] =
                     gVsLockOnTimers[2][shot->sourceId] = gVsLockOnTimers[3][shot->sourceId] = 0;
                 gVsLockOnTimers[i][shot->sourceId] = 20;
@@ -2271,6 +2332,14 @@ void PlayerShot_UpdateShot(PlayerShot* shot, s32 index) {
     shot->obj.pos.y += shot->vel.y;
     shot->obj.pos.z += shot->vel.z;
 
+    if (Bolse_StationIsActive() &&
+        ((shot->obj.id == PLAYERSHOT_BOMB && shot->unk_5C == 0) ||
+         (shot->obj.id == PLAYERSHOT_LOCK_ON && shot->unk_5C != 0)) && Bolse_StationBombImpact(shot)) {
+        shot->obj.id = PLAYERSHOT_BOMB;
+        shot->unk_5C = 0;
+        PlayerShot_ExplodeBomb(shot);
+        return;
+    }
     switch (shot->obj.id) {
         case PLAYERSHOT_SINGLE_LASER:
             PlayerShot_UpdateBeam(shot, index);

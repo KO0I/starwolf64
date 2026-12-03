@@ -8,7 +8,7 @@ The disclaimer reads:
 
 > THE FOLLOWING IS A NON-PROFIT, FAN-BASED PARODY, AND IS IN NO WAY AFFILIATED WITH NINTENDO CO.
 
-At 30 game updates per second:
+On a 30 Hz timeline (hardware Count timing during the cartridge boot scene):
 
 | Frames | Display |
 | --- | --- |
@@ -54,3 +54,18 @@ node tools/wasm/check-webgl.mjs --game --preloaded --output build/intro-cards/wa
 Native and cartridge checks capture all four display stages and require the
 normal title scene afterward. Cartridge screenshots are emulator evidence;
 physical N64 testing has not been performed.
+
+## CHIP CHIRP audio
+
+The user's supplied clip is split at 0.230 seconds, in the silence between words.
+`tools/intro_audio.py` uses the existing `voice_blips_codec` N64 ADPCM encoder:
+32 kHz mono, 16 samples per 9-byte block, with its zero predictor book. The
+runtime stores compressed samples (12,600 bytes rather than 44,800 PCM bytes).
+WAV files are decoded previews; `source-audio.wav` preserves the extracted cue.
+CHIP starts at frame 210 and CHIRP at frame 240, without changing their pitch.
+
+Run `python3 -B tools/intro_audio.py` before recompiling the ROM payload when
+changing the audio. Native/WASM mix each cue once into the normal output buffer.
+The cartridge temporarily hooks the verified US 1.1 audio submission call while
+the logo scene is resident, restores it before leaving, and retains normal save
+and gameplay audio handling. Instruction/data caches are maintained for hardware.

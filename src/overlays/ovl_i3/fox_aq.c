@@ -5,6 +5,7 @@
  */
 
 #include "global.h"
+#include "campaign.h"
 #include "assets/ast_blue_marine.h"
 #include "assets/ast_aquas.h"
 #include "port/hooks/Events.h"
@@ -527,13 +528,23 @@ void Aquas_801A99D4(Player* player) {
             D_i3_801C41B8[17] = 0.0f;
         }
 
-        gLight1R = D_i3_801C41B8[12];
-        gLight1G = D_i3_801C41B8[13];
-        gLight1B = D_i3_801C41B8[14];
+        if (Campaign_IsOriginal()) {
+            gLight1R = D_i3_801C41B8[12];
+            gLight1G = D_i3_801C41B8[13];
+            gLight1B = D_i3_801C41B8[14];
+            gAmbientR = D_i3_801C41B8[15];
+            gAmbientG = D_i3_801C41B8[16];
+            gAmbientB = D_i3_801C41B8[17];
+        }
+    }
 
-        gAmbientR = D_i3_801C41B8[15];
-        gAmbientG = D_i3_801C41B8[16];
-        gAmbientB = D_i3_801C41B8[17];
+    if (!Campaign_IsOriginal()) {
+        gLight1R = gLight2R = 32 + D_i3_801C41B8[12];
+        gLight1G = gLight2G = 40 + D_i3_801C41B8[13];
+        gLight1B = gLight2B = 48 + D_i3_801C41B8[14];
+        gAmbientR = 24 + D_i3_801C41B8[15];
+        gAmbientG = 32 + D_i3_801C41B8[16];
+        gAmbientB = 40 + D_i3_801C41B8[17];
     }
 }
 

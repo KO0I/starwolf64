@@ -12,7 +12,7 @@ ROM = {"size": 12582912, "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
        "sha256": "385bcf1901ed12fb1152f3c227d1968cc54ae41e8566da66695df71af40a573f"}
 
 
-def export(build, output, *, domain=None):
+def export(build, output, *, domain=None, original_rom=None, reverse_rom=None):
     build, output = Path(build).resolve(), Path(output).resolve()
     if output in (ROOT, ROOT / "build", ROOT / "build/wasm", build) or output in build.parents:
         raise ValueError("Choose a separate site output directory")
@@ -33,15 +33,17 @@ def export(build, output, *, domain=None):
     controller = ROOT / "build/wasm/inputs/gamecontrollerdb.txt"
     if (build / "Starship.data").read_bytes() != controller.read_bytes():
         raise ValueError("Runtime data must contain only the controller database")
+    if 'window.STARSHIP_INSTALL_SELECTION=' not in (build / 'Starship.html').read_text():
+        raise ValueError('Rebuild the browser runtime to support campaign and pilot selection')
     try:
         from .refresh_mod import verify_sources
     except ImportError:
         from refresh_mod import verify_sources
     verify_sources(ROOT)
     sources = {}
-    for name in ("index.html", "app.mjs", "prepare-worker.mjs", "files.mjs", "zip.mjs"):
+    for name in ("index.html", "app.mjs", "prepare-worker.mjs", "files.mjs", "zip.mjs", "sfx-playlist.mjs", "sfx-audio.mjs", "campaigns.mjs", "emulator-player.html"):
         sources[name] = ROOT / "tools/wasm/web" / name
-    for name in ("rom-file.mjs", "rom-patch.mjs", "coi-serviceworker.js"):
+    for name in ("rom-file.mjs", "rom-patch.mjs", "coi-serviceworker.js", "emulator-startup.mjs"):
         sources[name] = ROOT / "browser" / name
     sources["runtime/launch-background.jpg"] = ROOT / "browser/launch-background.jpg"
     sources["licenses/Arwing.txt"] = ROOT / "browser/Arwing-source.txt"
@@ -57,8 +59,20 @@ def export(build, output, *, domain=None):
                     "licenses/libultraship": ROOT / "libultraship/LICENSE",
                     "licenses/Fast3D.txt": ROOT / "libultraship/src/graphic/Fast3D/LICENSE.txt",
                     "licenses/coi-serviceworker": ROOT / "browser/coi-serviceworker.LICENSE"})
+    sources["runtime/sfx-renderer.html"] = ROOT / "tools/wasm/sfx-shell.html"
     contents = {name: path.read_bytes() for name, path in sources.items()}
-    contents["README.txt"] = ("Starwolf WASM\n\nSelect a Star Fox 64 US v1.1 ROM in the browser builder.\nPreparation happens on your device; the ROM is never uploaded.\n\nFor a downloaded prepared game, run: python3 start.py\nThis uses only Python 3 and opens the game on localhost.\nYou can choose a different port with: python3 start.py --port 8666\nThe player needs HTTP hosting; opening index.html as a file will not run it.\n\nA prepared download contains assets extracted from your ROM. Keep it for your own use.\nSource: https://github.com/KO0I/starwolf64/tree/starwolf/dev\n").encode()
+    try:
+        from .sfx_site import files as sound_files
+    except ImportError:
+        from sfx_site import files as sound_files
+    contents.update(sound_files(ROOT))
+    try:
+        from .downloads import files as download_files
+    except ImportError:
+        from downloads import files as download_files
+    rom_files, rom_downloads = download_files(ROOT, original_rom, reverse_rom)
+    contents.update(rom_files)
+    contents["README.txt"] = ("Starwolf campaign player\n\nSelect a Star Fox 64 US v1.1 ROM in the browser builder, then choose a campaign and pilots.\nPreparation happens on your device; the ROM is never uploaded.\n\nOriginal restores the original missions and route order with the custom visual assets.\nCustom forward uses the Bolse station and Pigma finale. Both use the included native browser engine.\nReverse uses the N64 cartridge build and loads EmulatorJS 4.2.3 from its CDN, so browser play requires an internet connection. Its downloaded .z64 also runs in a compatible N64 emulator with 8 MiB RAM.\n\nChoose ROM (.z64), the default download, to save a cartridge image for your emulator.\nChoose Browser Edition Download (.zip) for the local browser player and Python launcher.\n\nFor a downloaded Browser Edition ZIP, unpack it and run: python3 start.py\nThis uses only Python 3 and opens the game on localhost.\nYou can choose a different port with: python3 start.py --port 8666\nThe player needs HTTP hosting; opening index.html as a file will not run it.\nYour campaign and pilot choices are saved in this copy. Original and Custom keep separate browser save data.\n\nA prepared download contains assets extracted from your ROM. Keep it for your own use.\nSource: https://github.com/KO0I/starwolf64/tree/starwolf/dev\n").encode()
     contents[".nojekyll"] = b""
     if domain:
         import re
@@ -73,10 +87,11 @@ def export(build, output, *, domain=None):
     if recipe["format"] != "starwolf64-native-mod-v1" or hashlib.sha1(contents["mod/literals.dat"]).hexdigest() != recipe["literalsSha1"]:
         raise ValueError("Mod recipe integrity check failed")
     metadata = {name: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()} for name, data in contents.items()}
-    download = [name for name in contents if not name.startswith(("mod/", "extractor/")) and name not in ("prepare-worker.mjs", "CNAME", ".nojekyll")]
+    download = [name for name in contents if not name.startswith(("mod/", "extractor/", "rom/")) and name not in ("prepare-worker.mjs", "CNAME", ".nojekyll")]
     manifest = {"format": "starwolf64-wasm-site-v1", "sourceRevision": subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(), "rom": ROM,
-        "modAssetSetSha256": recipe["assetSetSha256"], "files": metadata, "download": download}
+        "modAssetSetSha256": recipe["assetSetSha256"], "files": metadata, "download": download,
+        "romDownloads": rom_downloads}
     contents["site.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
     contents["prepared-assets.json"] = b'{"format":"starwolf64-prepared-v1","prepared":false}\n'
     staging = output.with_name(output.name + ".staging")

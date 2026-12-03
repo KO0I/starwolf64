@@ -35,6 +35,7 @@ cmake-build-*/
 .idea/
 .vs
 build*
+!tools/build_original_coop_rom.py
 !tools/build_wolfen.py
 !tools/build_6dof_rom.py
 logs/

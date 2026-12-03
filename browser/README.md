@@ -6,6 +6,42 @@ The public site contains the engine, extractor, and a mod recipe. It contains no
 
 The browser edition includes the current Wolf, Panther, Krystal, Kami, and Vitzy assets, crew HUD, Medusa updates, and Panther title-eye correction. It applies the Starwolf [dialogue-blip add-on](../docs/dialogue-blips.md) after the character mod. Blips use the native audio sequence timing and voice-volume setting. Expert mode uses Vitzy's voice, and the prologue plays the full reversed narration. The older PCM chatter mixer is suppressed while the blip add-on is active.
 
+## Campaign and download choices
+
+The launch screen offers **Original campaign**, **Custom forward campaign**, and **Reverse campaign**. Original keeps the custom characters and ships but restores the original missions, including Bolse and Andross. Custom forward keeps the station mission and Pigma finale. Reverse uses the N64 cartridge edition in an embedded EmulatorJS player.
+
+Choose four pilots before Play. The native browser campaigns offer Wolf, Panther, Krystal, Kami, Leon, Andrew and Pigma. Pilot 1 is the playable character and the remaining slots are the single-player crew. Reverse co-op offers its four cartridge pilots in any order; choose 2–4 players under Versus. Repeated pilots get distinct hues. Story dialogue retains its existing roles.
+
+New visits start with **Original campaign** and **ROM (.z64)** selected. Saved campaign choices are retained. Choose a download format, then use **Download**; the in-game download button uses the same choice:
+
+- **ROM (.z64)** reconstructs a cartridge image locally from the supplied base ROM. With the original co-op build included, one ROM offers **Main Game** for the original solo story and **Versus → Co-op Campaign** for 2–4 local players. Co-op requires an Expansion Pak or 8 MiB emulator setting. Original co-op builds with a pilot preset support Wolf, Panther, Krystal and Kami in any order, including duplicates; select Browser Edition Download for Leon, Andrew or Pigma. Older Original builds without a preset keep their fixed custom crew. Reverse includes the selected co-op pilot preset and requires 8 MiB RAM. The custom forward campaign currently requires the native browser engine.
+- **Browser Edition Download (.zip)** includes the browser engine and a Python 3 localhost launcher, preserving the selected campaign and pilots. Unpack it and run `python3 start.py`. Original and Custom use separate browser save keys. Reverse browser play loads EmulatorJS 4.2.3 from its CDN and requires an internet connection. This ZIP is the local browser player, not a standalone native executable.
+- **Starship mod** packages the separate `.o2r` asset mod with character credits, installation instructions and a pilot preset. It excludes the base archive, ROM and executable. An O2R does not install custom campaign code or interactive character selection into stock Starship; those features require the matching engine. The preset instructions explain how to apply the settings in that build.
+
+To include the Reverse ROM in an exported site, pass its path and keep its matching build report beside it:
+
+```sh
+python3 tools/export_browser_site.py --reverse-rom build/rom/starwolf64-reverse.z64
+```
+
+Build the original story/co-op cartridge with `make rom-original` before exporting. The exporter prefers `build/rom/starwolf64-original-coop.z64` and verifies its matching build report. If that build is absent, it falls back to the story-only `browser/wolfen.z64` and omits the co-op description. `--original-rom` overrides this choice.
+
+The exporter generates a verified patch, never a full public ROM download. The visitor supplies the base ROM. Reverse exports require the build report's `pilot_preset` descriptor.
+
+Run the campaign/download check against the actual exported site:
+
+```sh
+node tools/wasm/check-campaign-options.mjs --site-dir build/wasm/site --rom '/path/to/base.z64' --output build/campaign-choice/browser-check --emulator
+```
+
+## Crew roster
+
+On the title lineup, press **D-pad left/right** to show an upward selection arrow beneath a pilot. Left/right moves between the four slots; **up/down** cycles Wolf, Panther, Krystal, Kami, Leon, Andrew, and Pigma. Press **B** to close the selector and keep the changes, or **A/Start** to continue. The attract sequence pauses while the selector is open.
+
+Any pilot can occupy any slot. Duplicate pilots receive distinct hue rotations of 0, 90, 180, and 270 degrees. The same selections and colors appear in the title sequence, cockpit heads, radio portraits, and on-foot models. Dialogue and gameplay roles remain tied to their original slots. Native settings and browser local storage remember the roster.
+
+`python3 tools/build_wolfen.py` includes the roster resources in the character mod. For a separate development archive at `build/roster/roster.o2r`, run `python3 -B tools/roster_assets.py`. The normal game archive already includes the roster; keeping the separate archive outside `mods/` prevents an older duplicate from overriding future updates. Verify the asset graph with `python3 -B tools/roster_assets.py --check` and exercise all 2,401 roster combinations with `python3 -B tools/check_crew_roster.py`. The browser check accepts `--crew-roster` with `--game`; it covers every pilot in every slot, duplicate hues, reloading saved choices, and entering the normal menu.
+
 ## marain flavor text
 
 Native and WASM builds have marain glyphs for flavor text authored later. ROM builds and ROM worktrees exclude marain. Content chooses the script explicitly per message. Existing dialogue, menus, and controls keep their current behavior.
@@ -35,11 +71,25 @@ Publish only the exported directory. Keep its licenses and `.nojekyll` file. The
 
 ## Optional 6DOF flight mod
 
-Tap **C-right** during flight to toggle **6DOF flight**. On a keyboard, use the **Right arrow**. It is off by default, and the browser remembers your choice. C-right is light blue whenever 6DOF can be toggled, whether it is on or off. It turns yellow during incoming calls and active dialogue, which keep C-right for radio actions; the toggle is available once messages finish. Holding C-right toggles only once per press. Entering 6DOF plays the map window-open sound; returning to normal flight plays the map window-close sound.
+Tap **C-right** during flight to toggle **6DOF flight**. On a keyboard, use the **Right arrow**. It is off by default outside Bolse, and the browser remembers your choice. C-right is light blue whenever 6DOF can be toggled, whether it is on or off. It turns yellow during incoming calls and active dialogue, which keep C-right for radio actions; the toggle is available once messages finish. Holding C-right toggles only once per press. Entering 6DOF plays the map window-open sound; returning to normal flight plays the map window-close sound.
 
 While enabled, a HUD attitude indicator shows a wireframe outline, a rotating horizon, and a fixed craft marker in the same green as the targeting reticle. A faint translucent green fill marks the ground-facing side; the sky-facing side stays clear. It disappears when the mode is disabled.
 
 For Arwings and Wolfens, left/right continuously roll, and releasing the stick holds the roll angle. The camera rolls with the ship through sideways and inverted flight, and holds that orientation when the stick is released. Push forward to pitch toward the craft's underside and pull back toward its top, matching normal flight even while sideways or inverted. The native **Invert Y Axis** setting reverses pitch. All-range stages allow full rotation; on-rails stages keep their forward corridor. Shoulder banking and barrel rolls still work. Boost and brake retain their speed controls, with automatic pitch-gesture loops and U-turns disabled while this mod is active. Other vehicles retain their usual controls.
+
+## Bolse station mission
+
+Bolse is an enclosed habitat with Corneria's original billboard trees, grass and rock textures, and docks around its inner wall. The approach uses Venom's Andross entrance. Flight uses 6DOF throughout Bolse without changing your saved flight preference for other levels.
+
+Defeat Pinkerton and Rucker, two Granga robots at 90% of their original size, and clear the defending fighters. Pinkerton is pink and uses a tinted Cyber-Pigma radio portrait. Rucker is blue and uses a cybernetic Pepper portrait. Friendly Andross strikers fire blue lasers that cannot damage you. The HUD shows the remaining hostile count.
+
+Both landing pads stay locked until all hostiles are defeated. Then line up with either wireframe and hold **Brake**, normally **C-down** or the keyboard **Down arrow**. Enter slowly with your wings level and your nose aligned with the approach. Maintain braking and alignment inside the frame to begin touchdown and continue to Venom. A fast, inverted, or off-center approach does not trigger landing.
+
+The native mission check captures the habitat, bosses, radio portraits, strikers, landing guides, and touchdown. It checks independent boss damage, friendly fire, locked pads, rejected approaches, successful landing, and campaign continuation:
+
+```sh
+python3 tools/check_bolse_station.py
+```
 
 ## Refresh assets and audio
 
@@ -60,7 +110,7 @@ The N64 controller supports a proportional stick, A, B, Start, L, R, Z, a D-pad,
 
 Game saves persist in this browser for the site's address. The WASM player keeps a separate save from the legacy emulator. Choosing another ROM after reloading does not clear the WASM save. The runtime accepts a 512-byte native Starship save through its developer file picker. Browser storage restrictions can prevent persistence; the player reports that failure.
 
-Download game creates a ZIP with your prepared assets and a Python 3 localhost launcher. Unpack it and run `python3 start.py`. Keep the prepared download for your own use. Opening its HTML through file:// is unsupported.
+Select **Browser Edition Download (.zip)** to download your prepared assets and a Python 3 localhost launcher. Unpack it and run `python3 start.py`. Keep the prepared download for your own use. Opening its HTML through file:// is unsupported. The default **ROM (.z64)** download opens directly in a compatible N64 emulator.
 
 WebGL 2, SharedArrayBuffer, and cross-origin isolation are required. Local preview supplies isolation headers. Static HTTPS hosting uses the included service worker and can reload once on first visit. Chromium gameplay and mobile viewport checks are automated. Actual iPhone Safari behavior and complete campaign play still require device testing.
 

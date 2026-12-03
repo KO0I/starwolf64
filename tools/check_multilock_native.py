@@ -20,7 +20,9 @@ f32 D_display_801615A8[4], D_display_801615B8[4];
 static Player players[4];
 static OSContPad hold, press;
 static float randomValue;
-static int rapidFire, lToCharge;
+static int rapidFire, lToCharge, sixDof;
+static bool stationSixDof = true;
+bool Bolse_StationUses6DOF(void) { return stationSixDof; }
 f32 gDefaultMod = 1.0f, gDefaultSfxSource[3];
 s8 gDefaultReverb;
 static f32 lastLockPitch;
@@ -34,6 +36,7 @@ void Audio_PlaySfx(u32 id, f32* source, u8 token, f32* frequency, f32* volume, s
 int32_t CVarGetInteger(const char* name, int32_t fallback) {
     if (!strcmp(name, "gRapidFire")) return rapidFire;
     if (!strcmp(name, "gLtoCharge")) return lToCharge;
+    if (!strcmp(name, "gSixDofFlight")) return sixDof;
     return fallback;
 }
 f32 Rand_ZeroOne(void) { return randomValue; }
@@ -69,7 +72,8 @@ static void fresh(void) {
     gPlayer[0].state = PLAYERSTATE_ACTIVE;
     gPlayer[0].pos.y = 350.0f;
     gBombCount[0] = 5;
-    rapidFire = lToCharge = 0;
+    rapidFire = lToCharge = sixDof = 0;
+    stationSixDof = true;
     gCalcMatrix = &sCalcMatrixStack[0];
     Multilock_Reset();
 }
@@ -91,6 +95,50 @@ static bool acquire(s32 index) {
     search.sourceId = 0;
     search.obj.pos = gActors[index].obj.pos;
     return PlayerShot_FindLockTarget(&search);
+}
+
+static bool trace_lock(bool enabled, LevelMode mode, f32 distance, f32 lateral, f32* speed, s32* lifetime) {
+    fresh();
+    sixDof = enabled;
+    gLevelMode = mode;
+    enemy(1);
+    gActors[1].obj.pos = (Vec3f){lateral,325,-distance};
+    hold.button = A_BUTTON;
+    gChargeTimers[0] = 21;
+    gGameFrameCount = 4;
+    Player_UpdateLockOn(&gPlayer[0]);
+    PlayerShot* search = &gPlayerShots[0];
+    *speed = VEC3F_MAG(&search->vel);
+    *lifetime = search->timer;
+    if (search->obj.id != PLAYERSHOT_LOCK_SEARCH) return false;
+    for (s32 tick = 0; tick < *lifetime; tick++) {
+        search->obj.pos.x += search->vel.x;
+        search->obj.pos.y += search->vel.y;
+        search->obj.pos.z += search->vel.z;
+        if (PlayerShot_FindLockTarget(search)) return true;
+    }
+    return false;
+}
+
+static bool trace_direction(Vec3f angles) {
+    fresh(); sixDof=1; gLevelMode=LEVELMODE_ALL_RANGE;
+    gPlayer[0].rot.x=angles.x;
+    gPlayer[0].yRot_114=angles.y;
+    gPlayer[0].bankAngle=angles.z;
+    enemy(1);
+    Player_SetupArwingShot(&gPlayer[0],&gPlayerShots[0],0,0,PLAYERSHOT_LOCK_SEARCH,400);
+    PlayerShot* search=&gPlayerShots[0];
+    f32 distance=22000/VEC3F_MAG(&search->vel);
+    gActors[1].obj.pos=(Vec3f){search->obj.pos.x+search->vel.x*distance,
+        search->obj.pos.y+search->vel.y*distance-20,search->obj.pos.z+search->vel.z*distance};
+    s32 lifetime=search->timer;
+    for (s32 tick=0;tick<lifetime;tick++) {
+        search->obj.pos.x+=search->vel.x;
+        search->obj.pos.y+=search->vel.y;
+        search->obj.pos.z+=search->vel.z;
+        if(PlayerShot_FindLockTarget(search)) return true;
+    }
+    return false;
 }
 
 int main(void) {
@@ -253,6 +301,58 @@ int main(void) {
     CHECK(acquire(3) && fabsf(12.0f * log2f(lastLockPitch) - 7.0f) < 0.00001f);
     CHECK(*firstLockPitch == 1.0f);
     puts("PASS: lock tones at base, +3 and +7 semitones with stable independent pitch values");
+    f32 searchSpeed;
+    s32 searchLifetime;
+    CHECK(trace_lock(false,LEVELMODE_ALL_RANGE,14000,0,&searchSpeed,&searchLifetime));
+    CHECK(fabsf(searchSpeed-400)<.01f && searchLifetime==38);
+    CHECK(!trace_lock(false,LEVELMODE_ALL_RANGE,22000,0,&searchSpeed,&searchLifetime));
+    CHECK(trace_lock(true,LEVELMODE_ALL_RANGE,22000,0,&searchSpeed,&searchLifetime));
+    CHECK(fabsf(searchSpeed-800)<.01f && searchLifetime==30);
+    CHECK(!trace_lock(true,LEVELMODE_ALL_RANGE,26000,0,&searchSpeed,&searchLifetime));
+    CHECK(trace_lock(true,LEVELMODE_ALL_RANGE,22000,350,&searchSpeed,&searchLifetime));
+    CHECK(!trace_lock(true,LEVELMODE_ALL_RANGE,22000,401,&searchSpeed,&searchLifetime));
+    CHECK(!trace_lock(false,LEVELMODE_ALL_RANGE,8000,350,&searchSpeed,&searchLifetime));
+    CHECK(trace_lock(true,LEVELMODE_ON_RAILS,12000,550,&searchSpeed,&searchLifetime));
+    CHECK(!trace_lock(false,LEVELMODE_ON_RAILS,12000,550,&searchSpeed,&searchLifetime));
+    puts("PASS: 6DOF 24,000-unit search, doubled capture width, stock reach and width unchanged when disabled");
+    const Vec3f directions[]={{0,90,0},{0,180,0},{0,270,0},{90,0,0},{-90,0,0},{35,75,130},{-65,-120,-170}};
+    for(s32 i=0;i<ARRAY_COUNT(directions);i++) CHECK(trace_direction(directions[i]));
+    puts("PASS: long-distance locks at side, rear, vertical and rolled 6DOF headings");
+
+
+    fresh(); sixDof=1; gLevelMode=LEVELMODE_ALL_RANGE;
+    enemy(1);
+    gActors[1].obj.pos=(Vec3f){0,565.6854f-20,0};
+    PlayerShot diagonal={0};
+    diagonal.obj.pos=(Vec3f){565.6854f,565.6854f,0};
+    diagonal.vel=(Vec3f){565.6854f,565.6854f,0};
+    CHECK(PlayerShot_FindLockTarget(&diagonal));
+    gActors[1].lockOnTimers[0]=0;
+    sixDof=0;
+    CHECK(!PlayerShot_FindLockTarget(&diagonal));
+    sixDof=1;
+    gActors[1].obj.pos.x=1000;
+    CHECK(!PlayerShot_FindLockTarget(&diagonal));
+    gActors[1].info.targetOffset=0;
+    diagonal.obj.pos=gActors[1].obj.pos; diagonal.vel=(Vec3f){0,0,0};
+    CHECK(!PlayerShot_FindLockTarget(&diagonal));
+    puts("PASS: tilted search sweeps between samples, rejects near misses and preserves non-lockable allies");
+
+    fresh(); gCurrentLevel=LEVEL_BOLSE; gLevelMode=LEVELMODE_ALL_RANGE;
+    CHECK(Player_Uses6DOF(&gPlayer[0]));
+    Player_SetupArwingShot(&gPlayer[0],&gPlayerShots[0],0,0,PLAYERSHOT_LOCK_SEARCH,400);
+    CHECK(fabsf(VEC3F_MAG(&gPlayerShots[0].vel)-800)<.01f && gPlayerShots[0].timer==30);
+    stationSixDof=false;
+    Player_SetupArwingShot(&gPlayer[0],&gPlayerShots[0],0,0,PLAYERSHOT_LOCK_SEARCH,400);
+    CHECK(fabsf(VEC3F_MAG(&gPlayerShots[0].vel)-400)<.01f && gPlayerShots[0].timer==38);
+    fresh(); sixDof=1; gLevelMode=LEVELMODE_ALL_RANGE;
+    Multilock_Upgrade(); enemy(1); enemy(2);
+    CHECK(acquire(1) && acquire(2) && Multilock_FireVolley(&gPlayer[0]));
+    CHECK(fabsf(VEC3F_MAG(&gPlayerShots[0].vel)-70)<.01f);
+    CHECK(fabsf(VEC3F_MAG(&gPlayerShots[1].vel)-70)<.01f);
+    CHECK(acquire(1) && Multilock_FireBomb(&gPlayer[0]));
+    CHECK(fabsf(VEC3F_MAG(&gPlayerShots[15].vel)-60)<.01f);
+    puts("PASS: Bolse mode toggle scopes the assist, multi-target volley and homing bomb speeds preserved");
     return 0;
 }
 '''

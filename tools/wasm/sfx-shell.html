@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Local sound renderer</title></head>
+<body><canvas id="canvas" width="320" height="240"></canvas>
+<script>
+let installed=false;
+var Module={
+  noInitialRun:true,canvas:document.querySelector('#canvas'),
+  print:console.log,printErr:console.error,
+  onAbort:reason=>window.STARSHIP_SFX_ERROR?.(String(reason)),
+  onRuntimeInitialized:()=>{window.STARSHIP_SFX_READY=true;}
+};
+window.STARSHIP_INSTALL_SFX_ASSETS=(archives,records,callbacks)=>{
+  if(!window.STARSHIP_SFX_READY||installed) throw Error('Sound renderer is not ready');
+  const paths={'sf64.o2r':'/sf64.o2r','starship.o2r':'/starship.o2r','wolfen.o2r':'/mods/mod-0000.o2r'};
+  if(!Array.isArray(archives)||archives.length!==3||new Set(archives.map(a=>a.name)).size!==3||
+    archives.some(a=>!Object.hasOwn(paths,a.name)||!ArrayBuffer.isView(a.bytes)||!a.bytes.byteLength))
+    throw Error('Extract your ROM before opening sound effects.');
+  installed=true;
+  Module.FS.mkdirTree('/mods');
+  for(const archive of archives) Module.FS.writeFile(paths[archive.name],new Uint8Array(archive.bytes));
+  Module.FS.writeFile('/sfx-playlist.json',JSON.stringify(records));
+  Module.FS.writeFile('/starship.cfg.json',JSON.stringify({Window:{Width:320,Height:240},Audio:{Channels:2}}));
+  window.STARSHIP_SFX_CLIP=callbacks.clip;
+  window.STARSHIP_SFX_COMPLETE=callbacks.complete;
+  window.STARSHIP_SFX_ERROR=callbacks.error;
+  Module._Wasm_StartSfxRender();
+};
+</script>
+<script src="./Starship.js"></script></body></html>

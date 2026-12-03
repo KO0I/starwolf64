@@ -5,6 +5,7 @@
 PYTHON ?= python3
 NODE ?= node
 ROM_OUT ?= build/rom
+ROM_ORIGINAL_INPUT ?= browser/wolfen.z64
 N64_TOOLCHAIN ?= /opt/libdragon/bin
 SITE_PORT ?= 8667
 SITE_HTTPS_PORT ?= $(SITE_PORT)
@@ -20,6 +21,8 @@ help:
 	'status-dev        - report shared integration status' \
 	'rom-kropotkin     - build reverse ROM in its registered worktree (6DOF on)' \
 	'rom-reverse       - alias for rom-kropotkin' \
+	'rom-original      - build original story and 2–4-player co-op ROM' \
+	'test-rom-original - check solo and four-player original campaign in emulator' \
 	'localsite         - build WASM and play over Tailscale HTTPS' \
 	'rom               - build standard ROM' \
 	'rom-6dof          - build experimental 6DOF ROM (builds standard first)' \
@@ -36,6 +39,16 @@ rom: rom-standard
 
 rom-standard:
 	"$(PYTHON)" -B tools/rom_targets.py standard --output-dir "$(ROM_OUT)" --toolchain "$(N64_TOOLCHAIN)"
+
+.PHONY: rom-original rom-original-coop test-rom-original
+rom-original:
+	"$(PYTHON)" -B tools/build_original_coop_rom.py --input-rom "$(ROM_ORIGINAL_INPUT)" --output "$(ROM_OUT)/starwolf64-original-coop.z64" --build-dir "$(ROM_OUT)/original-coop" --toolchain "$(N64_TOOLCHAIN)"
+
+rom-original-coop: rom-original
+
+test-rom-original: rom-original
+	"$(NODE)" tools/check_original_coop_rom.mjs --rom "$(ROM_OUT)/starwolf64-original-coop.z64" --output "$(ROM_OUT)/original-coop-proof/solo" --solo
+	"$(NODE)" tools/check_original_coop_rom.mjs --rom "$(ROM_OUT)/starwolf64-original-coop.z64" --output "$(ROM_OUT)/original-coop-proof/four-player" --players 4
 
 rom-6dof: rom-standard
 	"$(PYTHON)" -B tools/rom_targets.py 6dof --output-dir "$(ROM_OUT)" --toolchain "$(N64_TOOLCHAIN)"

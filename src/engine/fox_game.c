@@ -1,11 +1,15 @@
 #include "prevent_bss_reordering.h"
 #include "global.h"
+#include "finale.h"
 #include "sf64dma.h"
 #include "assets/ast_logo.h"
 #include "mods.h"
 #include "port/interpolation/FrameInterpolation.h"
 #include "port/hooks/list/EngineEvent.h"
 #include "port/mods/PortEnhancements.h"
+#if defined(__EMSCRIPTEN__) && defined(STARSHIP_GAMEPLAY_PROBES)
+#include "port/MissionFlowProbe.h"
+#endif
 
 f32 gNextVsViewScale;
 f32 gVsViewScale;
@@ -23,6 +27,7 @@ f32 gFovY;
 f32 gProjectNear;
 f32 gProjectFar;
 
+#include "intro_audio.inc"
 #include "intro_cards.inc"
 static s32 sIntroCardFrame;
 
@@ -96,6 +101,9 @@ void Game_SetGameState(void) {
 
     switch (gNextGameState) {
         case GSTATE_PLAY:
+            if (!Finale_IsQueued()) {
+                Finale_Reset();
+            }
             gCurrentLevel = gNextLevel;
             Play_Setup();
             gPlayState = PLAY_STANDBY;
@@ -355,6 +363,9 @@ void Game_Update(void) {
     // @port: @event: Call GamePreUpdateEvent
     CALL_EVENT(GamePreUpdateEvent);
 
+#if defined(__EMSCRIPTEN__) && defined(STARSHIP_GAMEPLAY_PROBES)
+    MissionFlowProbe_Update();
+#endif
     Game_SetGameState();
     if (gGameStandby) {
         Game_InitStandbyDL(&gUnkDisp1);

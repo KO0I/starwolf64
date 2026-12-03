@@ -5,6 +5,7 @@
  */
 
 #include "global.h"
+#include "finale.h"
 #include "assets/ast_venom_2.h"
 
 void Venom2_Ve2Base_Update(Ve2Base* this) {
@@ -439,11 +440,7 @@ void Venom2_LevelComplete(Player* player) {
                         gSavedTeamShields[i] = gTeamShields[i];
                     }
 
-                    gNextGameState = GSTATE_PLAY;
-                    gNextLevel = LEVEL_VENOM_ANDROSS;
-                    if (gLeveLClearStatus[gCurrentLevel] != 0) {
-                        gNextLevelPhase = 1;
-                    }
+                    Finale_Queue();
                     Audio_StopPlayerNoise(0);
                     Audio_KillSfxBySource(player->sfxSource);
 

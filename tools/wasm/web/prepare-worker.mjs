@@ -33,7 +33,7 @@ self.onmessage=async({data})=>{
       const bytes=engine.FS.readFile('/output/'+name).slice();
       archives.push({name,bytes,sha256:await sha256(bytes)});
     }
-    self.postMessage({type:'complete',archives},archives.map(a=>a.bytes.buffer));
+    self.postMessage({type:'complete',archives,rom},[...archives.map(a=>a.bytes.buffer),rom.buffer]);
   } catch(error) {
     self.postMessage({type:'error',message:error.message||String(error),logs});
   }

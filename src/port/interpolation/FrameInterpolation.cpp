@@ -164,6 +164,8 @@ struct Recording {
 };
 
 bool is_recording;
+bool frame_recording;
+uint32_t recording_suppression_depth;
 vector<Path*> current_path;
 uint32_t camera_epoch;
 uint32_t previous_camera_epoch;
@@ -415,8 +417,12 @@ unordered_map<Mtx*, MtxF> FrameInterpolation_Interpolate(float step) {
 bool camera_interpolation = true;
 
 void FrameInterpolation_ShouldInterpolateFrame(bool shouldInterpolate) {
-    // camera_interpolation = shouldInterpolate;
-    is_recording = shouldInterpolate;
+    if (!shouldInterpolate) {
+        recording_suppression_depth++;
+    } else if (recording_suppression_depth != 0) {
+        recording_suppression_depth--;
+    }
+    is_recording = frame_recording && recording_suppression_depth == 0;
 }
 
 void FrameInterpolation_StartRecord(void) {
@@ -424,19 +430,15 @@ void FrameInterpolation_StartRecord(void) {
     current_recording = {};
     current_path.clear();
     current_path.push_back(&current_recording.root_path);
-    if (!camera_interpolation) {
-        // default to interpolating
-        camera_interpolation = true;
-        is_recording = false;
-        return;
-    }
-    if (GameEngine::GetInterpolationFPS() != 20) {
-        is_recording = true;
-    }
+    recording_suppression_depth = 0;
+    frame_recording = camera_interpolation && GameEngine::GetInterpolationFPS() != 20;
+    camera_interpolation = true;
+    is_recording = frame_recording;
 }
 
 void FrameInterpolation_StopRecord(void) {
     previous_camera_epoch = camera_epoch;
+    frame_recording = false;
     is_recording = false;
 }
 

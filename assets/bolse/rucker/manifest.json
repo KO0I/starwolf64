@@ -1,0 +1,19 @@
+{
+  "width": 44,
+  "height": 44,
+  "format": "RGBA16",
+  "endianness": "big",
+  "mouth_rect": [
+    12,
+    32,
+    35,
+    43
+  ],
+  "generated_with": "built-in image_gen",
+  "source_sheet": "cyber-bill-generated-sheet.png",
+  "original_portraits": [
+    "ast_katina/D_KA_6009CB0",
+    "ast_katina/D_KA_600ABD0"
+  ],
+  "cybernetics_reference": "ast_star_wolf/D_STAR_WOLF_F001E40"
+}

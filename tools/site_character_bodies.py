@@ -13,6 +13,10 @@ from package_site_characters import DEFAULT
 from site_character_gfx import GLB, Compiler
 from site_character_kami import add_details as add_kami_details, style_face_texture
 from site_character_edits import apply_budget, edit_kami_body, body_head
+from site_character_kami_markings import bake_markings
+from site_character_on_foot import apply_on_foot_lod
+from site_character_forehead import flatten_jewelry
+from site_character_tails import trail_tail
 from site_character_panther import install as install_panther_head
 from site_character_wolf import install as install_wolf_head
 from site_character_wolf_jacket import install as install_wolf_jacket
@@ -207,11 +211,16 @@ class Bodies:
             details = add_kami_details(glb)
             details['face_texture'] = face_texture
         reduction = apply_budget(glb, character, variant)
+        if character == 'kami':
+            bake_markings(glb, details)
         if character == 'krystal':
             focus_krystal_eyes(glb)
         styling = edit_kami_body(glb, variant) if character == 'kami' else None
         if character == 'wolf':
             styling = install_wolf_jacket(glb, variant)
+        on_foot_lod = apply_on_foot_lod(glb, character, variant)
+        forehead = flatten_jewelry(glb, variant) if character == 'krystal' else None
+        tail_alignment = trail_tail(glb, character, variant)
         for node in glb.doc['nodes']:
             if node.get('name', '').endswith('_placement'):
                 for field in ('matrix', 'translation', 'rotation', 'scale'):
@@ -279,6 +288,16 @@ class Bodies:
             translations.append(local[:3, 3])
             rotations.append(euler(local[:3, :3]))
             corrections.append(local[:3, :3] @ orthogonal(glb.local_matrix(index)[:3, :3]).T)
+        pelvis = next(i for i in bones if nodes[i]['name'] == ('limb_21' if variant == 'title' else 'limb_18'))
+        pelvis_ordinal = bones.index(pelvis)
+        into_limb = np.linalg.inv(rest[pelvis_ordinal]) @ height
+        for source_key, destination in (('far_end_model_vertices', 'far_end_bone_local'),
+                                        ('root_model_vertices', 'root_bone_local')):
+            points = np.asarray(tail_alignment[source_key])
+            tail_alignment[destination] = (np.c_[points, np.ones(len(points))] @ into_limb.T)[:, :3].tolist()
+        pivot = np.r_[tail_alignment['pivot'], 1.]
+        tail_alignment['pivot_bone_local'] = (into_limb @ pivot)[:3].tolist()
+        tail_alignment['pelvis_ordinal'] = pelvis_ordinal
         compiler = Compiler(b, stem, f'characters/{character}/{variant}')
         self.compilers.append(compiler)
         groups = {index: [] for index in bones}
@@ -304,6 +323,13 @@ class Bodies:
                                                   setup=index == render_order[0], finish=index == render_order[-1])
                 graphics[index], gfx_paths[index] = address, path
                 triangle_count += count
+        if forehead:
+            forehead['native_textures'] = []
+            for material in glb.doc['materials']:
+                if material.get('name') in forehead['materials']:
+                    texture = compiler.texture(glb, material)
+                    forehead['native_textures'].append({'path': texture[1],
+                                                        'palette': texture[6][1] if texture[6] else None})
         skeleton = f'a{target}Skel' if variant == 'title' else f'aVsOnFoot{target}Skel'
         skeleton_path = stem + '/' + skeleton
         source_skeleton = b.base.read(skeleton_path)
@@ -352,9 +378,13 @@ class Bodies:
         self.rigs.append({'character': character, 'variant': variant, 'limbs': len(bones),
                           'triangles': triangle_count, 'skeleton': skeleton_path,
                           'run_source': source,
-                          'generated_details': details, 'triangle_reduction': reduction, 'styling': styling})
+                          'generated_details': details, 'triangle_reduction': reduction,
+                          'on_foot_lod': on_foot_lod, 'styling': styling,
+                          'forehead_jewelry': forehead, 'tail_alignment': tail_alignment})
         expected_triangles += (details['added_triangles'] if details else 0)
         expected_triangles -= (reduction['removed_triangles'] if reduction else 0)
+        expected_triangles -= (on_foot_lod['removed_triangles'] if on_foot_lod else 0)
+        expected_triangles -= (forehead['removed_triangles'] if forehead else 0)
         if triangle_count != expected_triangles:
             raise ValueError('Reviewed body lost triangles')
 

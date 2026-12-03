@@ -1,4 +1,6 @@
 #include "global.h"
+#include "lock_on.h"
+#include "crew_roster.h"
 #include "wolfen.h"
 #include "mods/hit64.c"
 #include "assets/ast_arwing.h"
@@ -267,6 +269,13 @@ void Display_OnFootCharacter(Player* player) {
     Matrix_Push(&gGfxMatrix);
     Matrix_Scale(gCalcMatrix, 0.5f, 0.5f, 0.5f, MTXF_APPLY);
     Matrix_Translate(gCalcMatrix, 0.0f, 35.0f, 0.0f, MTXF_APPLY);
+    static const int rosterSlots[4] = { 0, 2, 3, 1 };
+    if (CrewRoster_DrawGround(rosterSlots[player->num], gGameFrameCount, player->baseSpeed > 1.0f,
+                             gCalcMatrix, &D_display_801613B0[player->num])) {
+        Matrix_Pop(&gGfxMatrix);
+        gSPSetGeometryMode(gMasterDisp++, G_CULL_BACK);
+        return;
+    }
     switch (player->num) {
         case 0:
             Animation_DrawSkeleton(5, aVsOnFootFoxSkel, player->jointTable, Display_OnFootCharacter_OverrideLimbDraw,
@@ -642,7 +651,7 @@ void Display_ArwingWings(ArwingInfo* arwing) {
 
     D_display_800CA22C = false;
 
-    drawFace = vitzy ? 3 : arwing->drawFace;
+    drawFace = vitzy && !CrewRoster_Ready() ? 3 : arwing->drawFace;
     if (D_display_800CA220 != 0) {
         drawFace = true;
     }
@@ -667,7 +676,10 @@ void Display_ArwingWings(ArwingInfo* arwing) {
 
         Matrix_SetGfxMtx(&gMasterDisp);
 
-        if (vitzy) {
+        Gfx* crewHead = CrewRoster_Head(drawFace - 1);
+        if (crewHead != NULL) {
+            gSPDisplayList(gMasterDisp++, crewHead);
+        } else if (vitzy) {
             gSPDisplayList(gMasterDisp++, gVitzyHeadDL);
         } else if (gExpertMode) {
             gSPDisplayList(gMasterDisp++, sExpertFaceDL[drawFace - 1]);
@@ -1732,7 +1744,7 @@ void Display_LockOnIndicator(void) {
     for (i = 0; i < gCamCount; i++) {
         if (gLockOnTargetViewPos[i].z < 0.0f) {
             var_fs0 = VEC3F_MAG(&gLockOnTargetViewPos[i]);
-            if (var_fs0 < 20000.0f) {
+            if (var_fs0 < (Player_Uses6DOF(&gPlayer[i]) ? LOCK_ON_6DOF_VIEW_RANGE : 20000.0f)) {
                 FrameInterpolation_RecordOpenChild("LockOnIndicator", i);
                 var_fs0 *= 0.0015f;
                 if (var_fs0 > 100.0f) {
