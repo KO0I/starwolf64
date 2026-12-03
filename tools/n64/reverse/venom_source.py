@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import struct
 import sys
+from n64.reverse.venom_course import generate as generate_course
 
 
 def function(source, name):
@@ -38,6 +39,7 @@ def prepare(root, build, base_rom):
         assembly += ['.balign 16', '.globl ' + symbol, symbol + ':', '.incbin "' + str(path.resolve()) + '"']
     virtual, _ = manifest('ast_venom_1')
     venom1, _ = raw_segment(rom, virtual)
+    course = generate_course(venom1, build)
     assets['venom_title'] = venom1[0xD80:0x1B80]
     title_path = build / 'venom_title.bin'
     title_path.write_bytes(assets['venom_title'])
@@ -95,17 +97,11 @@ def prepare(root, build, base_rom):
     native = native.replace('    gSPDisplayList(gMasterDisp++, sStarFoxArwingDL);', '''    gSPSegment(gMasterDisp++, 4, (u32)gVenomN64EnemyPlanet & 0x1FFFFFFF);
     gSPDisplayList(gMasterDisp++, (u32)(gVenomN64EnemyPlanet + 0x18A0) & 0x1FFFFFFF);
     gSPSegment(gMasterDisp++, 4, gSegments[4] & 0x1FFFFFFF);''')
-    native = native.replace('    qsort(sEscapeObjects, count, sizeof(ObjectInit), VenomMission_CompareObjects);', '''    for (s32 i = 1; i < count; i++) {
-        ObjectInit item = sEscapeObjects[i];
-        s32 j = i;
-        while (j > 0 && sEscapeObjects[j - 1].zPos1 > item.zPos1) {
-            sEscapeObjects[j] = sEscapeObjects[j - 1];
-            j--;
-        }
-        sEscapeObjects[j] = item;
-    }''')
-    native = native.replace('        sEscapeObjects[count++] = obj;', '''        if (count >= ARRAY_COUNT(sEscapeObjects) - 1) break;
-        sEscapeObjects[count++] = obj;''')
+    for name in ('VenomMission_CompareObjects', 'VenomMission_EscapeObjects',
+                 'VenomMission_InitEscape', 'VenomMission_UpdateEscape'):
+        native = native.replace(function(native, name), '')
+    native = native.replace('static ObjectInit sEscapeObjects[2048];', '')
+    native += '\n' + (root / 'tools/n64/reverse/venom_course.c').read_text()
     native = native.replace('Venom1_80198414();', 'VenomN64_FinishEscape();')
     native = native.replace('HUD_ShieldGaugeBars_Draw(', 'VenomN64_ShieldBar(')
 
@@ -216,6 +212,15 @@ s32 VenomN64_MessageId(u16* message) {
         trampolines += ['j 0x%08x' % (address + 8), 'nop']
         hooks.append({'space': 0xE9F1D0, 'address': address, 'expected': words,
                       'target': 'VenomN64_' + name})
+    overlay, _ = raw_segment(rom, 0xDF4260)
+    for name, address in [('TempleEntrance', 0x801924A8), ('GolemechDying', 0x80198594)]:
+        words = list(struct.unpack_from('>II', overlay, address - 0x80187520))
+        assert all(word >> 26 not in (1, 2, 3, 4, 5, 6, 7) for word in words)
+        label = 'VenomN64_Stock' + name
+        trampolines += ['.balign 4', '.globl ' + label, label + ':']
+        trampolines += ['.word 0x%08x' % word for word in words]
+        trampolines += ['j 0x%08x' % (address + 8), 'nop']
+        hooks.append(dict(space=0xDF4260, address=address, expected=words, target='VenomN64_' + name))
     # The stock level-list selector overwrites gLevelObjects, so override at
     # its join point. v1 is the only live caller-saved register there.
     trampolines += ['.balign 4', '.globl VenomN64_SelectObjectsHook',
@@ -267,7 +272,7 @@ s32 VenomN64_MessageId(u16* message) {
     trampoline_file.write_text('\n'.join(trampolines) + '\n')
     return {'sources': [output, asm, trampoline_file], 'include_dirs': [root / 'tools/n64/reverse'],
             'exports': exports, 'symbols': {'HUD_TeamDownWrench_Draw': 0x80084B94, 'HUD_GetLevelIndex': 0x800863C8, 'HUD_VenomTitleCard_Draw': 0x80086444, 'HUD_TeammateStatus_Draw': 0x80087788, 'HUD_LivesCount1_Draw': 0x80084930, 'gTeamHelpActor': 0x800CA234, 'func_effect_8007D10C': 0x8007D10C}, 'hooks': hooks,
-            'asset_bytes': sum(map(len, assets.values())), 'messages': len(messages)}
+            'course': course, 'asset_bytes': sum(map(len, assets.values())), 'messages': len(messages)}
 
 
 if __name__ == '__main__':

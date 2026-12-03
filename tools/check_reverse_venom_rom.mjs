@@ -27,7 +27,7 @@ for(const [key,name] of Object.entries({map:'sMapState',previous:'sPrevPlanetId'
 }
 const report={rom,rom_sha256:createHash('sha256').update(await readFile(rom)).digest('hex'),
   core:'parallel_n64',smoke_ram_writes:false,scenario_setup_writes:[],samples:[],hardware_verified:false,passed:false,
-  scope:'Natural controller boot, cloud opening and rival arrival. Disclosed damage fixtures exercise native rival defeat and departure; state-carry marker and escape endpoint acceleration are disclosed. Not an unaided combat or full escape playthrough.'};
+  scope:'Natural controller boot, cloud opening and rival arrival. Disclosed damage fixtures exercise native rival defeat and departure; state-carry marker and reverse course endpoint acceleration are disclosed. Not an unaided combat or full reversed-course playthrough.'};
 await mkdir(output,{recursive:true});
 const {server,url}=await startBolseServer({rom,campaign:'reverse'});
 const profile=await mkdtemp(join(output,'chrome-'));
@@ -227,18 +227,20 @@ try{
   const escapeEntry=await until(s=>s.level===6 && s.venom===4 && s.laser===1,
     'Twin lasers did not carry into the Venom escape loader',90000);
   report.escape_entry_laser=escapeEntry.laser;
-  const escape=await until(s=>s.game===7&&s.level===6&&s.levelPhase===2&&s.play===2&&s.playerState===3&&s.escapeCount>100&&s.escapeLength>100000,'Native departure did not enter outward Venom escape',90000);
+  const escape=await until(s=>s.game===7&&s.level===6&&s.levelPhase===2&&s.play===2&&s.playerState===3&&s.escapeCount>100&&s.escapeLength>100000,'Native departure did not enter reversed Venom 1',90000);
   assert.equal(escape.multilock.capacity,2);assert.deepEqual(escape.multilock.marks,[]);
   assert.equal(escape.venom,4);assert.equal(escape.shields,173);assert.equal(escape.gold,2);assert.equal(escape.hits,47);
   assert.deepEqual(escape.wings,[1,2]);assert.deepEqual(escape.wingHealth,[21,37]);
   assert(escape.escapeCount>100&&escape.escapeCount<2048,'Reversed escape scenery was not constructed');
   assert(escape.escapeLength>100000,'Escape length does not cover native Venom terrain');
-  report.escape=escape;await sample('outward-escape');
+  report.escape=escape;await sample('reversed-venom-one');
   const flight=await until(s=>s.path>escape.path+1000&&s.objectIndex>escape.objectIndex,'Reversed scenery loading or outward flight stalled',60000);
   assert.equal(flight.laser,0,'Broken wing must restore single lasers during active flight');
-  assert(flight.followers.some(status=>status===2),'Surviving wingmen did not follow escape');
-  await sample('escape-scenery-and-followers');
-  await fixture('escape endpoint acceleration',[
+  assert.equal(escape.escapeCount,meta.venom_course.reversed_records);
+  assert(escape.escapeLength>600000,'Full reversed Venom course is missing');
+  await fixture('Golemech defeat; the reversed course continues', ['Boss dying timer expires without ending the mission'], 'b(0x8016f110,3);h(0x8016f110+0x52,0);');
+  await sample('venom-course-scenery');
+  await fixture('reverse course endpoint acceleration',[
     'gPathProgress and player zPath moved to escapeLength-2000',
     'player z/trueZ aligned with outward path, mercyTimer=30000'],
     'const length=d.getFloat32(a.escapeLength&0x1fffffff,true);f(a.path,length-2000);f(p+0x144,length-2000);f(p+0x7c,-length+2000);f(p+0x138,-length+2000);w(p+0x498,30000);');
@@ -247,7 +249,7 @@ try{
   report.completed=finish;await sample('venom-completed-map');
   report.core_settings=await evaluate('EJS_emulator.getCoreSettings()');
   report.passed=true;
-  console.log('PASS Venom cartridge cloud opening, rival damage/defeat, state carry, reversed escape and map return (disclosed fixtures)');
+  console.log('PASS Venom cartridge cloud opening, rival damage/defeat, state carry, reversed Venom 1 and map return (disclosed fixtures)');
 }catch(error){
   report.error=String(error);process.exitCode=1;console.error(error);
   if(state)try{report.last_state=await state();}catch{}

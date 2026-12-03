@@ -22,6 +22,13 @@ RAM = 0x80720000
 ENGINE = 0
 CORE_HOOKS = [
     (0x800B0F50, 'PlayerSetup'),
+    (0x80062664, 'LoadLevelObjects'), (0x800ADF58, 'UpdatePath'),
+    (0x800AB2AC, 'InitializePlayers'), (0x800B71E4, 'CameraUpdate'),
+    (0x80057814, 'PlayerSfx'),
+    (0x80038140, 'ShotCollision'), (0x80039A50, 'ShotDraw'), (0x8003CC08, 'BombUpdate'),
+    (0x8003C4D0, 'ExplosionDamage'), (0x8003BEF4, 'SearchLock'), (0x8008865C, 'StatusDraw'),
+    (0x8007FE88, 'EnemyLaser'), (0x800A24DC, 'GameDraw'), (0x800A1980, 'GameState'), (0x800A26C0, 'GameUpdate'),
+    (0x80053F7C, 'Reticle'), (0x80054E80, 'ArwingCharge'), (0x80055788, 'TankCharge'),
     (0x8006A3E8, 'ObjectUpdate'), (0x800BB5D0, 'RadioDraw'),
     (0x8008FA84, 'HudDraw'), (0x8004F8AC, 'ActorCutsceneUpdate'),
     (0x800319AC, 'AllRangeUpdate'), (0x8003088C, 'AllRangeDamage'),
@@ -48,6 +55,8 @@ def main():
         '--input-rom',str(args.input_rom.resolve()),'--output',str(foundation),
         '--build-dir',str(build),'--toolchain',str(args.toolchain),'--reverse-campaign'],check=True,cwd=ROOT)
     report = json.loads(foundation.with_suffix('.json').read_text())
+    assert report['module_ram'] + report['resident_bytes'] <= 0x80510000, 'Co-op graphics overlap Bolse resident data'
+    report['coop_graphics_ram'] = dict(start=0x80510000, end=0x80600000)
     rom = bytearray(foundation.read_bytes())
     used = max(report['module_rom']+report['module_image_bytes'],
                max(struct.unpack_from('>4I',rom,TABLE+i*16)[2] for i in range(64)))
@@ -62,7 +71,7 @@ def main():
             raise subprocess.CalledProcessError(result.returncode,cmd)
         return result.stdout
     adapters=[]
-    for name in ('map-port','venom_source','titania','radio','ships'):
+    for name in ('map-port','venom_source','titania','radio','ships','coop'):
         spec=importlib.util.spec_from_file_location('reverse_'+name,source/(name+'.py'))
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         if name == 'ships': report['ship_visuals'] = module.upgrade_map_ship(rom)
@@ -76,7 +85,11 @@ def main():
         displaced = bytes.fromhex(original_words)
         multilock.validate_displaced(displaced)
         # The mission wrapper calls ML_Player_Update, which calls the retail trampoline.
-        target = 'Reverse_PlayerUpdate' if name == 'Player_Update' else 'ML_' + name
+        target = {'Player_Update': 'Reverse_PlayerUpdate', 'Player_Down': 'Coop_PlayerDown',
+                  'PlayerShot_ApplyDamageToActor': 'Coop_ActorDamage',
+                  'Display_LockOnIndicator': 'Coop_LockIndicator',
+                  'PlayerShot_FindLockTarget': 'Coop_FindLockTarget',
+                  'Actor_DrawOnRails': 'Coop_DrawOnRails', 'Actor_DrawAllRange': 'Coop_DrawAllRange'}.get(name, 'ML_' + name)
         weapon_entries.append(dict(space=ENGINE, address=address,
                                    expected=list(struct.unpack('>II', displaced)), target=target))
     retail_symbols = {name: int(value, 16) for name, value in re.findall(
@@ -107,9 +120,10 @@ def main():
     for h in engine:
         install += [f'p=(volatile u32*){h["address"]:#x};',
             f'target=0x08000000 | (((u32){h["target"]} & 0x0fffffff)>>2);',
-            f'if (p[0] != {h["expected"][0]:#x} && p[0] != target) {{ gReverseProof[3]={h["address"]:#x}; return; }}',
+            'if (p[0] != target) {',
+            f'if (p[0] != {h["expected"][0]:#x}) {{ gReverseProof[3]={h["address"]:#x}; return; }}',
             'p[0]=target; p[1]=0;',
-            '__asm__ volatile("cache 0x19,0(%0)\\ncache 0x19,4(%0)\\ncache 0x10,0(%0)\\ncache 0x10,4(%0)\\nsync" :: "r"(p) : "memory");']
+            '__asm__ volatile("cache 0x19,0(%0)\\ncache 0x19,4(%0)\\ncache 0x10,0(%0)\\ncache 0x10,4(%0)\\nsync" :: "r"(p) : "memory");', '}']
     install += ['}']
     installer=campaign/'install.c';installer.write_text('\n'.join(install)+'\n')
     symbols={'BolseN64_DrawLaser':report['symbols']['BolseN64_DrawLaser'],
@@ -202,7 +216,7 @@ SECTIONS {{
             bolse.patch_word(raw,offset+4*i,old,new)
     defines=dict(BOLSE_ROM=0xB0000000+report['module_rom'],
         BOLSE_END=report['module_ram']+report['module_image_bytes'],REVERSE_RAM=RAM,
-        REVERSE_ROM=0xB0000000+module_rom,REVERSE_END=names['Reverse_End'],REVERSE_BOOT=names['Reverse_Boot'])
+        REVERSE_ROM=0xB0000000+module_rom,REVERSE_END=names['Reverse_End'],REVERSE_BOOT=names['Reverse_Boot'], COOP_MENU=names['Coop_MenuUpdate'], COOP_DRAW=names['Coop_MenuDraw'])
     run('gcc',*bolse.FLAGS,*[f'-D{k}={v:#x}' for k,v in defines.items()],'-c',source/'loader.S','-o',campaign/'loader.o')
     run('ld','-m','elf32bsmip','-Ttext','0x8019f600','-e','Reverse_Loader','-o',campaign/'loader.elf',campaign/'loader.o')
     run('objcopy','-j','.text','-O','binary',campaign/'loader.elf',campaign/'loader.bin')
@@ -210,6 +224,14 @@ SECTIONS {{
     offset=0x8019f600-0x80187520
     assert menu[offset:offset+8]==stock_menu[offset:offset+8]
     menu[offset:offset+len(loader)]=loader
+    loader_names={col[2]:int(col[0],16) for line in run('nm',campaign/'loader.elf').splitlines()
+                  if len(col:=line.split())==3}
+    vs_offset=0x80193C4C-0x80187520
+    assert menu[vs_offset:vs_offset+8] == bytes.fromhex('27bdff803c08801c')
+    struct.pack_into('>II',menu,vs_offset,bolse.jump(loader_names['Coop_Loader']),0)
+    draw_offset=0x801944F0-0x80187520
+    assert menu[draw_offset:draw_offset+8] == bytes.fromhex('27bdffb0afbf004c')
+    struct.pack_into('>II',menu,draw_offset,bolse.jump(loader_names['Coop_DrawLoader']),0)
     for virtual,(raw,index) in overlays.items():
         start=append(raw);struct.pack_into('>4I',rom,TABLE+index*16,virtual,start,start+len(raw),0)
     assert len(rom)<=32*1024*1024
@@ -223,11 +245,12 @@ SECTIONS {{
     staging=args.output.with_suffix('.z64.tmp')
     staging.write_bytes(rom)
     staging.replace(args.output)
+    report['venom_course'] = next(a['course'] for a in adapters if 'course' in a)
     report.update(format='starwolf64-reverse-n64-v2',rom_sha256=hashlib.sha256(rom).hexdigest(),
         campaign_symbols=names,campaign_ram=RAM,campaign_rom=module_rom,campaign_image_bytes=len(image),
         campaign=dict(name='reverse-story',status='n64-integrated',
             flight_mode='6dof',flight_starts_enabled=True,native_routes=routes,
-            multilock=True, n64_missions=dict(bolse='ported',venom='ported',titania='ported'),
+            multilock=True, local_coop=dict(menu='versus',players=[2,3,4],split_screen=True), n64_missions=dict(bolse='ported',venom='ported',titania='ported'),
             n64_route_graph='vanilla-reversed',boot_mission='venom-2',bolse_continuation='reverse-map'))
     args.output.with_suffix('.json').write_text(json.dumps(report,indent=2)+'\n')
     print(f'Reverse campaign ROM: {args.output}; module {len(image):,} bytes; end {names["Reverse_End"]:#x}')

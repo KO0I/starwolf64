@@ -2,12 +2,17 @@
 #include "venom_mission.h"
 
 typedef struct {
-    u32 magic, boots, updates, hookError;
+    u32 magic, boots, updates, hookError, coopPlayers;
 } ReverseProof;
 __attribute__((section(".reverse_state"),used))
 volatile ReverseProof gReverseProof = {0x52565253};
 
 void Reverse_InstallHooks(void);
+void Coop_BeginCampaign(void);
+bool Coop_Enabled(void);
+void Coop_PlayerUpdate(Player*);
+void Coop_DrawHUD(void);
+bool Coop_DrawLaser(PlayerShot*);
 void Map_Setup_Menu(void);
 void ReverseTitania_Reset(void);
 void TitaniaN64_AfterSetup(Player*);
@@ -45,6 +50,7 @@ void Reverse_Boot(void) {
     gBolseEnemyDropId = ML_EnemyDropId;
     Reverse_InstallHooks();
     gReverseProof.boots++;
+    Coop_BeginCampaign();
     Map_Setup_Menu();
 }
 
@@ -60,7 +66,7 @@ void Reverse_PlayerUpdate(Player* player) {
     s32 hits = gHitCount;
     s32 mission = gMissionNumber;
     TitaniaN64_RefreshAssets();
-    ML_Player_Update(player);
+    Coop_PlayerUpdate(player);
     if (player->num != 0 || gVersusMode) return;
     if (gCurrentLevel == LEVEL_AREA_6 && gNextGameState == GSTATE_PLAY && gNextLevel == LEVEL_VENOM_2) {
         /* Map_Setup_Play owns bookkeeping in the reverse campaign. */
@@ -79,6 +85,7 @@ void Reverse_PlayerUpdate(Player* player) {
 }
 
 void Reverse_ObjectUpdate(void) {
+    if (Coop_Enabled()) gPlayerNum = 0;
     gReverseProof.updates++;
     TitaniaN64_RefreshAssets();
     VenomMission_UpdateEscape();
@@ -91,6 +98,7 @@ void Reverse_RadioDraw(void) {
 }
 
 void Reverse_HudDraw(void) {
+    if (Coop_Enabled() && gCamCount > 1) { Coop_DrawHUD(); return; }
     Reverse_OriginalHudDraw();
     VenomMission_DrawHUD();
 }
@@ -112,8 +120,12 @@ void Reverse_AllRangeDamage(Actor* actor) {
 
 void BolseN64_DrawLaser(PlayerShot*);
 void Reverse_DrawLaser(PlayerShot* shot) {
-    if (gCurrentLevel == LEVEL_BOLSE) { BolseN64_DrawLaser(shot); return; }
-    if (!VenomMission_DrawEnemyLaser(shot)) Reverse_OriginalDrawLaser(shot);
+    if (Coop_DrawLaser(shot)) return;
+    s32 cameras = gCamCount;
+    if (Coop_Enabled()) gCamCount = 1;
+    if (gCurrentLevel == LEVEL_BOLSE) BolseN64_DrawLaser(shot);
+    else if (!VenomMission_DrawEnemyLaser(shot)) Reverse_OriginalDrawLaser(shot);
+    gCamCount = cameras;
 }
 
 s32 Reverse_MessageId(u16* message) {

@@ -8,7 +8,7 @@ SELECTED=('Map_Setup_Play','Map_Setup_Menu','Map_801A281C','Map_801A2EB8',
           'Map_PathChange_Update','Map_PathChange_Input','Map_RetryCourse','Map_ChangePath',
           'Map_PathChange_DrawOptions','Map_LevelStart_AudioSpecSetup','Map_LevelPlayedStatus_Check',
           'Map_CurrentLevel_Setup','Map_BriefingRadio_Setup','Map_BriefingRadio_Update',
-          'Map_PathLinePos','Map_Idle_Update','Map_TitleCards_Draw','Map_801A9A8C')
+          'Map_PathLinePos','Map_Idle_Update','Map_TitleCards_Draw','Map_801A9A8C','Map_CheckPlanetMedal')
 HELPERS=('Map_GetRouteCount','Map_PathIsWarp','Map_HasRouteChoice','Map_NextRouteId',
          'Map_DefaultRouteId','Map_PreviewRoutes','Map_PlanetPathRadius')
 def git(ref):return subprocess.check_output(['git','show',ref+':'+SOURCE],cwd=ROOT,text=True)
@@ -82,6 +82,10 @@ def generate(build,base_rom=None):
     lines.append('static const s32 sPlanetCardIndices[15] = { 1,13,12,11,6,2,4,10,8,0,9,5,3,14,7 };')
     for name in (*HELPERS,*SELECTED):
         body=parts[name]
+        if name == 'Map_CheckPlanetMedal':
+            for field in ('expertMedal', 'normalMedal'):
+                old = 'gSaveFile.save.data.planet[SAVE_SLOT_VENOM_2].' + field + ' & 1'
+                body = body.replace(old, '(' + old + ') | (gSaveFile.save.data.planet[SAVE_SLOT_VENOM_1].' + field + ' & 1)')
         if name=='Map_Setup_Menu':
             body=body.replace('    s32 i;','    s32 i;\n    sMapCamAtX = 150.55215f;\n    D_menu_801CDA10 = 170.150001f;\n    D_menu_801CDA14 = 4500.0f;',1)
         if name in ('Map_TitleCards_Draw','Map_801A9A8C'):
