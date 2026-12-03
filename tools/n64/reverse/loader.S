@@ -3,6 +3,21 @@
 .text
 .globl Reverse_Loader
 Reverse_Loader:
+    lui $t4,(REVERSE_BOOT >> 16)
+    ori $t4,$t4,(REVERSE_BOOT & 0xffff)
+    b loadModules
+    nop
+.globl Coop_Loader
+Coop_Loader:
+    lui $t4,(COOP_MENU >> 16)
+    ori $t4,$t4,(COOP_MENU & 0xffff)
+    b loadModules
+    nop
+.globl Coop_DrawLoader
+Coop_DrawLoader:
+    lui $t4,(COOP_DRAW >> 16)
+    ori $t4,$t4,(COOP_DRAW & 0xffff)
+loadModules:
     lui $t0,0x8000
     lw $t1,0x318($t0)
     lui $t2,0x0080
@@ -43,7 +58,7 @@ copyReverse:
     addiu $t1,$t1,4
     sync
 loaded:
-    j REVERSE_BOOT
+    jr $t4
     nop
 noExpansion:
     jr $ra

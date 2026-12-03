@@ -12,7 +12,7 @@ make rom-reverse
 
 The output is `build/rom/starwolf64-reverse.z64`. 6DOF starts enabled, and the cartridge requires 8 MiB Expansion Pak RAM. Bolse requires this flight mode, so this command has no standard-flight variant. A JSON report beside the cartridge records its input hash, enabled flight mode, route graph, resident module symbols, and verification status.
 
-The cartridge boots through the normal title and campaign menus into Venom. It links the native reverse map, Venom cloud opening and rival battle, outward escape, Bolse habitat and docking, and Titania vehicle selection and mission branches. Bolse and Area 6 return to the reversed map; Corneria leads to the ending. There are no LAN multiplayer changes.
+The cartridge boots through the normal title and campaign menus into Venom. It links the native reverse map, Venom cloud opening and rival battle, the original Venom 1 course in reverse, Bolse habitat and docking, and Titania vehicle selection and mission branches. Bolse and Area 6 return to the reversed map; Corneria leads to the ending. There are no LAN multiplayer changes.
 
 The blue **M** power-up adds one charge-shot lock, up to three targets. Defeated Bolse station defenders can drop one. While below the cap, 20% of enemy silver-ring drops and every enemy laser upgrade dropped at hyper lasers become M pickups. The final available lock number is yellow. Death or a new campaign restores one lock. See [Multilock controls](n64-multilock.md).
 
@@ -176,3 +176,60 @@ without rebuilding its campaign modules, retain its matching JSON metadata and
 run `python3 -B tools/versus_colors_rom.py --input-rom input.z64 --output updated.z64`. The tool validates the inherited
 color instructions and tables, preserves all other bytes except the cartridge
 CRC, and writes updated build metadata beside the output.
+
+
+## Local co-op campaign
+
+Choose **Versus → Co-op Campaign**, select two, three, or four players, and connect
+controllers to ports 1 through that number. The pilots are Wolf, Krystal, Kami,
+and Panther. Each has a separate camera, controls, shields, bomb supply, and
+character-colored name, laser, charge glow, and targeting HUD. Health bars use
+the original Versus rainbow gradient. Friendly all-range badges identify the
+other pilots in each camera.
+Bomb icons show the remaining supply. Unused quadrants show the co-op label
+in two- and three-player games.
+
+Player 1 leads mission progression, route choices, cutscenes, and retries. The
+team shares the campaign score and lives. Teammates automatically rejoin after
+a knockout, and human shots do not damage other pilots. On rails, the team
+shares the scrolling route; in all-range stages each pilot flies independently.
+Player 1's C-right flight-mode toggle applies to the team. Titania uses the
+vehicle selected for the mission. Wolf starts in front, followed by Krystal,
+Kami, and Panther at 400-unit depth intervals when spawning or rejoining.
+After joining, each pilot can boost or brake into another depth layer. Their
+speeds and gaps are independent; the formation does not pull players together. Player 1 controls
+the shared pause menu. Disconnected teammates leave and rejoin on reconnect.
+
+The opening remains the Star Fox battle. It then enters the original Venom 1
+course backward, starting with Golemech inside the temple. Defeating Golemech
+continues the course through the temple exit and outdoor encounters, ending at
+the original starting point before returning to the reversed campaign map.
+The cartridge preserves 823 original event-script records and all 17 branch
+routes. Its seven reversed junctions use Player 1's left, center, or right
+position to choose the next lane. The 19 terminal wall caps are removed to open
+the reverse entrance. This replaces the earlier scenery-only escape.
+
+Run the artifact and emulator checks after building:
+
+```sh
+python3 -B tools/check_reverse_course.py --rom build/rom/starwolf64-reverse.z64
+node tools/check_reverse_coop_rom.mjs --rom build/rom/starwolf64-reverse.z64 --players 4 --deep --course
+node tools/check_reverse_coop_rom.mjs --rom build/rom/starwolf64-reverse.z64 --players 2
+```
+
+The emulator check uses controller input for launch, independent movement,
+firing, bomb consumption, and pause/resume. Its deep mode checks independent
+boost/brake depth and discloses damage, controller-connection, course-position,
+and mission-completion fixtures in the report; it is not an unaided campaign
+playthrough. Physical-console performance and compatibility require hardware
+testing.
+
+The four-player emulator check passed the battle, reversed Venom 1, a reversed
+fork, and the default campaign through Corneria's ending. It also checked
+teammate knockout/rejoin, controller reconnect, pause/resume, bomb ownership,
+and boost/brake changes in relative depth without restoring the formation.
+Two- and three-player launch/input checks and ordinary Versus passed. The
+course verifier checks all 1,628 retained objects and the 17 branch paths.
+The build reserves larger graphics buffers for campaign split-screen scenes
+and fixes the retail water-reflection loop's extra matrix pops for multiple
+players. Physical hardware has not been tested.

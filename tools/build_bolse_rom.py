@@ -250,6 +250,10 @@ PROVIDE(ceilf = 0x8001FE98);
         raise ValueError("Expected the audited disabled 6DOF initializer before enabling it")
     flight_text=flight_text.replace(initial_state,"{0x36444F46, 1, 0, 0}")
     flight_text=flight_text.replace("void Flight_DrawAttitude(void) {",f"void Flight_DrawAttitude(void) {{\n    if (*(int32_t*)0x80178234 == 17) ((void(*)(void)){names['BolseN64_Hud']:#x})();")
+    if args.reverse_campaign:
+        flight_text=flight_text.replace('PI(p,P_NUM)==0 && PI(p,P_FORM)==0',
+            '(PI(p,P_NUM)==0 || (*(volatile uint32_t*)0x80720000==0x52565253 && *(volatile uint32_t*)0x80720010>=2)) && PI(p,P_FORM)==0')
+        flight_text=flight_text.replace('if(kind<2)toggle();','if(kind<2 && PI(p,P_NUM)==0)toggle();')
     (build/"flight.c").write_text(flight_text)
     flight_flags=[*FLAGS,"-std=gnu17","-Os","-ffreestanding","-fno-builtin","-fno-math-errno","-fno-stack-protector","-fno-asynchronous-unwind-tables","-I"+str(ROOT/"tools/n64")]
     run("gcc",*flight_flags,"-c",build/"flight.c","-o",build/"flight.o")
