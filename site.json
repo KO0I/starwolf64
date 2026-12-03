@@ -1,24 +1,24 @@
 {
   "format": "starwolf64-wasm-site-v1",
-  "sourceRevision": "d279d7b46de4f09fed6ad3e9feda3e2b7bbea67e",
+  "sourceRevision": "e6964cf78df0e131f6b79592fb1e597ad06b8958",
   "rom": {
     "size": 12582912,
     "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
     "sha256": "385bcf1901ed12fb1152f3c227d1968cc54ae41e8566da66695df71af40a573f"
   },
-  "modAssetSetSha256": "36ce130eb75e110644097fdce187b2ecc7f8932e33902a69d216f5947f7c3216",
+  "modAssetSetSha256": "7a47823d5c8f54df924d7502452639477022b849e13f16f9a2f2084f5479e5f1",
   "files": {
     "index.html": {
-      "size": 28449,
-      "sha256": "6a17ec7bd7e7c610fd59346175713307e787792cb3f13fd430c89d0db02fa9a3"
+      "size": 32194,
+      "sha256": "9cc997322c4593948f81b34820dc1d4ff026ab64bc5ee8a44a604de319401317"
     },
     "app.mjs": {
-      "size": 6108,
-      "sha256": "dea03c1ee70cbe675dcf70521eee9b8a023572e06a29b0ba0b65c4ca72bbc4a7"
+      "size": 18723,
+      "sha256": "c775ccb60ddf4d7c4c6a52963f5f032737db48346dd3501970b310b176f0e598"
     },
     "prepare-worker.mjs": {
-      "size": 2087,
-      "sha256": "5955cf48ebc2122f1d616139af941a9870b9af6fbd82c582ab435a5005253ed0"
+      "size": 2107,
+      "sha256": "7f51635007d7df3cd08b4bf8fb759fdeea1c33bc0d8cb7bf245d7daec1a0a649"
     },
     "files.mjs": {
       "size": 1476,
@@ -27,6 +27,22 @@
     "zip.mjs": {
       "size": 4594,
       "sha256": "a9f97b58827ee42779d320634ef3d12d57c74d59b615480ea6decced44e33d5b"
+    },
+    "sfx-playlist.mjs": {
+      "size": 2951,
+      "sha256": "e80a05cb8702cf546d8a74e4d3c0e478de8649d470f9cfb4cf9f4ea0bbed80e7"
+    },
+    "sfx-audio.mjs": {
+      "size": 1531,
+      "sha256": "fe0f7de7baad20e945f09ccdac347042179e76e11190749e9d79643e7c553c9d"
+    },
+    "campaigns.mjs": {
+      "size": 3627,
+      "sha256": "a4b2b20647ccf989372c0a4ef257d88d2f6a02a1461e5c9da2246a0ff5ae5d03"
+    },
+    "emulator-player.html": {
+      "size": 1946,
+      "sha256": "ccd826deacae12190c3040ae377dabd5aac238a8b9debc12d4ef7f46c5d37df0"
     },
     "rom-file.mjs": {
       "size": 7648,
@@ -40,6 +56,10 @@
       "size": 6028,
       "sha256": "e97bbac6017322d48aa54a5bc7ce473c725a4b7376ff245002e0ba71c3dcdd7e"
     },
+    "emulator-startup.mjs": {
+      "size": 1272,
+      "sha256": "533366538790a9615052b6212a12d9f2cc93eae7224d425f149ce8de03b9ffbf"
+    },
     "runtime/launch-background.jpg": {
       "size": 200180,
       "sha256": "35c78660956d6e6980f1d03650eb3c2ba2753cac3ad9cd0ffea97f13f50313fc"
@@ -49,16 +69,16 @@
       "sha256": "912fa4d418da6fc5e9db01966171ca13c69e22c4725a2bcbccf48b55072062ea"
     },
     "runtime/Starship.html": {
-      "size": 45744,
-      "sha256": "3cb518305d8625bfbc763ea6af8150183386cdf2f243312ab70c3ae342d0d249"
+      "size": 46911,
+      "sha256": "87df62ce4e483f3985376e633e1cfd67026bf2479f3b28dfde552ea929b3ab80"
     },
     "runtime/Starship.js": {
-      "size": 1114108,
-      "sha256": "bb1d8f71b1c77fe2449d78909a94ca2507685b58e33e73c068561ac7a27aa33b"
+      "size": 1115064,
+      "sha256": "ff78b561c342cc230780d143f1749a03102792b98635312bd99c9f4021097759"
     },
     "runtime/Starship.wasm": {
-      "size": 8540473,
-      "sha256": "7f267ff1930a263885bd84be20d7e97559e26f9de63111c245b59636f192f541"
+      "size": 8694311,
+      "sha256": "5b620d8a49de112f431633f287d85b9b51bfa971fe4b63eab26d8ffbf2ab0ebc"
     },
     "runtime/Starship.data": {
       "size": 610848,
@@ -77,12 +97,12 @@
       "sha256": "2e0e18efe6d936b7dd0195612415287dc77f8d8fc5e24c8154e19a8fd0c284e0"
     },
     "mod/recipe.json": {
-      "size": 494457,
-      "sha256": "71055ea4081aece2b46d45bc894ab2a51cd5f2350670d8e9dd823b6b05809db4"
+      "size": 1156729,
+      "sha256": "6a5db594c62e430746e40a6c21733c014f27c7dd99edb0003fe74fbb4db3f4ef"
     },
     "mod/literals.dat": {
-      "size": 3577842,
-      "sha256": "4c885925d2c2984ec780699d8ddd41687a87de275973c53d55f1b63f8adc4a5a"
+      "size": 4579462,
+      "sha256": "73dc938502711e83a9783a3ebba1788bc46a7a9f39c8cce29554b4608e0a2778"
     },
     "mod/chatter.dat": {
       "size": 4518238,
@@ -112,13 +132,37 @@
       "size": 1070,
       "sha256": "3ee2c88cec9f3036fd4b0cba94e94485bb8b4673be7b8e0f3b1496c5baff75cb"
     },
+    "runtime/sfx-renderer.html": {
+      "size": 1539,
+      "sha256": "a71ba763018d47421b1cb4d8c746327aa1355ad0c5eaea9a4a10a6e3bc75b078"
+    },
+    "sound-effects.html": {
+      "size": 16985,
+      "sha256": "4732cd60c219596cfe9860b970d570d517e4cda921f48eeacb5ce79aff2f0393"
+    },
+    "sound-effects.json": {
+      "size": 14455,
+      "sha256": "57c4d62e7a795180003113ea2ffdda122e93aaf9005a99aa831e7fcfe6bd4cea"
+    },
+    "rom/original.patch.json": {
+      "size": 1630875,
+      "sha256": "c9472136b9a7d9c3a09a433be91d3f44ecee75b31d1432ef3a650d9716b9fcaa"
+    },
+    "rom/reverse.patch.json": {
+      "size": 12839985,
+      "sha256": "42c46c546fef8ce3f4e2a39879af07f4d4e1099cab43d1a7fdaedbacfe9080a1"
+    },
     "README.txt": {
-      "size": 540,
-      "sha256": "2df3c19524f47e89443080e210ba870e3c3c4e22d6684f9839ccd4af17b1b65c"
+      "size": 1282,
+      "sha256": "2c4a4649a0f809d033b2f072a0b85e6dad8a053379002f6b019779bddb525cce"
     },
     ".nojekyll": {
       "size": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "CNAME": {
+      "size": 20,
+      "sha256": "ac0c00df94558c4a533f2bc490a54c8590646b3b50fc458ccee181d1d9b91878"
     },
     "licenses/characters/CREDITS.md": {
       "size": 5856,
@@ -138,9 +182,14 @@
     "app.mjs",
     "files.mjs",
     "zip.mjs",
+    "sfx-playlist.mjs",
+    "sfx-audio.mjs",
+    "campaigns.mjs",
+    "emulator-player.html",
     "rom-file.mjs",
     "rom-patch.mjs",
     "coi-serviceworker.js",
+    "emulator-startup.mjs",
     "runtime/launch-background.jpg",
     "licenses/Arwing.txt",
     "runtime/Starship.html",
@@ -153,9 +202,123 @@
     "licenses/libultraship",
     "licenses/Fast3D.txt",
     "licenses/coi-serviceworker",
+    "runtime/sfx-renderer.html",
+    "sound-effects.html",
+    "sound-effects.json",
     "README.txt",
     "licenses/characters/CREDITS.md",
     "licenses/characters/README_TheRegressor.txt",
     "licenses/characters/Vitzy_README.md"
-  ]
+  ],
+  "romDownloads": {
+    "original": {
+      "patch": "rom/original.patch.json",
+      "target": {
+        "size": 33554432,
+        "sha256": "8d81173795172859bc82d1cf125e484df22008bd2c495cca19ad3059adeaebd7"
+      },
+      "pilotPreset": {
+        "rom_offset": 16808640,
+        "ram_address": 2154986176,
+        "magic": "CPIL",
+        "version": 1,
+        "bytes": 12,
+        "ids": [
+          0,
+          3,
+          1,
+          2
+        ],
+        "names": [
+          "WOLF",
+          "KRYSTAL",
+          "KAMI",
+          "PANTHER"
+        ],
+        "byte_length": 12,
+        "pilot_ids_offset": 8
+      },
+      "localCoop": {
+        "menu": "versus",
+        "entry": "CO-OP CAMPAIGN",
+        "players": [
+          2,
+          3,
+          4
+        ],
+        "split_screen": true
+      },
+      "mainStory": {
+        "menu": "main-game"
+      },
+      "ramBytes": 8388608
+    },
+    "reverse": {
+      "patch": "rom/reverse.patch.json",
+      "target": {
+        "size": 33554432,
+        "sha256": "1843242a9b1987c5638feb4da90255f54b301d94f9218e26b5bd440422e0faed"
+      },
+      "pilotPreset": {
+        "symbol": "gCoopPilotPreset",
+        "rom_offset": 21437616,
+        "ram_address": 2155516000,
+        "byte_length": 12,
+        "byte_order": "big",
+        "magic": "CPIL",
+        "magic_hex": "4350494c",
+        "version": 1,
+        "version_offset": 4,
+        "pilot_ids_offset": 8,
+        "pilot_count": 4,
+        "default_pilot_ids": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "pilots": [
+          {
+            "id": 0,
+            "name": "Wolf",
+            "rgb": [
+              255,
+              30,
+              0
+            ]
+          },
+          {
+            "id": 1,
+            "name": "Krystal",
+            "rgb": [
+              90,
+              90,
+              255
+            ]
+          },
+          {
+            "id": 2,
+            "name": "Kami",
+            "rgb": [
+              0,
+              220,
+              160
+            ]
+          },
+          {
+            "id": 3,
+            "name": "Panther",
+            "rgb": [
+              255,
+              220,
+              0
+            ]
+          }
+        ],
+        "duplicate_colors": "First occurrence keeps its base hue; duplicates take the next unused crew hue, reserving all selected base hues.",
+        "invalid_ids": "Each invalid ID falls back to its slot ID; invalid magic or version restores all defaults.",
+        "scope": "Reverse campaign co-op pilot names, HUD, weapons, reticles, charges and teammate badges; shared vehicle models."
+      }
+    }
+  }
 }

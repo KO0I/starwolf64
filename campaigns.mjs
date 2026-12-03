@@ -1,0 +1,61 @@
+export const pilots = [
+  {key:'wolf',name:'Wolf',native:0,rom:0,color:'#ff1e00'},
+  {key:'panther',name:'Panther',native:1,rom:3,color:'#ffdc00'},
+  {key:'krystal',name:'Krystal',native:2,rom:1,color:'#5a5aff'},
+  {key:'kami',name:'Kami',native:3,rom:2,color:'#00dca0'},
+  {key:'leon',name:'Leon',native:4,color:'#9ab958'},
+  {key:'andrew',name:'Andrew',native:5,color:'#cc93e9'},
+  {key:'pigma',name:'Pigma',native:6,color:'#ef9b65'},
+];
+export const campaigns = [
+  {id:'original',name:'Original campaign',runtime:'native',description:'Original missions and routes, with custom characters and ships.'},
+  {id:'custom',name:'Custom forward campaign',runtime:'native',description:'The forward route with the Bolse station and Pigma finale.'},
+  {id:'reverse',name:'Reverse campaign',runtime:'emulator',description:'The Star Fox battle, then Venom 1 backward and the reverse route. Local co-op is under Versus.'},
+];
+export function campaignFor(id) {
+  const campaign=campaigns.find(c=>c.id===id);
+  if(!campaign) throw Error('Unknown campaign choice.');
+  return campaign;
+}
+export function availablePilots(campaign) {
+  return campaignFor(campaign).runtime==='emulator'?pilots.filter(p=>Number.isInteger(p.rom)):pilots;
+}
+export function defaultSelection(campaign='custom') {
+  campaignFor(campaign);
+  return {campaign,pilots:campaign==='reverse'?['wolf','krystal','kami','panther']:['wolf','panther','krystal','kami']};
+}
+export function validateSelection(selection) {
+  const allowed=availablePilots(selection?.campaign);
+  if(!Array.isArray(selection.pilots)||selection.pilots.length!==4||selection.pilots.some(key=>!allowed.some(p=>p.key===key)))
+    throw Error('Choose a supported character for each pilot.');
+  return {campaign:selection.campaign,pilots:[...selection.pilots]};
+}
+export function nativeSettings(selection) {
+  validateSelection(selection);
+  return {gOriginalCampaign:Number(selection.campaign==='original'),
+    ...Object.fromEntries(selection.pilots.map((key,slot)=>['gCrewSlot'+slot,pilots.find(p=>p.key===key).native]))};
+}
+export function selectionHues(selection,runtime=campaignFor(selection.campaign).runtime) {
+  validateSelection(selection);
+  if(runtime!=='emulator') return selection.pilots.map((key,i)=>selection.pilots.slice(0,i).filter(p=>p===key).length*90);
+  const ids=selection.pilots.map(key=>pilots.find(p=>p.key===key).rom);
+  if(ids.some(id=>!Number.isInteger(id)))throw Error('This lineup is not supported by the cartridge.');
+  const used=new Set(ids),seen=new Set();
+  return ids.map(id=>{
+    if(!seen.has(id)){seen.add(id);return id;}
+    for(let n=1;n<4;n++){const hue=(id+n)%4;if(!used.has(hue)){used.add(hue);return hue;}}
+    throw Error('No distinct pilot color available.');
+  });
+}
+export function applyPilotPreset(bytes,descriptor,selection) {
+  validateSelection(selection);
+  const offset=descriptor?.rom_offset;
+  if(!['original','reverse'].includes(selection.campaign)||selection.pilots.some(key=>!Number.isInteger(pilots.find(p=>p.key===key)?.rom))||
+     !Number.isSafeInteger(offset)||offset<0x101000||offset+12>bytes.length||
+     descriptor.byte_length!==12||descriptor.pilot_ids_offset!==8) throw Error('Unsupported ROM pilot preset.');
+  const result=bytes.slice(),view=new DataView(result.buffer,result.byteOffset,result.byteLength);
+  if(view.getUint32(offset)!==0x4350494c||view.getUint32(offset+4)!==1) throw Error('The ROM pilot preset does not match this build.');
+  result.set(selection.pilots.map(key=>pilots.find(p=>p.key===key).rom),offset+8);
+  // This block is beyond the cartridge header checksum's 0x1000..0x101000 range.
+  return result;
+}
