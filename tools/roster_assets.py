@@ -23,9 +23,17 @@ PILOTS = ('wolf', 'panther', 'krystal', 'kami', 'leon', 'andrew', 'pigma')
 BODY = {n: f'assets/extended_portraits/renders/{n}_body.glb' for n in PILOTS[:4]}
 BODY.update(leon='assets/characters/chameleon-pilot/body.glb', andrew='assets/characters/andrew/andrew.glb',
             pigma='assets/characters/pigma-eyes/title-body.glb')
+# Stock Falco stands 483.3 title units tall; Leon should stand just below him.
+BODY_HEIGHT = {name: 460 if name == 'leon' else 400 for name in PILOTS}
 HEAD = {n: f'assets/extended_portraits/renders/{n}_head.glb' for n in PILOTS[:4]}
 HEAD.update(leon='assets/characters/chameleon-pilot/head.glb', andrew='assets/characters/andrew/head.glb',
             pigma='assets/characters/pigma-eyes/head.glb')
+FACE_LAYERS = {
+    'andrew': {'Eye socket': 1, 'Eye ivory': 2, 'Pupil': 3},
+    'pigma': {**{f'Pigma_goggle_frame_{side}': 1 for side in (-1, 1)},
+              **{f'Pigma_yellow_eye_{side}': 2 for side in (-1, 1)},
+              **{f'Pigma_eyelid_{side}': 3 for side in (-1, 1)}, 'Pigma_goggle_bridge': 3},
+}
 
 
 def hue_pixels(pixels, amount):
@@ -46,6 +54,32 @@ def prepare(g):
                 count = g.doc['accessors'][part['attributes']['POSITION']]['count']
                 part['attributes']['TEXCOORD_0'] = append_accessor(g, np.zeros((count, 2)), 'VEC2')
     return g
+
+
+def prepare_face_layers(g, pilot):
+    layers = FACE_LAYERS.get(pilot)
+    if layers is None:
+        return
+    for material in g.doc['materials']:
+        extras = material.setdefault('extras', {})
+        extras['runtime_vertex_precision'] = 8
+        layer = layers.get(material.get('name'))
+        if layer is not None:
+            extras.update(runtime_depth_decal=True, roster_face_layer=layer)
+            if pilot == 'andrew':
+                extras['ambient'] = 1.0
+    for mesh in g.doc['meshes']:
+        mesh['primitives'].sort(key=lambda part: g.doc['materials'][part['material']].get(
+            'extras', {}).get('roster_face_layer', 0))
+
+
+def ordered_meshes(g, meshes):
+    # Draw the skull before its decals, then sockets, eyes and pupils in that order.
+    def layer(entry):
+        node = g.doc['nodes'][entry[0]]
+        return min(g.doc['materials'][part['material']].get('extras', {}).get('roster_face_layer', 0)
+                   for part in g.doc['meshes'][node['mesh']]['primitives'])
+    return sorted(meshes, key=layer)
 
 
 def recolor(source, variant):
@@ -104,7 +138,7 @@ def sample(g, animation, time):
         node[key] = value.tolist()
 
 
-def rig_data(g):
+def rig_data(g, height):
     parents = {c: i for i, n in enumerate(g.doc['nodes']) for c in n.get('children', [])}
     bones = {i for i, n in enumerate(g.doc['nodes']) if n.get('name', '').startswith('limb_')}
     bones.update(c['target']['node'] for a in g.doc.get('animations', []) for c in a['channels'])
@@ -125,7 +159,7 @@ def rig_data(g):
         return i
     # Fit the whole character in title game units, keeping the feet at zero.
     low, high = bounds(g)
-    scale = 400/(high[1]-low[1])
+    scale = height/(high[1]-low[1])
     fit = np.diag([scale, scale, scale, 1.])
     # A long asymmetric tail must not move the body away from its selected slot.
     raw_world = g.world_matrices()
@@ -186,8 +220,8 @@ def native_animation(g, bones, owner, fit, kind, header):
             struct.pack('<'+'H'*len(samples), *samples))
 
 
-def compile_body(builder, g, prefix, variant):
-    bones, owner, rest, world, fit = rig_data(g)
+def compile_body(builder, g, prefix, variant, height):
+    bones, owner, rest, world, fit = rig_data(g, height)
     compiler = Compiler(builder, 'ast_title', prefix)
     groups = {i: [] for i in bones}
     for i, node in enumerate(g.doc['nodes']):
@@ -210,7 +244,8 @@ def compile_body(builder, g, prefix, variant):
     graphics, triangles = {}, 0
     for i in draw_order:
         path = f'{prefix}/geometry/{i}'
-        _, _, n = compiler.emit(g, groups[i], path, setup=i == draw_order[0], finish=i == draw_order[-1])
+        _, _, n = compiler.emit(g, ordered_meshes(g, groups[i]), path,
+                                setup=i == draw_order[0], finish=i == draw_order[-1])
         graphics[i] = path
         triangles += n
     paths = {i: f'{prefix}/limbs/{i}' for i in bones}
@@ -232,7 +267,7 @@ def compile_body(builder, g, prefix, variant):
     if variant == 0:
         for kind in ('idle', 'run'):
             builder.resources[prefix.rsplit('/', 1)[0]+'/'+kind] = native_animation(g, bones, owner, fit, kind, anim_header)
-    return {'limbs': len(bones), 'triangles': triangles}
+    return {'limbs': len(bones), 'triangles': triangles, 'height': height}
 
 
 def portrait(builder, g, prefix, opening):
@@ -258,6 +293,8 @@ def build(base):
     for name in PILOTS:
         body = prepare(GLB((ROOT/BODY[name]).read_bytes()))
         head = prepare(GLB((ROOT/HEAD[name]).read_bytes()))
+        prepare_face_layers(body, name)
+        prepare_face_layers(head, name)
         if name == 'leon':
             for g in (body, head):
                 for material in g.doc['materials']:
@@ -274,14 +311,15 @@ def build(base):
                             g.doc['materials'].append(material)
         for variant in range(4):
             prefix = f'roster/{name}/v{variant}'
-            rig = compile_body(builder, recolor(body, variant), prefix, variant)
+            rig = compile_body(builder, recolor(body, variant), prefix, variant, BODY_HEIGHT[name])
             compiler = Compiler(builder, 'ast_title', prefix+'/pilot')
             h = recolor(head, variant)
             low, high = bounds(h)
             scale = min(580/(high[0]-low[0]), 620/(high[1]-low[1]), 580/(high[2]-low[2]))
             fit = np.diag([scale]*3+[1.])
             fit[:3, 3] = -((low+high)/2)*scale+np.array([0, -70, 0])
-            _, _, count = compiler.emit(h, [(i, fit@matrix) for i, matrix in h.world_matrices().items() if 'mesh' in h.doc['nodes'][i]], prefix+'/head')
+            meshes = [(i, fit@matrix) for i, matrix in h.world_matrices().items() if 'mesh' in h.doc['nodes'][i]]
+            _, _, count = compiler.emit(h, ordered_meshes(h, meshes), prefix+'/head')
             for opened in (False, True):
                 portrait(builder, h, prefix, opened)
             report[f'{name}/v{variant}'] = {**rig, 'head_triangles': count, 'hue_degrees': variant*90,

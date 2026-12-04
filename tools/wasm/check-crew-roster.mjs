@@ -24,6 +24,12 @@ export async function checkCrewRoster({call,value,sleep,output}) {
     await writeFile(resolve(output,name+'.png'),Buffer.from(shot.data,'base64'));
   };
   let game=await value('window.STARSHIP_GAME_STATE');
+  const inputDeadline=Date.now()+15000;
+  while(game.gameFrame<40&&Date.now()<inputDeadline) {
+    await sleep(100);
+    game=await value('window.STARSHIP_GAME_STATE');
+  }
+  assert(game.gameFrame>=40,'Title controller lock did not expire');
   if(game.titleCutscene!==0) {
     await pulse(0x1000);
     const deadline=Date.now()+15000;
@@ -32,6 +38,7 @@ export async function checkCrewRoster({call,value,sleep,output}) {
       if(game.titleCutscene===0)break;
       await sleep(100);
     }
+    assert(game.titleCutscene===0,'Start did not skip the intro to the crew selection');
   }
   await sleep(1400);
   let state=await wait(s=>s.ready&&s.selected===-1);
