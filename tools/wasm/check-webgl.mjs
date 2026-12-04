@@ -437,6 +437,19 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     await sleep(1600); // Let the game's initial controller lock expire.
     let menu;
     const pressStart=async()=>{
+      if(process.argv.includes('--crew-roster')) {
+        const frame=await value('window.STARSHIP_GAME_STATE.frames');
+        await value('Module._Wasm_SetControllerState(0x1000,0,0)');
+        const deadline=Date.now()+20000;
+        try {
+          while(Date.now()<deadline) {
+            const state=await value('window.STARSHIP_GAME_STATE');
+            if(state.gameState===3||state.frames>=frame+40)return;
+            await sleep(100);
+          }
+          throw Error('Reloaded roster stopped rendering while Start was held');
+        } finally {await value('Module._Wasm_SetControllerState(0,0,0)');}
+      }
       if(touch) {await tap('#pad-start');return;}
       await call('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32,nativeVirtualKeyCode:32,text:' '});
       await sleep(250);
