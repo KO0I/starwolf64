@@ -1,12 +1,12 @@
 {
   "format": "starwolf64-wasm-site-v1",
-  "sourceRevision": "b57f66ba38e01ac65f2a751d3b3362c5aebd24c7",
+  "sourceRevision": "5ba417ce5d752a49ed34ec26789c60b5ff9a9150",
   "rom": {
     "size": 12582912,
     "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
     "sha256": "385bcf1901ed12fb1152f3c227d1968cc54ae41e8566da66695df71af40a573f"
   },
-  "modAssetSetSha256": "7a47823d5c8f54df924d7502452639477022b849e13f16f9a2f2084f5479e5f1",
+  "modAssetSetSha256": "f55ef957a610d185b0543b987d305dcb12a2ad0aeea436ae05fdaa38aa991cea",
   "files": {
     "index.html": {
       "size": 32194,
@@ -97,12 +97,12 @@
       "sha256": "2e0e18efe6d936b7dd0195612415287dc77f8d8fc5e24c8154e19a8fd0c284e0"
     },
     "mod/recipe.json": {
-      "size": 1156729,
-      "sha256": "6a5db594c62e430746e40a6c21733c014f27c7dd99edb0003fe74fbb4db3f4ef"
+      "size": 1156769,
+      "sha256": "b052961c3ed0d825d182f1db4b802e720c0171038fb34d025e4bb4d040afcb46"
     },
     "mod/literals.dat": {
-      "size": 4579462,
-      "sha256": "73dc938502711e83a9783a3ebba1788bc46a7a9f39c8cce29554b4608e0a2778"
+      "size": 4595352,
+      "sha256": "d15c0d899589936ac58e242382db4c021158254cff05a8abce6239a9a4671d5b"
     },
     "mod/chatter.dat": {
       "size": 4518238,
