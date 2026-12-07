@@ -12,7 +12,7 @@ const solo=args.includes('--solo'), players=solo?1:Number(option('--players','2'
 const expansionOption=option('--expansion-option','enabled');
 assert(['enabled','disabled'].includes(expansionOption),'--expansion-option must be enabled or disabled');
 assert(solo||[2,3,4].includes(players),'--players must be 2, 3, or 4');
-const bytes=await readFile(rom), meta=JSON.parse(await readFile(rom.replace(/\.z64$/,'.json'),'utf8'));
+const bytes=await readFile(rom), meta=JSON.parse(await readFile(option('--build-report',rom.replace(/\.z64$/,'.json')),'utf8'));
 const symbols={...meta.symbols,...meta.campaign_symbols};
 assert(symbols.gCoopPlayers,'Metadata missing gCoopPlayers');
 const ramModule=await readFile(new URL('../browser/crew-chatter.mjs',import.meta.url));
@@ -60,7 +60,7 @@ try {
   assert(located,'RDRAM signature not found');
   await evaluate(`(()=>{window.testSymbols=${JSON.stringify(symbols)};window.testState=()=>{
     const d=new DataView(EJS_emulator.gameManager.Module.HEAPU8.buffer,testRam),w=a=>d.getUint32(a&0x1fffffff,true),f=a=>d.getFloat32(a&0x1fffffff,true),b=a=>d.getUint8((a&0x1fffffff)^3),h=a=>d.getUint16((a&0x1fffffff)^2,true),p=w(0x80178280)&0x1fffffff;
-    return {mem:w(0x318),magic:w(0x80720000),boots:w(0x80720004),updates:w(0x80720008),hookError:w(0x8072000c),game:w(0x80177834),play:w(0x80177854),frame:w(0x80177db0),level:w(0x80178234),versus:w(0x801778e8),cams:w(0x801778a8),map:w(0x801cd944),mapInitialized:w(0x80177b40),mission:w(0x80177b48),current:w(0x801cd954),next:w(0x801cd958),coop:w(testSymbols.gCoopPlayers),bombs:Array.from({length:4},(_,i)=>w(0x80177da0+i*4)),graphics:testSymbols.gCoopGraphicsUsage?Array.from({length:3},(_,i)=>w(testSymbols.gCoopGraphicsUsage+i*4)):null,
+    return {titleCutscene:w(0x801b82c4),mem:w(0x318),magic:w(0x80720000),boots:w(0x80720004),updates:w(0x80720008),hookError:w(0x8072000c),game:w(0x80177834),play:w(0x80177854),frame:w(0x80177db0),level:w(0x80178234),versus:w(0x801778e8),cams:w(0x801778a8),map:w(0x801cd944),mapInitialized:w(0x80177b40),mission:w(0x80177b48),current:w(0x801cd954),next:w(0x801cd958),coop:w(testSymbols.gCoopPlayers),bombs:Array.from({length:4},(_,i)=>w(0x80177da0+i*4)),graphics:testSymbols.gCoopGraphicsUsage?Array.from({length:3},(_,i)=>w(testSymbols.gCoopGraphicsUsage+i*4)):null,
       routes:Array.from({length:24},(_,i)=>Array.from({length:4},(_,j)=>w(0x801afd18+i*28+j*4))),players:p>0&&p<0x800000?Array.from({length:4},(_,i)=>{const q=p+i*0x4e0;return {state:w(q+0x1c8),x:f(q+0x74),roll:f(q+0xec)};}):[],shots:Array.from({length:16},(_,i)=>{const q=0x80174050+i*0x70;return {status:b(q),id:h(q+2),source:w(q+0x68)};}).filter(s=>s.status)};
   };})()`);
   state=()=>evaluate('testState()');
@@ -69,6 +69,23 @@ try {
   const input=(p,b,v)=>evaluate(`EJS_emulator.gameManager.simulateInput(${p},${b},${v})`);
   const tap=async(p,b)=>{await input(p,b,b>=16?32767:1);await sleep(180);await input(p,b,0);await sleep(700);};
   const until=async(pred,label,ms=60000)=>{const end=Date.now()+ms;let s;while(Date.now()<end){s=await state();if(pred(s))return s;await sleep(100);}throw Error(label+': '+JSON.stringify(s));};
+  if(args.includes('--downloaded-roster')) {
+    // Compare the roots consumed by retail title/cockpit code with the chosen models in the cartridge.
+    const roots=Array.from({length:4},(_,i)=>{
+      const offset=bytes.readUInt32BE(bytes.length-32+i*8);
+      return Array.from({length:4},(_,j)=>bytes.readUInt32BE(offset+j*4));
+    });
+    const title=await until(s=>s.game===2&&s.frame>45,'Title accepts controller input');
+    if(title.titleCutscene!==0)await tap(0,3);
+    const lineup=await until(s=>s.game===2&&s.titleCutscene===0,'Selected title lineup');
+    await until(s=>s.game===2&&s.frame>=lineup.frame+45,'Selected characters rendered');
+    const loaded=await evaluate(`(()=>{const d=new DataView(EJS_emulator.gameManager.Module.HEAPU8.buffer,testRam),
+      word=address=>d.getUint32(address&0x1fffffff,true);
+      return [0,1,3,2].map((face,i)=>[...Array.from({length:3},(_,j)=>word(0x801ada00+12*i+4*j)),word(0x800ca26c+4*face)]);})()`);
+    assert.deepEqual(loaded,roots,'The title or cockpit still uses a fixed crew');
+    report.rosterRoots=loaded;
+    await shot('selected-title');
+  }
   for(let i=0;i<60;i++){const s=await state();if(s.game===3)break;if(s.game===2)await tap(0,3);await sleep(750);}
   const main=await until(s=>s.game===3,'Main menu');assert.equal(main.mem,0x800000,'Expansion RAM is not enabled');await sleep(3000);await sample('main-menu');
   if(solo)await tap(0,0);

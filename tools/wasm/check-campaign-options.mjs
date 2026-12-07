@@ -219,7 +219,7 @@ try {
     assert.equal(metadata.prepared,true);assert.deepEqual(metadata.selection,selections[campaign]);
     assert.equal(metadata.assetSetSha256,manifest.modAssetSetSha256);
     assert.equal(metadata.archives.length,3);
-    if(campaign!=='reverse'){assert(!metadata.rom,'Unsupported ROM included with a native custom roster');assert(![...files.keys()].some(name=>/\.(?:z64|v64|n64)$/i.test(name)));}
+    if(campaign==='custom'){assert(!metadata.rom,'Unsupported ROM included with a native custom roster');assert(![...files.keys()].some(name=>/\.(?:z64|v64|n64)$/i.test(name)));}
     for(const archive of metadata.archives) {
       const bytes=files.get(archive.path);assert(bytes,'Prepared archive missing: '+archive.path);
       assert.equal(bytes.length,archive.size);assert.equal(sha256(bytes),archive.sha256);
@@ -229,6 +229,17 @@ try {
     const directory=resolve(output,'unpacked',campaign);await extract(files,directory);mounts.set(campaign,directory);
     report.prepared[campaign]={selection:metadata.selection,archives:metadata.archives,rom:metadata.rom,directory,files:files.size};
     await choose('#download-format','rom');
+  };
+  const checkOriginalRoster=(bytes,selection)=>{
+    for(const [slot,rows] of manifest.romDownloads.original.rosterSlots.entries()){
+      const pilot=selection.pilots[slot];
+      const hue=selection.pilots.slice(0,slot).filter(key=>key===pilot).length;
+      for(const {offset,size,sources} of rows){
+        const source=sources[pilot][hue];
+        assert(bytes.subarray(offset,offset+size).equals(bytes.subarray(source,source+size)),
+          'Incorrect cartridge asset for '+pilot+' in slot '+slot+' at '+offset);
+      }
+    }
   };
   const checkReverseBytes=bytes=>{
     assert.equal(bytes.length,reversePatch.target.size,'Reverse target size');
@@ -257,7 +268,9 @@ try {
   await call('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[rom]});await ready();
   assert.equal((await ui()).romDisabled,false,'Default Original crew should support ROM download');
   await lineup(selections.original,true);
-  assert.equal((await ui()).romDisabled,true,'Original ROM must be disabled for a nondefault crew');
+  assert.equal((await ui()).romDisabled,false,'Selected story crew should be downloadable');
+  const storyRom=await download('#download','main-game','.z64');
+  checkOriginalRoster(storyRom,selections.original);
   await screenshot('original-selected');await preparedCopy('original');
   const modFiles=unzip(await download('#download-mod','mod-pack','.zip'));
   assert(modFiles.has('mods/starwolf64.o2r')&&modFiles.has('README.txt')&&modFiles.has('pilot-preset.json'));
@@ -283,15 +296,15 @@ try {
   assert.equal(sha256(originalBytes),manifest.romDownloads.original.target.sha256,'Original ROM download differs from its build');
   if(manifest.romDownloads.original.pilotPreset) {
     await lineup({campaign:'original',pilots:['wolf','wolf','kami','panther']},true);
-    assert.deepEqual(await value(`[...document.querySelectorAll('#pilots .pilot-color')].map(chip=>chip.style.backgroundColor)`),['rgb(255, 30, 0)','rgb(90, 90, 255)','rgb(0, 220, 160)','rgb(255, 220, 0)'],'Original ROM duplicate color preview differs from the cartridge palette');
+    assert.equal(await value(`document.querySelectorAll('#pilots .pilot-color')[1].style.filter`),'hue-rotate(90deg)','Original cartridge duplicate hue');
     await choose('#download-format','pc');
     assert.equal(await value(`document.querySelectorAll('#pilots .pilot-color')[1].style.filter`),'hue-rotate(90deg)','PC preview should use native duplicate hues');
     await choose('#download-format','rom');
     const customized=await download('#download','original-rom-pilots','.z64');
     const offset=manifest.romDownloads.original.pilotPreset.rom_offset+8;
     assert.deepEqual([...customized.subarray(offset,offset+4)],[0,0,2,3]);
-    const expected=Buffer.from(originalBytes);expected.set([0,0,2,3],offset);
-    assert.deepEqual(customized,expected,'Original pilot choice changed bytes outside its preset');
+    checkOriginalRoster(customized,{pilots:['wolf','wolf','kami','panther']});
+    assert(!customized.equals(originalBytes),'Custom lineup returned the default cartridge');
   }
   await choose('#campaign','custom',true);await lineup(selections.custom,true);
   assert.equal((await ui()).romDisabled,true,'Custom forward should not offer a cartridge ROM');
@@ -312,8 +325,9 @@ try {
     assert(await value(`document.querySelector('#picker').hidden`),'Prepared copy requested the base ROM again');
     if(campaign==='original') {
       await lineup({campaign:'original',pilots:['wolf','panther','krystal','kami']},true);
-      assert((await ui()).romDisabled,'Prepared copy without a ROM unexpectedly enabled the download');
-      assert.match(await value(`document.querySelector('#download-format-note').textContent`),/Return to the browser builder/,'Prepared copy sends the user to its hidden ROM picker');
+      assert.equal((await ui()).romDisabled,false,'Prepared Original cartridge could not be customized again');
+      const restored=await download('#download','original-restored','.z64');
+      assert.equal(sha256(restored),sha256(originalBytes),'Re-selecting the original crew did not restore its assets');
       await lineup(selections.original,true);
     }
     if(campaign==='reverse') {
@@ -326,6 +340,7 @@ try {
       }
       continue;
     }
+    if(campaign==='custom')await choose('#download-format','pc');
     await value('document.querySelector("#play").click()',true);
     const snapshot=()=>`(()=>{const w=document.querySelector('#game')?.contentWindow;if(!w)return null;return {game:w.STARSHIP_GAME_STATE,roster:w.STARSHIP_ROSTER,error:w.STARSHIP_GAME_ERROR,isolated:w.crossOriginIsolated};})()`;
     let state=await wait(snapshot(),state=>state?.game?.gameState===2&&state.game.frames>=40&&state.roster?.ready,'native '+campaign+' title and roster');
@@ -340,6 +355,33 @@ try {
     assert.deepEqual(state.roster.pilots,expectedPilots,'Native roster changed after launch');
     report.native[campaign]={...state,settings:expectedSettings(selections[campaign]),advancedFrames:state.game.frames-firstFrame};
     await screenshot(campaign+'-native');
+    if(campaign==='custom') {
+      const setButtons=buttons=>value(`document.querySelector('#game').contentWindow.Module._Wasm_SetControllerState(${buttons},0,0)`);
+      const press=async(button,applied,label)=>{
+        await setButtons(button);
+        try {await wait(snapshot(),applied,label);}
+        finally {await setButtons(0);}
+      };
+      await wait(snapshot(),next=>next.game.gameFrame>=40,'title accepts input');
+      if(state.game.titleCutscene!==0)
+        await press(0x1000,next=>next.game.titleCutscene===0,'skip to the title roster');
+      const title=await value(snapshot());
+      await wait(snapshot(),next=>next.game.frames>=title.game.frames+45,'roster input unlock');
+      await press(0x0100,next=>next.roster.selected===2,'select the third pilot');
+      await press(0x0800,next=>next.roster.pilots[2]===pilots.pigma,'change Andrew to Pigma');
+      const played={campaign,pilots:['andrew','andrew','pigma','andrew']};
+      const files=unzip(await download('#game-download','in-game-roster','.zip'));
+      assert.deepEqual(parse(files.get('prepared-assets.json')).selection,played,'Toolbar download lost the in-game pilot change');
+      assert.deepEqual((await ui()).pilots,played.pilots,'Setup lost the in-game pilot change');
+      const packed=resolve(output,'unpacked','in-game-roster');
+      await extract(files,packed);mounts.set('in-game-roster',packed);
+      await navigate('/in-game-roster/index.html','ready');
+      await value('document.querySelector("#play").click()',true);
+      const restored=await wait(snapshot(),next=>next?.roster?.ready&&next.game.frames>=40,'reopen title-edited crew');
+      assert.deepEqual(restored.roster.pilots,played.pilots.map(key=>pilots[key]));
+      assert.deepEqual(restored.roster.hues,[0,1,0,2]);
+      report.playedDownload=played;
+    }
   }
   assert(requests.every(request=>['GET','HEAD'].includes(request.method)),'Local ROM data was submitted to the server');
   assert.equal(report.errors.length,0,'Browser reported errors');report.status='pass';

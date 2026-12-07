@@ -47,15 +47,30 @@ export function selectionHues(selection,runtime=campaignFor(selection.campaign).
     throw Error('No distinct pilot color available.');
   });
 }
-export function applyPilotPreset(bytes,descriptor,selection) {
+export function applyPilotPreset(bytes,descriptor,selection,slotWrites) {
   validateSelection(selection);
-  const offset=descriptor?.rom_offset;
-  if(!['original','reverse'].includes(selection.campaign)||selection.pilots.some(key=>!Number.isInteger(pilots.find(p=>p.key===key)?.rom))||
+  const result=bytes.slice();
+  if(slotWrites) {
+    if(slotWrites.length!==4)throw Error('Invalid cartridge roster layout.');
+    for(const [slot,pilot] of selection.pilots.entries()) {
+      const hue=selection.pilots.slice(0,slot).filter(previous=>previous===pilot).length;
+      for(const {offset,size,sources} of slotWrites[slot]) {
+        const source=sources[pilot]?.[hue];
+        if(!Number.isSafeInteger(source)||source<0||!Number.isSafeInteger(size)||size<=0||
+           !Number.isSafeInteger(offset)||offset<0x101000||source+size>bytes.length||offset+size>bytes.length)
+          throw Error('Invalid cartridge asset for '+pilot+'.');
+        result.set(bytes.subarray(source,source+size),offset);
+      }
+    }
+  }
+  if(!descriptor)return result;
+  const offset=descriptor.rom_offset;
+  if(!['original','reverse'].includes(selection.campaign)||(!slotWrites&&selection.pilots.some(key=>!Number.isInteger(pilots.find(p=>p.key===key)?.rom)))||
      !Number.isSafeInteger(offset)||offset<0x101000||offset+12>bytes.length||
      descriptor.byte_length!==12||descriptor.pilot_ids_offset!==8) throw Error('Unsupported ROM pilot preset.');
-  const result=bytes.slice(),view=new DataView(result.buffer,result.byteOffset,result.byteLength);
+  const view=new DataView(result.buffer,result.byteOffset,result.byteLength);
   if(view.getUint32(offset)!==0x4350494c||view.getUint32(offset+4)!==1) throw Error('The ROM pilot preset does not match this build.');
-  result.set(selection.pilots.map(key=>pilots.find(p=>p.key===key).rom),offset+8);
+  result.set(selection.pilots.map(key=>{const pilot=pilots.find(p=>p.key===key);return pilot.rom??pilot.native;}),offset+8);
   // This block is beyond the cartridge header checksum's 0x1000..0x101000 range.
   return result;
 }

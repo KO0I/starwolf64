@@ -3,11 +3,48 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import struct
+
+
+def browser_roster(root, rom):
+    """Reconstruct just the crew resources from the same verified recipe used during Play."""
+    from build_wolfen import TABLE, manifest, mio0
+    from wasm.mod_recipe import apply
+    directory = root / 'assets/wasm/mod'
+    recipe = json.loads((directory / 'recipe.json').read_text())
+    entries = [e for e in recipe['entries'] if e['path'].startswith('roster/')]
+    base = {}
+    segments = {}
+    rows = {v: (s, e, compressed) for v, s, e, compressed in
+            struct.iter_unpack('>4I', rom[TABLE:TABLE + 64 * 16])}
+    for entry in entries:
+        if 'source' not in entry:
+            continue
+        name = entry['source']['path']
+        stem, symbol = name.split('/')
+        if stem not in segments:
+            vrom, fields = manifest(stem)
+            start, end, compressed = rows[vrom]
+            data = rom[start:end]
+            segments[stem] = (mio0(data) if compressed else data, fields)
+        data, fields = segments[stem]
+        field = fields[symbol]
+        if field.get('format') != 'RGBA16':
+            raise ValueError('Unsupported cartridge roster texture ' + name)
+        width, height = int(field['width']), int(field['height'])
+        size = width * height * 2
+        offset = int(field['offset'], 16) & 0xFFFFFF
+        # Torch's O2R texture header. The recipe verifies both the base and final resource hashes.
+        header = struct.pack('<5I44x4I', 0, 0x4F544558, 0, 0xDEADBEEF, 0xDEADBEEF, 2, width, height, size)
+        base[name] = header + data[offset:offset+size]
+    return apply(recipe, (directory / 'literals.dat').read_bytes(), base, b'',
+                 paths={e['path'] for e in entries})
 
 
 def files(root, original_rom=None, reverse_rom=None):
     sys.path.insert(0, str(root / 'tools'))
     from rom_patch import create_patch
+    from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
     coop_rom = root / 'build/rom/starwolf64-original-coop.z64'
     original_rom = Path(original_rom) if original_rom else (
         coop_rom if coop_rom.is_file() else root / 'browser/wolfen.z64')
@@ -25,6 +62,7 @@ def files(root, original_rom=None, reverse_rom=None):
             continue
         target = path.read_bytes()
         descriptor = None
+        report = None
         modes = {}
         if campaign == 'original' and (path == coop_rom or path.with_suffix('.json').is_file()):
             report = json.loads(path.with_suffix('.json').read_text())
@@ -45,6 +83,14 @@ def files(root, original_rom=None, reverse_rom=None):
             descriptor = report['campaign']['local_coop'].get('pilot_preset')
             if not descriptor:
                 raise ValueError('Rebuild the reverse ROM with pilot preset support')
+        if campaign == 'original':
+            target = patch_wolfen_exhaust(target)
+            from rom_roster import prepare_identity
+            from rom_roster_models import install_models, model_banks
+            resources = browser_roster(root, source)
+            target, slots = prepare_identity(target, resources, report)
+            install_models(target, slots, model_banks(resources), report)
+            modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)
         patch_path = f'rom/{campaign}.patch.json'
         patch = create_patch(source, target)
         payloads[patch_path] = patch

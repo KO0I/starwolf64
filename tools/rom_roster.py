@@ -1,0 +1,239 @@
+"""Bake selectable crew portraits, name labels and badges into US 1.1 cartridge assets."""
+import colorsys
+from functools import lru_cache
+import struct
+
+from PIL import Image, ImageDraw, ImageFont
+
+from build_wolfen import TABLE, commands, manifest
+from comptool import calculate_crcs
+from crew_hud import MARK_TABLE_OFFSET
+from crew_portraits import decode_rgba16, encode_rgba16
+from wolf_dialogue import RADIO_BASE
+from wolf_identity import CARDS
+
+# Slot order is shared with CrewRoster_Portrait, the launcher, and the native mod.
+DEFAULT = ('wolf', 'panther', 'krystal', 'kami')
+PILOTS = DEFAULT + ('leon', 'andrew', 'pigma')
+COLORS = ((255, 30, 0), (255, 220, 0), (90, 90, 255), (0, 220, 160),
+          (154, 185, 88), (204, 147, 233), (239, 155, 101))
+COMMON = (0x50E0, 0x32A0, 0xBAC0, 0xD900)
+VERSUS = (0x8EE0, 0x70A0, 0xAD20, 0xCB60)
+STATUS = (None, 0x32440, 0x32A60, 0x44180)
+LABELS = (0x10CC, 0x10D4, 0x10DC, 0x617C)
+FRAME = 44 * 44 * 2
+MARK_SLOT = (0, 1, 3, 2)
+
+
+def texture_text(name, width, height, colors=None):
+    font = ImageFont.load_default(size=max(6, height - 2))
+    mask = Image.new('L', (width, height))
+    draw = ImageDraw.Draw(mask)
+    while True:
+        l, t, r, b = draw.textbbox((0, 0), name, font=font)
+        if r - l <= width - 2 or font.size <= 6:
+            break
+        font = ImageFont.load_default(size=font.size - 1)
+    draw.text(((width - r - l) // 2, (height - b - t) // 2), name, font=font, fill=255)
+    if colors is None:
+        return bytes(0xF0 | (v >> 4) if v else 0 for v in mask.tobytes())
+    return bytes(colors[v >= 128] for v in mask.tobytes())
+
+
+def badge(name):
+    # CI4 badges use a colored background with the same white letter and shadow
+    # palette entries as the original crew artwork.
+    ink = texture_text(name[0].upper(), 16, 12, (0, 2))
+    pixels = bytearray(256)
+    for i, value in enumerate(ink):
+        if value:
+            pos = i + 32
+            pixels[pos + 17] = 3
+            pixels[pos] = 2
+    return bytes(a << 4 | b for a, b in zip(pixels[::2], pixels[1::2]))
+
+
+def color_for(pilot, hue):
+    rgb = COLORS[PILOTS.index(pilot)]
+    h, s, v = colorsys.rgb_to_hsv(*(value / 255 for value in rgb))
+    return bytes(round(255 * value) for value in colorsys.hsv_to_rgb((h + hue / 4) % 1, s, v))
+
+
+def prepare_identity(rom, resources, report=None):
+    """Return the base image and per-slot ROM-to-ROM copy ranges for personalization.
+
+    Source banks are immutable across selections, including in a re-opened download.
+    All selectable destinations are outside the CIC checksum range.
+    """
+    target = bytearray(rom)
+    rows = list(struct.iter_unpack('>4I', rom[TABLE:TABLE + 64 * 16]))
+    segments = {}
+    for stem in ('ast_common', 'ast_vs_menu', 'ast_map', 'ast_title', 'ast_text', 'ast_radio'):
+        virtual, entries = manifest(stem)
+        (start, end, compressed), = [row[1:] for row in rows if row[0] == virtual]
+        if compressed or not 0x101000 <= start < end <= len(rom):
+            raise ValueError('Expected uncompressed cartridge roster segment ' + stem)
+        segments[stem] = (start, end, {int(f['offset'], 16) & 0xFFFFFF: f for f in entries.values() if 'offset' in f})
+
+    cursor = (max(max(row[2] for row in rows), len(rom.rstrip(b'\0'))) + 15) & ~15
+    written = {}
+
+    def store(data):
+        nonlocal cursor
+        if data not in written:
+            end = cursor + len(data)
+            if end > len(target):
+                if end > 0x2000000:
+                    raise ValueError('Cartridge roster exceeds 32 MiB')
+                target.extend(bytes(0x2000000 - len(target)))
+            target[cursor:end] = data
+            written[data] = cursor
+            cursor = end
+        return written[data]
+
+    def at(stem, offset, size):
+        start, end, _ = segments[stem]
+        if offset < 0 or start + offset + size > end:
+            raise ValueError(f'Roster destination exceeds {stem} at {offset:#x}')
+        return start + offset
+
+    slots = [[], [], [], []]
+
+    def record(slot, address, size, payload):
+        if not 0x101000 <= address <= len(rom) - size:
+            raise ValueError(f'Invalid mutable cartridge roster range {address:#x}')
+        sources = {}
+        for name in PILOTS:
+            variants = []
+            for hue in range(4):
+                data = payload(name, hue)
+                if len(data) != size:
+                    raise ValueError(f'Invalid {name} payload length for {address:#x}')
+                variants.append(store(data))
+                if name == DEFAULT[slot] and hue == 0:
+                    target[address:address + size] = data
+            sources[name] = variants
+        slots[slot].append(dict(offset=address, size=size, sources=sources))
+
+    @lru_cache(None)
+    def portrait(name, hue, opened):
+        if name in DEFAULT and hue == 0:
+            offset = COMMON[DEFAULT.index(name)] + opened * FRAME
+            data = bytes(rom[at('ast_common', offset, FRAME):at('ast_common', offset, FRAME) + FRAME])
+            if name == 'wolf':
+                # The stock Wolf radio frames already occur in the user's base ROM.
+                # Reference those immutable bytes so the public delta needn't carry them.
+                source = rom.find(data, 0x101000, 0xC00000)
+                if source < 0:
+                    raise ValueError('Expected original Wolf radio frames in cartridge')
+                written[data] = source
+            return data
+        resource = resources[f'roster/{name}/v{hue}/' + ('portrait-open' if opened else 'portrait')]
+        if len(resource) != 80 + FRAME or struct.unpack_from('<4I', resource, 64) != (2, 44, 44, FRAME):
+            raise ValueError('Invalid roster portrait for ' + name)
+        return resource[80:]
+
+    @lru_cache(None)
+    def panel(name, hue, width, height, opened=False):
+        if width == 92 and name == 'wolf' and not hue:
+            offset, size = (0x46CD0, 32 * 34 * 2) if opened else (0x44820, width * height * 2)
+            pos = at('ast_map', offset, size)
+            return bytes(rom[pos:pos + size])
+        face = decode_rgba16(portrait(name, hue, opened), 44, 44)
+        if width == 92:
+            # Map_Draw uses its small mouth tile at (47, 0). Put the mouth inside
+            # that tile and crop the matching pixels from the talking frame.
+            canvas = Image.new('RGBA', (width, height))
+            canvas.paste(face.resize((44, 44), Image.Resampling.LANCZOS), (34, 0))
+            face = canvas.crop((47, 0, 79, 34)) if opened else canvas
+        else:
+            face = face.resize((width, height), Image.Resampling.LANCZOS)
+        return encode_rgba16(face)
+
+    radio = segments['ast_radio'][0]
+    if (rom[radio + 0x10CC:radio + 0x10D9] != b'WOLF\0PANTHER\0'
+            or rom[radio + 0x616A:radio + 0x6184] != bytes.fromhex('0000 0036 0032 0045 000c 0023 0036 0040 003f 004c 0001 0000 0000')
+            or struct.unpack_from('>I', rom, radio + 0xCDF0)[0] != RADIO_BASE):
+        raise ValueError('Unexpected US 1.1 radio label and retired message layout')
+
+    # Retail's four speaker branches and versus score table address these names
+    # separately. Point both at 8-byte cells in two already retired message tails.
+    for slot, (instruction, register, old, table_index) in enumerate((
+            (0x8BA68, 11, RADIO_BASE + 0x10CC, 0), (0x8BA98, 12, RADIO_BASE + 0x10D1, 3),
+            (0x8BAF8, 14, 0x800D7744, 1), (0x8BAC8, 13, 0x800D773C, 2))):
+        address = RADIO_BASE + LABELS[slot]
+        def load_pair(value):
+            return (0x3C000000 | register << 16 | ((value + 0x8000) >> 16),
+                    0x24000000 | register << 21 | register << 16 | (value & 0xFFFF))
+        if struct.unpack_from('>II', target, instruction) != load_pair(old):
+            raise ValueError('Unexpected cartridge speaker label instructions')
+        table = 0xD5880 + table_index * 4
+        old_table = (old if slot < 2 else (0x800D9264 if slot == 2 else 0x800D926C))
+        if struct.unpack_from('>I', target, table)[0] != old_table:
+            raise ValueError('Unexpected versus label table')
+        struct.pack_into('>II', target, instruction, *load_pair(address))
+        struct.pack_into('>I', target, table, address)
+        record(slot, radio + LABELS[slot], 8, lambda name, hue: name.upper().encode().ljust(8, b'\0'))
+
+    for slot in range(4):
+        for stem, offset in [('ast_common', COMMON[slot]), ('ast_vs_menu', VERSUS[slot])] + (
+                [('ast_common', 0x6F20)] if slot == 0 else []):
+            for opened in (False, True):
+                record(slot, at(stem, offset + opened * FRAME, FRAME), FRAME,
+                       lambda name, hue: portrait(name, hue, opened))
+        if slot:
+            record(slot, at('ast_map', STATUS[slot], 1568), 1568, lambda name, hue: panel(name, hue, 28, 28))
+        else:
+            for offset, size, opened in ((0x44820, 92*51*2, False), (0x46CD0, 32*34*2, True)):
+                record(slot, at('ast_map', offset, size), size, lambda name, hue: panel(name, hue, 92, 51, opened))
+
+    for stem, offset, width, height, fmt, (caption,) in CARDS:
+        name = caption.split()[0].lower()
+        if name not in DEFAULT:
+            continue
+        colors = None
+        if fmt == 'CI8':
+            tlut = int(segments[stem][2][offset]['tlut'], 16) & 0xFFFFFF
+            palette = struct.unpack_from('>18H', rom, at(stem, tlut, 36))
+            opaque = [i for i, c in enumerate(palette) if c & 1]
+            colors = (next(i for i, c in enumerate(palette) if not c & 1),
+                      max(opaque, key=lambda i: sum((palette[i] >> s) & 31 for s in (11, 6, 1))))
+        record(DEFAULT.index(name), at(stem, offset, width*height), width*height,
+               lambda pilot, hue: texture_text(pilot.upper(), width, height, colors))
+
+    for slot, entry in enumerate(MARK_SLOT):
+        pointer, = struct.unpack_from('>I', rom, MARK_TABLE_OFFSET + entry * 4)
+        stream = commands(rom, at('ast_common', pointer & 0xFFFFFF, 8))
+        textures = {op: addr & 0xFFFFFF for op, addr in stream if op in (0xFD100000, 0xFD500000)}
+        tex, pal = textures[0xFD500000], textures[0xFD100000]
+        record(slot, at('ast_common', tex, 128), 128, lambda name, hue: badge(name))
+        def badge_color(name, hue):
+            r, g, b = color_for(name, hue)
+            return struct.pack('>H', (r >> 3) << 11 | (g >> 3) << 6 | (b >> 3) << 1 | 1)
+        record(slot, at('ast_common', pal, 2), 2, badge_color)
+
+    symbols = (report or {}).get('campaign_symbols', {})
+    if 'Coop_ApplyPilotPreset' in symbols:
+        def module_offset(key):
+            address = symbols[key] - report['campaign_ram']
+            if not 0 <= address < report['campaign_image_bytes']:
+                raise ValueError('Invalid cartridge co-op symbol ' + key)
+            return report['campaign_rom'] + address
+        apply = module_offset('Coop_ApplyPilotPreset')
+        ids = module_offset('gCoopPilotIds')
+        colors = module_offset('gCoopPilotColors')
+        preset = module_offset('gCoopPilotPreset')
+        # In the v1 ABI this routine rebuilds the colors and badge indices from
+        # four fixed pilots. Customized images load the baked arrays with the
+        # resident module itself. The menu/mission hooks can reuse them directly.
+        if (rom[preset:preset + 8] != b'CPIL\0\0\0\1' or rom[ids:ids + 4] != bytes(range(4))
+                or rom[colors:colors + 12] != bytes.fromhex('ff1e005a5aff00dca0ffdc00')
+                or struct.unpack_from('>I', rom, apply + 4)[0] != 0x3c024350):
+            raise ValueError('Unexpected cartridge co-op pilot ABI')
+        struct.pack_into('>II', target, apply, 0x03E00008, 0)
+        target[ids:ids + 4] = bytes((0, 3, 1, 2))
+        for slot in range(4):
+            record(slot, colors + slot * 3, 3, color_for)
+
+    struct.pack_into('>II', target, 0x10, *calculate_crcs(target))
+    return target, slots

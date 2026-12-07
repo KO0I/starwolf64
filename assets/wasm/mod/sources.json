@@ -2954,7 +2954,7 @@
   "tools/voice_blips_rom.py": "1462f33aab958a7fd8b5fbedf41b2da6715b77e3d42ca8769b959f0a9877cfd0",
   "tools/voice_blips_sequence.py": "90e0dc133f4f8d9d1f7b5883cab8d9e04a80f6d3e013796019244300402f9d26",
   "tools/voice_blips_verify.py": "d6d9e7227894a1e6ecfd746fa6dbe2422b5332364ccab7111987d6034358559a",
-  "tools/wasm/mod_recipe.py": "e76493f17d818a50da398dd854b0f591c3e263b7777221a9dded98a1ec091de7",
+  "tools/wasm/mod_recipe.py": "069497368f6ec0bfcdfa7b5f7a6aa58e9f075ba311e9e3e3b735b1d0337df72e",
   "tools/wasm/refresh_mod.py": "dd81c73f9c188308047b47b544948a5170ea96aedd2645173fa01765b8ada428",
   "tools/wing_skinning.py": "be395d99e92d4ce750fcaaa9a6bc0f19de2bbd297d5c121e48214232abae529f",
   "tools/wolf_character.py": "0f1e5a3d63132daf6011aa505348af4caf64e8a1c12f209d5777e4ec63759985",
