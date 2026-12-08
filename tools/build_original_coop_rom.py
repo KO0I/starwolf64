@@ -170,6 +170,7 @@ def main():
     fcntl.flock(lock, fcntl.LOCK_EX)
     source_paths = [Path(__file__).resolve(), ROOT / 'src/engine/charge_shot_hud.inc',
                     ROOT / 'tools/landmaster_assets.py', ROOT / 'tools/landmaster_jets.py', ROOT / 'tools/wolfen_detail_rom.py',
+                    ROOT / 'tools/wolfen_exhaust_rom.py',
                     ROOT / 'tools/landmaster_lasers_rom.py', ROOT / 'tools/n64/landmaster_lasers.bin',
                     *sorted(path for path in SOURCE.iterdir() if path.is_file())]
     source_hashes = {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in source_paths}

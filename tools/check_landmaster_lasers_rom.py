@@ -114,7 +114,7 @@ for versus in (0, 1):
     write(0x801778E8, 'I', versus)
     write(player + 0x194, 'f', 4.0)  # maximum boost glow on ignition
     boost = effect_commands(0x8005478C)
-    assert (0xFB000000, 0x00FF00FF) in boost and (0x06000000, 0x01024AC0) in boost, boost
+    assert (0xFB000000, 0xFF50C0FF) in boost and (0x06000000, 0x01024AC0) in boost, boost
     jets = 0x0301B6E0 if versus else 0x030066B0
     for right, left in ((0, 1), (1, 0), (1, 1)):
         write(player + 0x16C, '2f', right, left)
@@ -126,4 +126,4 @@ for versus in (0, 1):
             assert (0xFB000000, 0x00FF00C0) in commands
         else:
             assert (0xFA000000, 0xFFFFFF96) in commands
-    print(f'PASS {"Versus" if versus else "Story"} green boost, individual left and right lift jets and both together')
+    print(f'PASS {"Versus" if versus else "Story"} pink boost, individual green left and right lift jets and both together')
