@@ -1,5 +1,6 @@
 #include "sf64math.h"
 #include "fox_hud.h"
+#include "crew_roster.h"
 #include "bolse_station.h"
 #include "prevent_bss_reordering.h"
 #include "port/interpolation/FrameInterpolation.h"
@@ -2289,19 +2290,24 @@ void HUD_RadioCharacterName_Draw(void) {
 
         switch ((s32) gRadioMsgRadioId) {
             case RCID_FOX:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "WOLF");
+            case RCID_FOX_RED:
+            case RCID_FOX_EXPERT:
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, CrewRoster_Name(0));
                 break;
 
             case RCID_FALCO:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "PANTHER");
+            case RCID_FALCO_RED:
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, CrewRoster_Name(1));
                 break;
 
             case RCID_SLIPPY:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "KAMI");
+            case RCID_SLIPPY_RED:
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, CrewRoster_Name(3));
                 break;
 
             case RCID_PEPPY:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "KRYSTAL");
+            case RCID_PEPPY_RED:
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, CrewRoster_Name(2));
                 break;
 
             case RCID_WOLF:
