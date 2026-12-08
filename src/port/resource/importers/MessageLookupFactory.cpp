@@ -19,11 +19,25 @@ std::shared_ptr<Ship::IResource> ResourceFactoryBinaryMessageLookupV0::ReadResou
         auto id = reader->ReadInt32();
         auto crc = reader->ReadUInt64();
 
-        uint16_t* ptr = LoadChild<uint16_t*>(crc);
         const char* name = ResourceGetNameByCrc(crc);
-        table->mLookupTable.push_back({ id, ptr, strdup(name) });
+        if (!name) {
+            return nullptr;
+        }
+        auto resource = Ship::Context::GetInstance()->GetResourceManager()->LoadResourceProcess(name);
+        auto message = std::dynamic_pointer_cast<Message>(resource);
+        if (!message) {
+            return nullptr;
+        }
+        const char* path = strdup(name);
+        table->mLookupTable.push_back({ id, message->mMessage.data(), path });
+        // Keep reverse voice-ID lookup valid after a crew change on the title screen.
+        for (auto& line : message->mCrewLines) {
+            if (!line.empty()) {
+                table->mLookupTable.push_back({ id, line.data(), path });
+            }
+        }
     }
-
+    table->mLookupTable.push_back({ -1, nullptr, nullptr });
     return table;
 }
 } // namespace LUS

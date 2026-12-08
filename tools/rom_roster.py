@@ -9,6 +9,7 @@ from build_wolfen import TABLE, commands, manifest
 from comptool import calculate_crcs
 from crew_hud import MARK_TABLE_OFFSET
 from crew_portraits import decode_rgba16, encode_rgba16
+from rom_roster_dialogue import install_dialogue
 from wolf_dialogue import RADIO_BASE
 from wolf_identity import CARDS
 
@@ -235,5 +236,6 @@ def prepare_identity(rom, resources, report=None):
         for slot in range(4):
             record(slot, colors + slot * 3, 3, color_for)
 
+    install_dialogue(target, radio, slots, store)
     struct.pack_into('>II', target, 0x10, *calculate_crcs(target))
     return target, slots

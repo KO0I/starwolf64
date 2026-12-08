@@ -7,6 +7,7 @@ from xml.etree import ElementTree
 from build_wolfen import crc64
 from comptool import calculate_crcs
 from rom_roster import DEFAULT, PILOTS
+from rom_roster_dialogue import TEXT_ROM, TEXT_RAM
 
 ROOT = Path(__file__).resolve().parents[1]
 # Above the Original and Reverse campaign modules. Four independent DMA destinations.
@@ -103,17 +104,17 @@ def model_banks(resources):
 
 
 def install_models(target, slots, banks, report=None):
-    if report and report['campaign_ram'] + report['campaign_image_bytes'] > 0x80000000 + MODEL_RAM:
+    if report and report['campaign_ram'] + report['campaign_image_bytes'] > TEXT_RAM:
         raise ValueError('Cartridge campaign overlaps roster memory')
     if target[HOOK:HOOK+8] != bytes.fromhex('0c0162e0 01873023'):
         raise ValueError('Unexpected US 1.1 scene overlay loader')
     if sha256(target[LOADER:LOADER+320]).hexdigest() != 'd131cff5c0d25ee0782f41b216d4064ecc58c478fef23eb4bcf8fb060774bb1a':
         raise ValueError('US 1.1 RMON allocation is occupied')
     ends = [src + row['size'] for rows in slots for row in rows for hues in row['sources'].values() for src in hues]
-    cursor = (max(len(target.rstrip(b'\0')), *ends) + 15) & ~15
+    cursor = (max(len(target[:TEXT_ROM].rstrip(b'\0')), *ends) + 15) & ~15
     if len(target) < SELECTION + 32:
         target.extend(bytes(SELECTION + 32 - len(target)))
-    if cursor > SELECTION or any(target[SELECTION:]):
+    if cursor > TEXT_ROM or any(target[SELECTION:]):
         raise ValueError('Cartridge model selection table is occupied')
     for slot, bank in enumerate(banks):
         sources = {}
@@ -122,7 +123,7 @@ def install_models(target, slots, banks, report=None):
             for hue in range(slot + 1):
                 model = bank[pilot, hue]
                 end = cursor + len(model)
-                if end + 16 > SELECTION:
+                if end + 16 > TEXT_ROM:
                     raise ValueError('Roster models exceed cartridge storage')
                 target[cursor:end] = model
                 target[end:end+8] = struct.pack('>II', cursor, len(model))
@@ -136,6 +137,12 @@ def install_models(target, slots, banks, report=None):
     loader = (ROOT/'tools/n64/roster_loader.bin').read_bytes()
     if not 0 < len(loader) <= 320:
         raise ValueError('Invalid cartridge roster loader size')
+    # Pass the canonical pointer to the original message / voice lookup, while
+    # the resolver can set gRadioMsg to a longer selected caption.
+    lookup = 0xC3490
+    if target[lookup:lookup+8] != bytes.fromhex('3c028018 24425cbc'):
+        raise ValueError('Unexpected US 1.1 reverse message lookup')
+    struct.pack_into('>II', target, lookup, 0x08000000 | ((LOADER + 0x110 - 0xC00) >> 2), 0x3C028018)
     target[LOADER:LOADER+len(loader)] = loader
     struct.pack_into('>I', target, HOOK, 0x0C000000 | (LOADER - 0xC00) >> 2)
     struct.pack_into('>II', target, 0x10, *calculate_crcs(target))

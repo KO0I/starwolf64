@@ -16,6 +16,7 @@ ctx.c.m2c
 *.u64
 *.bin
 !tools/n64/roster_loader.bin
+!tools/n64/roster_dialogue.bin
 *.otr
 *.o2r
 *.log

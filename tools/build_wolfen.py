@@ -846,6 +846,8 @@ def main():
         reviewed.verify(rom)
         from roster_assets import install as install_roster
         install_roster(builder)
+        from browser_roster_dialogue import install as install_roster_dialogue
+        install_roster_dialogue(builder.resources)
         if not args.check:
             report = (ROOT / 'build-cmake/character-assets.json' if args.native.resolve() ==
                       (ROOT / 'build-cmake/mods/wolfen.o2r').resolve() else args.native.with_suffix('.characters.json'))
