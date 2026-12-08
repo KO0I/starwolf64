@@ -44,6 +44,7 @@ def browser_roster(root, rom):
 def files(root, original_rom=None, reverse_rom=None):
     sys.path.insert(0, str(root / 'tools'))
     from rom_patch import create_patch
+    from wolf_dialogue import patch_cartridge_dialogue_names
     from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
     coop_rom = root / 'build/rom/starwolf64-original-coop.z64'
     original_rom = Path(original_rom) if original_rom else (
@@ -84,6 +85,7 @@ def files(root, original_rom=None, reverse_rom=None):
             if not descriptor:
                 raise ValueError('Rebuild the reverse ROM with pilot preset support')
         target = patch_wolfen_exhaust(target)
+        patch_cartridge_dialogue_names(target)
         if campaign == 'original':
             from landmaster_assets import patch_rom as patch_landmaster_assets
             from landmaster_lasers_rom import patch_landmaster_lasers

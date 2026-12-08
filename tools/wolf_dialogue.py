@@ -7,9 +7,9 @@ RESOURCE = 'ast_radio/gMsg_ID_2050'
 PROLOGUE_TEXT = (
     "Corneria, fourth planet of the Lylat system. Its generals feed their war machine with the labor of worlds they rule by force.\n\n"
     "Andross has called a General Strike. Across Lylat, the people rise in revolution. Workers shut down the mines and factories, cutting off the fuel and weapons Corneria needs.\n\n"
-    "General Pepper has answered with an all-out assault across Lylat. His fleets attack the worlds on strike, determined to force their people back to work at gunpoint.\n\n"
-    "Now Pepper has launched an attack on Venom, home of the revolution. Andross and the people stand their ground as Cornerian warships close in to crush their uprising.\n\n"
-    "With Venom under fire, Andross turns to Wolf O'Donnell and the Star Wolf team. Outnumbered and hunted, they launch into battle to break Pepper's assault and free Lylat from Cornerian rule."
+    "General Pigma has answered with an all-out assault across Lylat. His fleets attack the worlds on strike, determined to force their people back to work at gunpoint.\n\n"
+    "Now Pigma has launched an attack on Venom, home of the revolution. Andross and the people stand their ground as Cornerian warships close in to crush their uprising.\n\n"
+    "With Venom under fire, Andross turns to Wolf O'Donnell and the Star Wolf team. Outnumbered and hunted, they launch into battle to break Pigma's assault and free Lylat from Cornerian rule."
 )
 LOCATION_PHRASING = {
     1300: ('straight for', 'right to'),
@@ -28,7 +28,9 @@ CHAR_CODES = {char: index + 24 for index, char in enumerate(ALPHABET)} | {' ': 1
 PRIORITY = 10
 ORIGINAL_TEXT = "I see 'em up ahead!\nLet's rock and roll!\n"
 RADIO_BASE = 0x80179010
+MEDUSA_NAME = 'Medusa'
 MESSAGE_OFFSET = 0x1D04
+RADIO_LOOKUP_OFFSET = 0xCCAC
 LOOKUP_OFFSET = 0xCDF0
 CALL_OFFSET = 0x94E8
 LOOKUP_RESOURCE = 'ast_radio/message_table'
@@ -397,9 +399,9 @@ PILOT_IDENTITIES = {
 RIVAL_LINES = {
     9289: "Your luck's about\nto run out, Wolf!",
     9323: "Try keeping up\nwith Falco!",
-    9368: "General Pepper!",
+    9368: "General Pigma!",
     11120: "Your squad won't\nsave you this time!",
-    19220: "Too bad Pepper can't\nsee you fail!",
+    19220: "Too bad Pigma can't\nsee you fail!",
 }
 
 
@@ -416,7 +418,7 @@ def replace_identity(builder):
     offsets = {}
     entries = lookup_entries(builder.base.read(LOOKUP_RESOURCE))
     for index in range(len(entries) - 1):
-        message_id, pointer = struct.unpack_from('>iI', radio, 0xCCAC + index * 8)
+        message_id, pointer = struct.unpack_from('>iI', radio, RADIO_LOOKUP_OFFSET + index * 8)
         offsets[message_id] = pointer - RADIO_BASE
     builder.identity_offsets = offsets
     builder.identity_changes = []
@@ -428,8 +430,9 @@ def replace_identity(builder):
         changed = re.sub(r'\b(Arwing|Wolfen)(s?)\b',
                          lambda match: {'Arwing': 'Wolfen', 'Wolfen': 'Arwing'}[match[1]] + match[2], text)
         changed = replace_pilot_names(changed)
+        changed = re.sub(r'\bGreat\s+Wolf\b', MEDUSA_NAME, changed)
         changed = re.sub(r"\b(?:Andross'|Andross\b|(?:General\s+)?Pepper\b)",
-                         lambda match: {"Andross": "Pepper", "Andross'": "Pepper's"}.get(match[0], "Andross"), changed)
+                         lambda match: {"Andross": "Pigma", "Andross'": "Pigma's"}.get(match[0], "Andross"), changed)
         if message_id == 1:
             changed = PROLOGUE_TEXT
         else:
@@ -454,7 +457,7 @@ def replace_identity(builder):
         if message_id == 1 and len(changed.splitlines()) != 29:
             raise ValueError('Prologue must fit the original 29-row scroll timing')
         updated = tuple(CHAR_CODES[char] if ord(char) < 0xE000 else ord(char) - 0xE000 for char in changed) + (0,)
-        capacity = min([value for value in offsets.values() if value > offset] + [0xCCAC]) - offset
+        capacity = min([value for value in offsets.values() if value > offset] + [RADIO_LOOKUP_OFFSET]) - offset
         payload = struct.pack(f'>{len(updated)}H', *updated)
         expected = struct.pack(f'>{len(codes)}H', *codes)
         if radio[offset:offset + len(expected)] != expected or len(payload) > capacity:
@@ -471,3 +474,32 @@ def verify_identity(builder):
             raise ValueError(f'Browser identity mismatch: {path}')
         if struct.unpack_from(f'<{len(expected)//2}H', data, 68) != struct.unpack(f'>{len(expected)//2}H', expected):
             raise ValueError(f'Native identity mismatch: {path}')
+
+
+def patch_cartridge_dialogue_names(rom):
+    """Update the radio text in a cached US 1.1 cartridge build before export."""
+    _, start, end, compressed = next(row for row in struct.iter_unpack('>4I', rom[TABLE:TABLE + 64 * 16])
+                                       if row[0] == 0xDE5D50)
+    if compressed or not 0x101000 <= start < end <= len(rom) or end - start != 0xE510:
+        raise ValueError('Expected the unpacked US 1.1 radio segment')
+    replacements = [(struct.pack(f'>{len(old)}H', *encode(old)[1:-1]),
+                     struct.pack(f'>{len(new)}H', *encode(new)[1:-1]))
+                    for old, new in (('Great Wolf', MEDUSA_NAME), ('Pepper', 'Pigma'))]
+    lookup = start + RADIO_LOOKUP_OFFSET
+    for entry in range(lookup, end - 7, 8):
+        message_id, address = struct.unpack_from('>iI', rom, entry)
+        if message_id == -1:
+            return
+        offset = start + address - RADIO_BASE
+        if not start <= offset < lookup or offset & 1:
+            raise ValueError(f'Unexpected address for radio message {message_id}')
+        stop = next((pos for pos in range(offset, lookup, 2) if rom[pos:pos + 2] == b'\0\0'), None)
+        if stop is None:
+            raise ValueError(f'Unterminated radio message {message_id}')
+        text = bytes(rom[offset:stop])
+        updated = text
+        for old, new in replacements:
+            updated = updated.replace(old, new)
+        if updated != text:
+            rom[offset:stop] = updated.ljust(len(text), b'\0')
+    raise ValueError('Missing radio table terminator')
