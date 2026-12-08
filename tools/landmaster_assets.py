@@ -3,6 +3,7 @@ import struct
 
 from build_wolfen import TABLE, manifest, mio0
 from comptool import calculate_crcs
+from landmaster_jets import VERSUS_SPRITE, green_sprite, patch_story_jet
 
 # Only the hull, hatches and turret plates are painted. The two models have
 # separate UV maps; the Versus fighter replacements no longer use these plates.
@@ -12,6 +13,27 @@ ARMOR = {
     'ast_versus': ('D_versus_300DE80', 'D_versus_300E080'),
 }
 BLUE = {'ast_landmaster': 'D_landmaster_30054A8', 'ast_versus': 'D_versus_300E880'}
+INSIGNIA_PANEL = 'D_landmaster_3003680'
+
+
+def remove_insignia(payload):
+    # Extend the surrounding plate through the decal and its antialiased outline.
+    # The two horizontal seam rows cross beneath it and continue at the left edge.
+    width, height = 64, 32
+    pixels = list(struct.unpack(f'>{width * height}H', payload))
+    decal = [(i % width, i // width) for i, pixel in enumerate(pixels)
+             if (pixel >> 11) - ((pixel >> 6) & 31) > 6]
+    for y in range(height):
+        xs = [x for x, row in decal if abs(y - row) <= 2]
+        if xs:
+            left, right = min(xs) - 2, max(xs) + 3
+            surface = pixels[0]
+            if y in (23, 24):
+                left, right, surface = 16, 45, pixels[y * width + 6]
+            for x in range(max(0, left), min(width, right)):
+                i = y * width + x
+                pixels[i] = (surface & 0xFFFE) | (pixels[i] & 1)
+    return struct.pack(f'>{len(pixels)}H', *pixels)
 
 
 def paint(payload, blue):
@@ -24,7 +46,7 @@ def paint(payload, blue):
                 r, g, b = min(31, b + (b - r + 1) // 2), (2 * r + g + 1) // 3, r
         elif not (g > r and b > r) and r - g <= 6 and g - b <= 10:
             # Bronze-grey armor uses a warm baked light. Keep the value shading,
-            # with a muted violet cast. Leave the red emblem, lens and gold stripe intact.
+            # with a muted violet cast. Keep the lens and gold stripe intact.
             light = (3 * r + 6 * g + b + 5) // 10
             r, g, b = ((light * shade + 50) // 100 for shade in (73, 66, 79))
         out.extend(struct.pack('>H', (r << 11) | (g << 6) | (b << 1) | (pixel & 1)))
@@ -37,7 +59,13 @@ def native_resources(read):
         for name in (*armor, BLUE[stem]):
             path = f'{stem}/{name}'
             original = read(path)
-            assets[path] = original[:80] + paint(original[80:], name == BLUE[stem])
+            pixels = original[80:]
+            if name == INSIGNIA_PANEL:
+                pixels = remove_insignia(pixels)
+            assets[path] = original[:80] + paint(pixels, name == BLUE[stem])
+    path = f'ast_versus/{VERSUS_SPRITE}'
+    original = read(path)
+    assets[path] = original[:80] + green_sprite(original[80:])
     return assets
 
 
@@ -67,6 +95,7 @@ def segment(rom, virtual):
 def patch_rom(rom, source):
     """Update cached campaign ROMs as well as freshly built ones, before adding the roster banks."""
     target = bytearray(rom)
+    patch_story_jet(target)
     for stem, armor in ARMOR.items():
         virtual, fields = manifest(stem)
         _, _, _, stock = segment(source, virtual)
@@ -77,13 +106,26 @@ def patch_rom(rom, source):
             offset = int(field['offset'], 16) & 0xFFFFFF
             end = offset + 2 * int(field['width']) * int(field['height'])
             original = stock[offset:end]
-            updated = paint(original, name == BLUE[stem])
-            if data[offset:end] == updated:
+            current = data[offset:end]
+            pixels = remove_insignia(original) if name == INSIGNIA_PANEL else original
+            updated = paint(pixels, name == BLUE[stem])
+            if current == updated:
                 continue
-            if data[offset:end] != original:
+            if current != original and not (name == INSIGNIA_PANEL and current == paint(original, False)):
                 raise ValueError(f'Unexpected Landmaster texture at {stem}/{name}')
             data[offset:end] = updated
             changed = True
+        if stem == 'ast_versus':
+            sprite = fields[VERSUS_SPRITE]
+            offset = int(sprite['offset'], 16) & 0xFFFFFF
+            end = offset + 2 * int(sprite['width']) * int(sprite['height'])
+            original = stock[offset:end]
+            updated = green_sprite(original)
+            if data[offset:end] != updated:
+                if data[offset:end] != original:
+                    raise ValueError('Unexpected Versus Landmaster lift jet sprite')
+                data[offset:end] = updated
+                changed = True
         if not changed:
             continue
         if compressed:
