@@ -7,7 +7,7 @@ import struct
 from build_wolfen import TABLE, commands, manifest
 from crew_hud import MARK_TABLE_OFFSET
 from reverse_roster_ships import PILOTS, DEFAULT
-from rom_roster import COMMON, VERSUS, STATUS, LABELS, FRAME, badge, color_for
+from rom_roster import COMMON, VERSUS, STATUS, LABELS, FRAME, badge, color_for, install_namecards
 from roster_portraits import SURFACES
 from wolf_dialogue import RADIO_BASE
 
@@ -136,6 +136,8 @@ def install_identity(target, source, resources, report, slots, store):
         else:
             for off, kind in ((0x44820, 'briefing'), (0x46CD0, 'briefing-mouth')):
                 portrait(slot, segment('ast_map') + off, kind)
+
+    install_namecards(target, DEFAULT, segment, record)
 
     # Titania's reunion has three team speakers and independent enemy portraits.
     # Give the two custom radio cues stable IDs so changing their names cannot
