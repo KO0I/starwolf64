@@ -1,4 +1,5 @@
 #include "global.h"
+#include "campaign_coop.h"
 #include "lock_on.h"
 #include "crew_roster.h"
 #include "wolfen.h"
@@ -828,6 +829,11 @@ void Display_Reticle(Player* player) {
                 gSPDisplayList(gMasterDisp++, gRcpSetupDLs[SETUPDL_36_OPTIONAL]);
             }
 
+            if (Coop_Enabled() && gCamCount > 1) {
+                const u8* color = Coop_Color(player->num);
+                gDPSetPrimColor(gMasterDisp++, 0, 0, color[0], color[1], color[2], 255);
+                gDPSetEnvColor(gMasterDisp++, color[0], color[1], color[2], 255);
+            }
             if (i == 1) {
                 Matrix_Scale(gGfxMatrix, sReticleScales[player->num], sReticleScales[player->num], 1.0f, MTXF_APPLY);
                 Math_SmoothStepToF(&sReticleScales[player->num], 1.0f, 1.0f, 0.2f, 0.0f);
@@ -2091,6 +2097,17 @@ void Display_Update(void) {
         Effect_Draw(0);
     }
 
+    if (Coop_Enabled() && gCamCount > 1) {
+        // Reuse the crew badges and the existing camera-space marker renderer.
+        static const s32 badge[] = { 0, 1, 3, 2 };
+        for (i = 0; i < gCamCount; ++i) {
+            if (i == gPlayerNum || !Coop_DrawView(i)) continue;
+            Vec3f pos = { gPlayer[i].pos.x, gPlayer[i].pos.y, gPlayer[i].trueZpos + gPathProgress };
+            int pilot = CrewRoster_Pilot(i);
+            int mark = pilot < 4 && !CrewRoster_Hue(i) ? badge[pilot] : i;
+            Matrix_MultVec3f(gGfxMatrix, &pos, &gTeamArrowsViewPos[mark]);
+        }
+    }
     BonusText_DrawAll();
     Matrix_Pop(&gGfxMatrix);
     Display_ActorMarks();
@@ -2119,7 +2136,7 @@ void Display_Update(void) {
 
     Background_DrawLensFlare();
 
-    if ((gCamCount != 1) && ((camPlayer->state == PLAYERSTATE_ACTIVE) || (camPlayer->state == PLAYERSTATE_U_TURN))) {
+    if (!Coop_Enabled() && (gCamCount != 1) && ((camPlayer->state == PLAYERSTATE_ACTIVE) || (camPlayer->state == PLAYERSTATE_U_TURN))) {
         HUD_Draw();
         HUD_EdgeArrows_Update();
     }

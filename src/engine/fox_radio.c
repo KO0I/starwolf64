@@ -4,11 +4,14 @@
  * Description: Starfox Radio Handler
  */
 
+#include "campaign.h"
 #include "prevent_bss_reordering.h"
 #include "global.h"
 #include "finale.h"
 #include "crew_roster.h"
 #include "bolse_station.h"
+#include "venom_mission.h"
+#include "reverse_titania.h"
 #include "assets/ast_allies.h"
 #include "assets/ast_corneria.h"
 #include "assets/ast_meteo.h"
@@ -59,9 +62,14 @@ s32 func_radio_800BA7BC(u16* msg, s32 priority) {
 }
 
 void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
+    s32 voiceId = -1;
+    VenomMission_RouteRadio(&msg, character, &voiceId);
     TeamId teamId;
     s32 pad;
     s32 priority;
+    if (Campaign_IsReverse()) {
+        if (gGameState == GSTATE_PLAY && gCurrentLevel == LEVEL_TITANIA) return;
+    }
     msg = SEGMENTED_TO_VIRTUAL(msg);
 
     switch (msg[0]) {
@@ -128,7 +136,7 @@ void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
     gRadioMsg = msg;
     gRadioState = 100;
 
-    gRadioMsgId = Message_IdFromPtr(msg);
+    gRadioMsgId = voiceId >= 0 ? voiceId : Message_IdFromPtr(msg);
     Audio_PlayVoice(gRadioMsgId);
 }
 
@@ -482,6 +490,9 @@ void func_radio_800BAAE8(void) {
             sRadioUseRedBox = false;
             break;
     }
+    u16* rival = VenomMission_RadioPortrait(gCurrentRadioPortrait);
+    if (rival) radioPortraitTex = rival;
+    if (VenomMission_RadioName(gRadioMsgRadioId)) sRadioUseRedBox = false;
     if ((radioPortraitTex != NULL) && (gRadioPortraitScaleY != 0.0f)) {
         temp_fa0 = (2.0f * gRadioPortraitScaleY) + gRadioPortraitPosY;
         if ((gRadioPortraitPosY + 20.0f) <= temp_fa0) {
@@ -579,6 +590,9 @@ s32 D_radio_80178748; // set to 1, never used
 s32 sRadioCheckMouthFlag;
 
 void Radio_Draw(void) {
+    if (Campaign_IsReverse()) {
+        if (ReverseTitania_DrawRadio()) return;
+    }
     s32 idx;
     RadioCharacterId radioCharId;
     u32 ret;

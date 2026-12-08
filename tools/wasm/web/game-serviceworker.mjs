@@ -1,4 +1,4 @@
-import {offlineEmulatorPath,offlineSnapshot} from './offline.mjs';
+import {offlineSnapshot} from './offline.mjs';
 
 const base = new URL(self.registration.scope);
 self.addEventListener('install', event=>event.waitUntil(self.skipWaiting()));
@@ -23,9 +23,6 @@ async function cached(url) {
 
 async function load(request, url) {
   const head = request.method==='HEAD';
-  if (url.pathname.startsWith(base.pathname+offlineEmulatorPath)) {
-    return isolated(await cached(url) || new Response(null,{status:404}),head);
-  }
   if (self.navigator.onLine===false) {
     const stored = await cached(url);
     if (stored) return isolated(stored,head);

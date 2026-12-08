@@ -210,6 +210,13 @@ body.club-player {
 <section id="campaign-setup" aria-label="Campaign and pilots">
 <label for="campaign">Campaign</label><select id="campaign"><option value="original" selected>Original campaign</option><option value="custom">Custom forward campaign</option><option value="reverse">Reverse campaign</option></select>
 <p id="campaign-description"></p>
+<label for="players">Local players</label>
+<select id="players"><option value="1">Solo</option><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option></select>
+<div id="coop-options" hidden>
+<label for="lead-input">Player 1 controls</label>
+<select id="lead-input"><option value="pad">First gamepad, keyboard or touch</option><option value="keys">Keyboard or touch only</option></select>
+<small>Start Main Game for split-screen co-op. Player 1 leads the route. Connect a gamepad for each additional pilot and press a button to join.</small>
+</div>
 <fieldset><legend>Choose your pilots</legend><div id="pilots"></div></fieldset>
 <small id="pilot-note"></small>
 <div id="render-resolution-control"><label for="render-resolution">Render resolution</label><select id="render-resolution"><option value="standard">Standard</option><option value="reduced">Reduced (320 × 240)</option></select></div>

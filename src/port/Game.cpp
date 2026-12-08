@@ -52,7 +52,8 @@ void Graphics_PushFrame(Gfx* data) {
 extern "C" void Timer_Update();
 
 #ifdef __EMSCRIPTEN__
-static std::atomic<uint32_t> browserControllerState{0};
+static std::atomic<uint32_t> browserControllerState[4]{};
+static std::atomic<bool> browserConnected[4]{};
 static std::atomic<uint32_t> browserVoiceProbe{0};
 
 extern "C" EMSCRIPTEN_KEEPALIVE void Wasm_ProbeVoice(int message, int expert, int volume) {
@@ -61,17 +62,28 @@ extern "C" EMSCRIPTEN_KEEPALIVE void Wasm_ProbeVoice(int message, int expert, in
                             (static_cast<uint32_t>(volume) << 17), std::memory_order_relaxed);
 }
 
-extern "C" EMSCRIPTEN_KEEPALIVE void Wasm_SetControllerState(int buttons, int stickX, int stickY) {
+static void SetBrowserPad(int slot, int buttons, int stickX, int stickY) {
     stickX = std::clamp(stickX, -85, 85);
     stickY = std::clamp(stickY, -85, 85);
     const uint32_t packed = (static_cast<uint32_t>(buttons) & 0xFFFFu) |
         (static_cast<uint32_t>(static_cast<uint8_t>(stickX)) << 16) |
         (static_cast<uint32_t>(static_cast<uint8_t>(stickY)) << 24);
-    browserControllerState.store(packed, std::memory_order_relaxed);
+    browserControllerState[slot].store(packed, std::memory_order_relaxed);
 }
 
-extern "C" void Wasm_ReadController(OSContPad* pad) {
-    const uint32_t packed = browserControllerState.load(std::memory_order_relaxed);
+extern "C" EMSCRIPTEN_KEEPALIVE void Wasm_SetControllerState(int buttons, int x, int y) {
+    SetBrowserPad(0, buttons, x, y);
+}
+
+extern "C" EMSCRIPTEN_KEEPALIVE void Wasm_SetExtraController(int slot, int connected, int buttons, int x, int y) {
+    if (slot < 1 || slot >= 4) return;
+    SetBrowserPad(slot, buttons, x, y);
+    browserConnected[slot].store(connected != 0);
+}
+
+extern "C" void Wasm_ReadController(int slot, OSContPad* pad) {
+    pad->err_no = slot && !browserConnected[slot].load();
+    const uint32_t packed = browserControllerState[slot].load(std::memory_order_relaxed);
     pad->button = packed & 0xFFFFu;
     pad->stick_x = static_cast<int8_t>(packed >> 16);
     pad->stick_y = static_cast<int8_t>(packed >> 24);
