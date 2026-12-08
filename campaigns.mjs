@@ -52,14 +52,21 @@ export function applyPilotPreset(bytes,descriptor,selection,slotWrites) {
   const result=bytes.slice();
   if(slotWrites) {
     if(slotWrites.length!==4)throw Error('Invalid cartridge roster layout.');
+    const defaults=defaultSelection(selection.campaign).pilots;
+    const defaultCrew=selection.pilots.every((pilot,slot)=>pilot===defaults[slot]);
     for(const [slot,pilot] of selection.pilots.entries()) {
       const hue=selection.pilots.slice(0,slot).filter(previous=>previous===pilot).length;
-      for(const {offset,size,sources} of slotWrites[slot]) {
-        const source=sources[pilot]?.[hue];
+      for(const {offset,size,sources,defaultSource,rowBytes=size,stride=rowBytes} of slotWrites[slot]) {
+        const source=defaultCrew&&defaultSource!==undefined?defaultSource:sources[pilot]?.[hue];
+        const end=offset+(size/rowBytes-1)*stride+rowBytes;
         if(!Number.isSafeInteger(source)||source<0||!Number.isSafeInteger(size)||size<=0||
-           !Number.isSafeInteger(offset)||offset<0x101000||source+size>bytes.length||offset+size>bytes.length)
+           !Number.isSafeInteger(rowBytes)||rowBytes<=0||size%rowBytes!==0||
+           !Number.isSafeInteger(stride)||stride<rowBytes||!Number.isSafeInteger(end)||
+           !Number.isSafeInteger(offset)||offset<0x101000||source+size>bytes.length||end>bytes.length)
           throw Error('Invalid cartridge asset for '+pilot+'.');
-        result.set(bytes.subarray(source,source+size),offset);
+        for(let pos=source,dest=offset;pos<source+size;pos+=rowBytes,dest+=stride) {
+          result.set(bytes.subarray(pos,pos+rowBytes),dest);
+        }
       }
     }
   }
