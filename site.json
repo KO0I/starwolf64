@@ -1,6 +1,6 @@
 {
   "format": "starwolf64-wasm-site-v1",
-  "sourceRevision": "710373da1911d9f6249ac5c77e47e8ee11d1067b",
+  "sourceRevision": "4b7724415bdc3b3e1b7a11208cdaccc38d3a3bf3",
   "rom": {
     "size": 12582912,
     "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
