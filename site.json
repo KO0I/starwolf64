@@ -1,12 +1,12 @@
 {
   "format": "starwolf64-wasm-site-v1",
-  "sourceRevision": "4b7724415bdc3b3e1b7a11208cdaccc38d3a3bf3",
+  "sourceRevision": "0ec8a4761e4150fe270cbb009a5ff6caa9912402",
   "rom": {
     "size": 12582912,
     "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
     "sha256": "385bcf1901ed12fb1152f3c227d1968cc54ae41e8566da66695df71af40a573f"
   },
-  "modAssetSetSha256": "faf527d0c26bd184be859c1e75aad5707c094c380a9e7b05efbe570367f72932",
+  "modAssetSetSha256": "b345768c1f1e1c89374f543fbe7e5f720631cb5c199c4b055442b5a30defc214",
   "files": {
     "index.html": {
       "size": 32194,
@@ -78,7 +78,7 @@
     },
     "runtime/Starship.wasm": {
       "size": 8698304,
-      "sha256": "e5812a9b11cd0d9e6291dae0f8f73b260f28d71e3556c363f71010864f1c9319"
+      "sha256": "b9e06d1ed44811fccf7ef47e0ac96aca484816c2de8210b7130a9aad1fd01323"
     },
     "runtime/Starship.data": {
       "size": 610848,
@@ -97,12 +97,12 @@
       "sha256": "2e0e18efe6d936b7dd0195612415287dc77f8d8fc5e24c8154e19a8fd0c284e0"
     },
     "mod/recipe.json": {
-      "size": 1169573,
-      "sha256": "9ed11ce24a43222b93d132c65dbe6ba32a4680a89c4dd5fad0cc5b05885c8674"
+      "size": 1169395,
+      "sha256": "67b3b637e011b67669e4e4cc0ce534bdcade62c0c83bf0f454e19af922444915"
     },
     "mod/literals.dat": {
-      "size": 6048616,
-      "sha256": "d2251ea0c67ca5e79052d64587107251c78ead5544496e5c067e494e9924cab1"
+      "size": 6051565,
+      "sha256": "cfe788086cb7abda4fc97f1be845744c8223c58d99a930cbb6002d0669f2a983"
     },
     "mod/chatter.dat": {
       "size": 4518238,
@@ -145,8 +145,8 @@
       "sha256": "57c4d62e7a795180003113ea2ffdda122e93aaf9005a99aa831e7fcfe6bd4cea"
     },
     "rom/original.patch.json": {
-      "size": 9302895,
-      "sha256": "20fc2507b4e760000a7c5402c1b3d5a65662b6a4c3e2b4c831f9605e85c4197c"
+      "size": 9306487,
+      "sha256": "311f9571f533a9b1380bd1ce407eb5656e447609e618c84789d533431efd3fc5"
     },
     "rom/reverse.patch.json": {
       "size": 12839779,
@@ -215,7 +215,7 @@
       "patch": "rom/original.patch.json",
       "target": {
         "size": 33554432,
-        "sha256": "1d77fec81f2de02d1eaf14a4f11ff8c0b68ee25bd5746903ffd083e7522f2c34"
+        "sha256": "92487b7beeb1514b444eab88c9ea9e86f82d35cb760832396e7b4461f8b99ef4"
       },
       "pilotPreset": {
         "rom_offset": 16808480,
