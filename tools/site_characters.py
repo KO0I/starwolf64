@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from build_wolfen import ROOT, END, HEAD_LIFT, COCKPIT_DROP, cartridge_crc, crc64, manifest, inverse
+from build_wolfen import ROOT, END, COCKPIT_DROP, cartridge_crc, crc64, manifest, inverse
 from package_site_characters import DEFAULT, verify as verify_package
 from site_character_krystal import focus_eyes as focus_krystal_eyes
 from site_character_forehead import flatten_jewelry
@@ -178,10 +178,10 @@ class SiteCharacters:
         fighter = b.vitzy_fighter
         glb = self.read('cockpits/vitzy/bill.glb')
         world = glb.world_matrices()
-        # The game draws pilot heads in 1/70.925 ship units at this mount.
+        # Bill's cockpit module attaches to the hull at its authored seat position.
         mount = np.eye(4)
         mount[:3, :3] /= 70.925
-        mount[:3, 3] = [0, 6.4 - COCKPIT_DROP + HEAD_LIFT, -16.5]
+        mount[:3, 3] = [0, 7.4 - COCKPIT_DROP, -16.5]
         body_inverse = np.array(inverse(fighter.matrices[0x9B60]))
         module = [(i, body_inverse @ mount @ fit @ world[i]) for i, n in enumerate(glb.doc['nodes'])
                   if n.get('name') == 'Bill_Wolfen_cockpit_module']

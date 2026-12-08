@@ -51,12 +51,14 @@ COLOR_PATCHES = {
     0x561B8: (0x3C0BC0FF, 0x3C0BFFC0),
     0x561D8: (0x3C0E40FF, 0x3C0EFF40),
 }
-# Lift pilot heads independently of the recessed canopy. The exhaust vector uses
-# an available delay-slot NOP to load Y, then stores those float bits in src.y.
-# Its X=0 and boost-dependent Z stores remain intact, with a rearward Z base.
-POSITION_PATCHES = {
+# The pilot mount is independent of the recessed canopy.
+COCKPIT_HEAD_PATCHES = {
     0x543B4: (0x3C0640CC, 0x3C060000 | FACE_Y >> 16),
     0x543C0: (0x34C6CCCD, 0x34C60000 | FACE_Y & 0xFFFF),
+}
+# The exhaust vector uses an available delay-slot NOP to load Y, then stores
+# those float bits in src.y. Its X=0 and boost-dependent Z stores remain intact.
+POSITION_PATCHES = COCKPIT_HEAD_PATCHES | {
     0x54520: (0x3C064189, 0x3C060000 | CANOPY_Y >> 16),
     0x54538: (0x34C6999A, 0x34C60000 | CANOPY_Y & 0xFFFF),
     0x5BA60: (0x44060000, 0x3C060000 | ENGINE_Y >> 16),
