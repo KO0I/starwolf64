@@ -1,6 +1,6 @@
 {
   "format": "starwolf64-wasm-site-v1",
-  "sourceRevision": "7ae7652492dc3d2efe1e66056bad1ab417e478f2",
+  "sourceRevision": "b61df51e76d186c45bcf81a7acec597d5c3e4398",
   "rom": {
     "size": 12582912,
     "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
@@ -78,7 +78,7 @@
     },
     "runtime/Starship.wasm": {
       "size": 8697564,
-      "sha256": "46f159565f8df0b81114a767c623d8b91ea7a232fe2d498d86dcc2ddd897e64c"
+      "sha256": "e2a2ca46eeffb088ae654c007a9c13934d041216414c67618b091c4899b70d47"
     },
     "runtime/Starship.data": {
       "size": 610848,
@@ -146,7 +146,7 @@
     },
     "rom/original.patch.json": {
       "size": 7629873,
-      "sha256": "39038a7fd57eb2d1453ebba74222873c9b468ef3096bc7e58feeec7a94118d85"
+      "sha256": "45893ef0c57ed0e86cd1074789939a8908e8ed5596a0b61187408fd427266574"
     },
     "rom/reverse.patch.json": {
       "size": 12839779,
@@ -215,7 +215,7 @@
       "patch": "rom/original.patch.json",
       "target": {
         "size": 33554432,
-        "sha256": "108ab399d41da494375b23e1ed6d6524651a8463d890ccc256a4cb167de03881"
+        "sha256": "fd8edb6f6d200c6fd6bd6463ad2febbd00e115a0333fdb6f0614f35b91125003"
       },
       "pilotPreset": {
         "rom_offset": 16808480,
