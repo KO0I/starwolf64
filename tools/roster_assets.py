@@ -13,7 +13,7 @@ import zipfile
 
 import numpy as np
 from PIL import Image
-from allied_roster import ALLIES, models as allied_models
+from allied_roster import ALLIES, models as allied_models, vitzy_frames
 from build_wolfen import ROOT, crc64
 from crew_portraits import SIZE as PORTRAIT_SIZE, load_frames
 from roster_portraits import PILOTS, PORTRAIT_FRAMES, hue_pixels, portrait_resources, tint_portrait
@@ -318,6 +318,8 @@ def verify(resources):
     by_hash = {crc64(name): name for name in resources}
     report = json.loads(resources['roster/manifest.json'])
     supplied = load_frames()
+    for (frame, _), payload in zip(PORTRAIT_FRAMES, vitzy_frames(b'')):
+        supplied['vitzy', frame] = payload
     for pilot in PILOTS:
         body_bytes, head_bytes = model_sources(pilot, resources)
         portraits = []

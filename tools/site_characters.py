@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from allied_roster import VITZY
 from build_wolfen import ROOT, END, COCKPIT_DROP, cartridge_crc, crc64, manifest, inverse
 from package_site_characters import DEFAULT, verify as verify_package
 from site_character_krystal import focus_eyes as focus_krystal_eyes
@@ -52,6 +53,13 @@ HEAD_SLOTS = {'wolf': 0x90, 'krystal': 0x3CE0, 'kami': 0x5AB0,
 CREW_HEAD_DROP_RATIO = .15
 KAMI_HEAD_SCALE = 1.155
 KAMI_HEAD_EXTRA_DROP_RATIO = .2
+
+
+def head_fit(low, high, center, multiplier=1.0):
+    scale = min(5.0, *(np.array([554., 623., 636.]) / (high - low))) * multiplier
+    fit = np.diag([scale, scale, scale, 1.])
+    fit[:3, 3] = center - (low + high) * .5 * scale
+    return fit
 
 
 def replace_word(data, offset, old, new):
@@ -110,6 +118,11 @@ class SiteCharacters:
                 glb, details = derived['glb'], derived['generated_details']
                 source = 'characters/kami/title/body.glb'
                 reduction = None
+            elif name == 'vitzy':
+                authored = VITZY / 'head.glb'
+                source = authored.relative_to(ROOT).as_posix()
+                glb = GLB(authored.read_bytes())
+                details = reduction = None
             else:
                 glb = wolf if name == 'wolf' else self.read(source)
                 details = None
@@ -121,22 +134,19 @@ class SiteCharacters:
                     forehead = flatten_jewelry(glb, 'pilot')
                 if name == 'panther':
                     details = install_panther_head(glb, 'pilot')
-            glb.doc.setdefault('asset', {}).setdefault('extras', {})['runtime_smooth_head_normals'] = True
+            if name != 'vitzy':
+                glb.doc.setdefault('asset', {}).setdefault('extras', {})['runtime_smooth_head_normals'] = True
             trim = glb.doc.get('asset', {}).get('extras', {}).get('runtime_hair_trim')
             bounds = self.bounds(glb, referenced_only=True)
             low, high = np.asarray(trim['fit_bounds']) if trim else self.bounds(glb)
             if name == 'wolf':
                 bounds = wolf_fit_bounds
                 low, high = wolf_fit_bounds
-            scale = min(5.0, * (np.array([554., 623., 636.]) / (high - low)))
-            if name == 'panther':
-                scale *= 1.1
+            fit = head_fit(low, high, center, multiplier=1.1 if name == 'panther' else 1.0)
+            scale = fit[0, 0]
             crew_head = name in ('wolf', 'panther', 'krystal', 'kami')
             head_height = (bounds[1][1] - bounds[0][1]) * scale
             seat_drop = head_height * CREW_HEAD_DROP_RATIO if crew_head else 0.
-            fit = np.eye(4)
-            fit[:3, :3] *= scale
-            fit[:3, 3] = center - (low + high) * .5 * scale
             fit[1, 3] -= seat_drop
             if name == 'kami':
                 head_center = (bounds[0] + bounds[1]) * .5
@@ -170,7 +180,9 @@ class SiteCharacters:
                 if triangles > 216:
                     raise ValueError('Vitzy exceeds the supplied 216-triangle budget')
                 self.builder.gfx('ships/vitzy_fighter/HeadDL', native)
-                self.install_cockpit(fit)
+                # The Bill cockpit is authored in the original pilot mount's coordinates.
+                mount_bounds = self.bounds(self.read('heads/vitzy/head.glb'))
+                self.install_cockpit(head_fit(*mount_bounds, center))
 
     def install_cockpit(self, fit):
         """Use the supplied module inside the existing Bill fighter exterior."""
@@ -298,6 +310,8 @@ class SiteCharacters:
         for name, head in self.heads.items():
             if name == 'kami':
                 expected = triangle_count(self.bodies.pilot_heads[name]['glb'])
+            elif name == 'vitzy':
+                expected = triangle_count(GLB((ROOT / head['source']).read_bytes()))
             else:
                 removed = (head['triangle_reduction'] or {}).get('removed_triangles', 0)
                 expected = manifest_doc['pilot_heads'][name]['triangles'] - removed
