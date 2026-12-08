@@ -187,11 +187,10 @@ try {
   await wait('Offline launcher reopens from the toolbar',phase,value=>value==='ready');
   await page(`(() => { const campaign=document.querySelector('#campaign');
     campaign.value='reverse'; campaign.dispatchEvent(new Event('change')); })()`);
-  await wait('Reverse ROM reconstructs locally offline',`${phase}==='ready' && ${game}?.location.pathname.endsWith('emulator-player.html')`);
-  assert(await page('document.getElementById("render-resolution-control").hidden'));
+  await wait('Reverse uses Starship offline',`${phase}==='ready' && ${game}?.location.pathname.endsWith('/runtime/Starship.html')`);
+  assert(!(await page('document.getElementById("render-resolution-control").hidden')));
   await click('play');
-  await wait('Reverse EmulatorJS actually starts cold offline',`${game}?.STARSHIP_EMULATOR_READY`);
-  assert(await page(`${game}.EJS_pathtodata.includes('/offline-emulator/')`));
+  await wait('Reverse Starship advances offline',`${game}?.STARSHIP_GAME_STATE?.frames > 40`);
   await click('change-rom');
   await wait('Offline copy can be managed from the launcher',phase,value=>value==='ready');
   await click('save-offline');

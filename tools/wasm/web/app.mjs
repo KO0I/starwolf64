@@ -56,7 +56,7 @@ function legacyCartridgePilot(pilot) {
 function canDownloadRom() {
   const choice=manifest?.romDownloads?.[selection.campaign];
   if(!choice||!(sourceRom||preparedCampaign===selection.campaign&&preparedRom))return false;
-  if(choice.rosterSlots)return true;
+  if(choice.rosterSlots)return selection.pilots.every((key,slot)=>choice.rosterSlots[slot]?.every(row=>row.sources[key]));
   if(choice.pilotPreset)return selection.pilots.every(key=>legacyCartridgePilot(pilots.find(p=>p.key===key)));
   return selection.campaign!=='original'||originalRoster();
 }
@@ -71,6 +71,7 @@ function syncActions() {
   $('download-mod').disabled=!archives||busy;
   $('sound-effects').disabled=!archives||busy;
   $('rom').disabled=busy||preparedMode||!manifest;
+  $('players').disabled=$('lead-input').disabled=busy;
   $('campaign').disabled=busy||preparedMode;
   $('save-offline').hidden=!offlineSupported||preparedMode;
   $('save-offline').disabled=busy||!workerControlsPage()||(!savedOffline&&!sourceRom);
@@ -82,6 +83,7 @@ function syncActions() {
     selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&!manifest?.romDownloads?.original?.pilotPreset&&!originalRoster()?'The Original ROM has a fixed Wolf, Panther, Krystal and Kami crew. Use the browser game for your selected lineup.':
     !manifest?.romDownloads?.[selection.campaign]?'This site build does not include this ROM download.':
     !(sourceRom||preparedCampaign===selection.campaign&&preparedRom)?(preparedMode?'This browser copy has no cartridge ROM. Return to the browser builder and prepare your base ROM to create one.':'Choose a supported ROM to prepare this download.'):
+    selection.campaign==='reverse'&&!canDownloadRom()?'This lineup is available in Starship. For a Reverse ROM, choose from '+manifest.romDownloads.reverse.pilotPreset.pilots.map(pilot=>pilot.name).join(', ')+'.':
     selection.campaign==='reverse'?'Includes your selected co-op pilots. Requires an Expansion Pak or 8 MiB emulator setting.':
     manifest.romDownloads[selection.campaign].rosterSlots?'Main Game uses your selected crew. Use an Expansion Pak or set your emulator to 8 MiB for the selected models.':
     manifest.romDownloads[selection.campaign].localCoop?'Includes Main Game and Versus → Co-op Campaign for 2–4 players. Co-op requires 8 MiB.':
@@ -89,11 +91,16 @@ function syncActions() {
 }
 function renderSelection() {
   $('campaign').value=selection.campaign;
-  $('render-resolution-control').hidden=selection.campaign==='reverse';
+  $('players').value=String(selection.players??1);
+  $('coop-options').hidden=!(selection.players>1);
+  $('lead-input').value=selection.keyboardLead?'keys':'pad';
   $('campaign-description').textContent=campaignFor(selection.campaign).description;
   const choice=manifest?.romDownloads?.[selection.campaign];
-  const legacyPreset=downloadFormat==='rom'&&choice?.pilotPreset&&selection.pilots.every(key=>legacyCartridgePilot(pilots.find(p=>p.key===key)));
-  const romColors=selection.campaign==='reverse'||(!choice?.rosterSlots&&legacyPreset);
+  const cartridge=downloadFormat==='rom';
+  const crew=selection.pilots.map(key=>pilots.find(p=>p.key===key));
+  const legacyPreset=choice?.pilotPreset&&!choice?.rosterSlots&&crew.every(legacyCartridgePilot);
+  const reverseColors=selection.campaign==='reverse'&&choice?.rosterSlots&&crew.every(pilot=>Number.isInteger(pilot.rom));
+  const romColors=cartridge&&(legacyPreset||reverseColors);
   const hues=selectionHues(selection,romColors?'emulator':'native');
   $('pilots').replaceChildren(...selection.pilots.map((key,slot)=>{
     const label=document.createElement('label');label.textContent='Pilot '+(slot+1);
@@ -107,18 +114,20 @@ function renderSelection() {
     const duplicate=selection.pilots.slice(0,slot).includes(key);
     note.append(chip,duplicate?'Distinct duplicate hue':'Character color');label.append(input,note);return label;
   }));
-  $('pilot-note').textContent=selection.campaign==='reverse'?'Select a pilot and ship for each co-op player. Duplicate pilots get distinct HUD colors. Choose 2–4 players under Versus. Story dialogue keeps its original roles.':
+  $('pilot-note').textContent=
     'Pilot 1 is your character. The other three slots choose your single-player crew. Duplicate pilots receive distinct hues.'+(romColors?' Color swatches show the ROM palette; duplicate colors differ in the browser edition.':'');
   syncActions();
 }
 async function changeSelection(event) {
   if(event.target.id==='campaign') {
     selection=defaultSelection(event.target.value);
+  } else if(['players','lead-input'].includes(event.target.id)) {
+    selection=validateSelection({...selection,players:Number($('players').value),keyboardLead:$('lead-input').value==='keys'});
   } else selection.pilots[Number(event.target.dataset.slot)]=event.target.value;
   saveSelection();renderSelection();
   if(archives) {try{await readyPlayer();}catch(error){fail(error);}}
 }
-$('campaign').addEventListener('change',changeSelection);
+for(const id of ['campaign','players','lead-input'])$(id).addEventListener('change',changeSelection);
 $('download-format').value=downloadFormat;
 $('download-format').addEventListener('change',event=>{downloadFormat=event.target.value;renderSelection();});
 async function selectedRom() {
@@ -174,13 +183,11 @@ async function readyPlayer() {
   loading=true;syncActions();
   const generation=++playerGeneration;
   frame?.remove();frame=null;
-  const reverse=selection.campaign==='reverse';
   status('starting-player','Loading the player');
-  const rom=reverse?await selectedRom():null;
   if(generation!==playerGeneration)return;
   frame=document.createElement('iframe');frame.id='game';frame.title='Starwolf game';
   frame.allow='autoplay; fullscreen; gamepad';frame.allowFullscreen=true;
-  frame.src=new URL(reverse?'emulator-player.html':'runtime/Starship.html?prepared=1',base).href;
+  frame.src=new URL('runtime/Starship.html?prepared=1',base).href;
   $('game-host').append(frame);
   const deadline=Date.now()+90000;
   while(!frame.contentWindow?.STARSHIP_RUNTIME_READY) {
@@ -188,12 +195,9 @@ async function readyPlayer() {
     if(Date.now()>deadline) throw Error('The player did not initialize. Reload and try again.');
     await new Promise(done=>setTimeout(done,100));
   }
-  if(reverse)frame.contentWindow.STARSHIP_INSTALL_ROM(rom);
-  else {
-    frame.contentWindow.addEventListener('starship-game-state',syncPlayedRoster);
-    frame.contentWindow.STARSHIP_INSTALL_SELECTION(nativeSettings(selection));
-    frame.contentWindow.STARSHIP_INSTALL_ASSETS(archives);
-  }
+  frame.contentWindow.addEventListener('starship-game-state',syncPlayedRoster);
+  frame.contentWindow.STARSHIP_INSTALL_SELECTION(nativeSettings(selection));
+  frame.contentWindow.STARSHIP_INSTALL_ASSETS(archives);
   status('ready','Starwolf is ready.');
   loading=false;syncActions();
 }
@@ -203,11 +207,8 @@ $('play').addEventListener('click',()=>{
   $('setup').hidden=true;$('toolbar').hidden=false;$('game-host').hidden=false;
   document.body.classList.add('playing');
   frame.focus({preventScroll:true});
-  if(selection.campaign==='reverse')frame.contentWindow.STARSHIP_START(!!savedOffline?.emulator);
-  else {
-    frame.contentWindow.STARSHIP_SET_RENDER_RESOLUTION?.(renderResolution.value==='reduced');
-    frame.contentWindow.document.getElementById('launch').click();
-  }
+  frame.contentWindow.STARSHIP_SET_RENDER_RESOLUTION?.(renderResolution.value==='reduced');
+  frame.contentWindow.document.getElementById('launch').click();
   status('playing','Game running');
 });
 $('change-rom').addEventListener('click',()=>location.reload());

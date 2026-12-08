@@ -13,7 +13,7 @@ export const pilots = [
 export const campaigns = [
   {id:'original',name:'Original campaign',runtime:'native',description:'Original missions and routes, with custom characters and ships.'},
   {id:'custom',name:'Custom forward campaign',runtime:'native',description:'The forward route with the Bolse station and Pigma finale.'},
-  {id:'reverse',name:'Reverse campaign',runtime:'emulator',description:'The Star Fox battle, then Venom 1 backward and the reverse route. Local co-op is under Versus.'},
+  {id:'reverse',name:'Reverse campaign',runtime:'native',description:'The Star Fox battle, then Venom 1 backward and the reverse route.'},
 ];
 export function campaignFor(id) {
   const campaign=campaigns.find(c=>c.id===id);
@@ -21,7 +21,8 @@ export function campaignFor(id) {
   return campaign;
 }
 export function availablePilots(campaign) {
-  return campaignFor(campaign).runtime==='emulator'?pilots.filter(p=>Number.isInteger(p.rom)):pilots;
+  campaignFor(campaign);
+  return pilots;
 }
 export function defaultSelection(campaign='custom') {
   campaignFor(campaign);
@@ -31,11 +32,16 @@ export function validateSelection(selection) {
   const allowed=availablePilots(selection?.campaign);
   if(!Array.isArray(selection.pilots)||selection.pilots.length!==4||selection.pilots.some(key=>!allowed.some(p=>p.key===key)))
     throw Error('Choose a supported character for each pilot.');
-  return {campaign:selection.campaign,pilots:[...selection.pilots]};
+  const players=selection.players??1;
+  if(!Number.isInteger(players)||players<1||players>4)throw Error('Choose one to four players.');
+  return {campaign:selection.campaign,pilots:[...selection.pilots],
+    ...(players>1?{players,keyboardLead:!!selection.keyboardLead}:{})};
 }
 export function nativeSettings(selection) {
   validateSelection(selection);
   return {gOriginalCampaign:Number(selection.campaign==='original'),
+    gReverseCampaign:Number(selection.campaign==='reverse'),gCampaignPlayers:selection.players??1,
+    gKeyboardLead:Number(!!selection.keyboardLead),
     ...Object.fromEntries(selection.pilots.map((key,slot)=>['gCrewSlot'+slot,pilots.find(p=>p.key===key).native]))};
 }
 export function selectionHues(selection,runtime=campaignFor(selection.campaign).runtime) {
@@ -44,7 +50,7 @@ export function selectionHues(selection,runtime=campaignFor(selection.campaign).
   const ids=selection.pilots.map(key=>pilots.find(p=>p.key===key).rom);
   if(ids.some(id=>!Number.isInteger(id)))throw Error('This lineup is not supported by the cartridge.');
   // Preserve the original four-color assignments for older co-op lineups.
-  const paletteSize=ids.some(id=>id>=4)?availablePilots('reverse').length:4;
+  const paletteSize=ids.some(id=>id>=4)?pilots.filter(p=>Number.isInteger(p.rom)).length:4;
   const used=new Set(ids),seen=new Set();
   return ids.map(id=>{
     if(!seen.has(id)){seen.add(id);return id;}
@@ -79,6 +85,7 @@ export function applyPilotPreset(bytes,descriptor,selection,slotWrites) {
   const offset=descriptor.rom_offset;
   const crew=selection.pilots.map(key=>pilots.find(p=>p.key===key));
   const legacyCompatible=crew.every(pilot=>pilot.native<4);
+  if(selection.campaign==='reverse'&&crew.some(pilot=>!Number.isInteger(pilot.rom)))throw Error('Unsupported Reverse cartridge pilot.');
   if(!['original','reverse'].includes(selection.campaign)||(!slotWrites&&!legacyCompatible)||
      !Number.isSafeInteger(offset)||offset<0x101000||offset+12>bytes.length||
      descriptor.byte_length!==12||descriptor.pilot_ids_offset!==8) throw Error('Unsupported ROM pilot preset.');

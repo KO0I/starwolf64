@@ -425,6 +425,7 @@ function publishPad() {
   for (const button of padButtons) button.classList.toggle('held',!!(buttons & Number(button.dataset.button)));
 }
 function releaseControls() {
+  for(let i=1;i<4;i++)Module._Wasm_SetExtraController?.(i,Number(padSlots[i]!==null),0,0,0);
   heldButtons.clear();heldKeys.clear();stickPointer=null;stickX=stickY=0;
   gamepadButtons=gamepadX=gamepadY=0;
   lastPadState=undefined;
@@ -460,26 +461,43 @@ document.getElementById('screen').addEventListener('pointerdown',()=>{
   }
 });
 canvas.addEventListener('blur',releaseControls);
-function sampleGamepad() {
-  let pads;
-  try {pads=Array.from(navigator.getGamepads?.() || []).filter(pad=>pad?.connected);} catch {pads=[];}
-  const pad=pads.find(pad=>pad.mapping==='standard');
-  const active=captureActive();
-  standardPadConnected=!!pad;
-  gamepadButtons=gamepadX=gamepadY=0;
+function readPad(pad,active) {
+  let buttons=0,x=0,y=0;
   if (pad && active) {
     for (const [index,button] of padButtonsByIndex.entries()) {
-      if (pad.buttons[index]?.pressed || pad.buttons[index]?.value>=0.5) gamepadButtons|=button;
+      if (pad.buttons[index]?.pressed || pad.buttons[index]?.value>=0.5) buttons|=button;
     }
     const axis=index=>Math.max(-1,Math.min(1,pad.axes[index] || 0));
-    gamepadX=Math.round(axis(0)*85);gamepadY=Math.round(-axis(1)*85);
+    x=Math.round(axis(0)*85);y=Math.round(-axis(1)*85);
     const cx=axis(2),cy=axis(3);
-    if (cx>0.5) gamepadButtons|=0x0001;
-    if (cx< -0.5) gamepadButtons|=0x0002;
-    if (cy>0.5) gamepadButtons|=0x0004;
-    if (cy< -0.5) gamepadButtons|=0x0008;
+    if (cx>0.5) buttons|=0x0001;
+    if (cx< -0.5) buttons|=0x0002;
+    if (cy>0.5) buttons|=0x0004;
+    if (cy< -0.5) buttons|=0x0008;
   }
-  const message=pad ? (active?'Controller captured':'Tap the game screen to capture the controller') :
+  return [buttons,x,y];
+}
+// Retain vacant slots on disconnect so another pilot never takes over a ship.
+const padSlots=Array(4).fill(null);
+function sampleGamepad() {
+  let pads;
+  try {pads=Array.from(navigator.getGamepads?.() || []).filter(p=>p?.connected && p.mapping==='standard');} catch {pads=[];}
+  const first=campaignSettings?.gKeyboardLead?1:0;
+  for(let i=0;i<4;i++)if(!pads.some(p=>p.index===padSlots[i]))padSlots[i]=null;
+  for(const p of pads) {
+    if(padSlots.includes(p.index))continue;
+    const free=padSlots.indexOf(null,first);
+    if(free>=0)padSlots[free]=p.index;
+  }
+  const active=captureActive();
+  const pad=pads.find(p=>p.index===padSlots[0]);
+  standardPadConnected=!!pad;
+  [gamepadButtons,gamepadX,gamepadY]=readPad(pad,active);
+  for(let i=1;i<4;i++) {
+    const extra=pads.find(p=>p.index===padSlots[i]);
+    Module._Wasm_SetExtraController?.(i,Number(!!extra),...readPad(extra,active));
+  }
+  const message=campaignSettings?.gCampaignPlayers>1?('Gamepads connected: '+pads.length):pad ? (active?'Controller captured':'Tap the game screen to capture the controller') :
     pads.length ? 'Controller detected without a standard gamepad layout' : '';
   if (controllerStatus.textContent!==message) {
     controllerStatus.textContent=message;
@@ -561,8 +579,10 @@ window.STARSHIP_INSTALL_SELECTION=settings=>{
   if(started||!settings||![0,1].includes(settings.gOriginalCampaign)||
      [0,1,2,3].some(slot=>!Number.isInteger(settings['gCrewSlot'+slot])||settings['gCrewSlot'+slot]<0||settings['gCrewSlot'+slot]>=10))
     throw Error('Invalid campaign or pilot choices.');
+  if (![0,1].includes(settings.gReverseCampaign??0) || (settings.gOriginalCampaign && settings.gReverseCampaign) ||
+      ![1,2,3,4].includes(settings.gCampaignPlayers??1)) throw Error('Invalid campaign settings.');
   campaignSettings={...settings};
-  saveKey=settings.gOriginalCampaign?'starwolf64.wasm.save.original.v1':'starwolf64.wasm.save.v1';
+  saveKey=settings.gReverseCampaign?'starwolf64.wasm.save.reverse.v1':settings.gOriginalCampaign?'starwolf64.wasm.save.original.v1':'starwolf64.wasm.save.v1';
 };
 window.STARSHIP_SAVE_STATUS={restored:false,writes:0,error:null};
 function saveError(error) {

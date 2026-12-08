@@ -8,17 +8,30 @@ The browser edition includes the current Wolf, Panther, Krystal, Kami, and Vitzy
 
 ## Campaign and download choices
 
-The launch screen offers **Original campaign**, **Custom forward campaign**, and **Reverse campaign**. Original keeps the custom characters and ships but restores the original missions, including Bolse and Andross. Custom forward keeps the station mission and Pigma finale. Reverse uses the N64 cartridge edition in an embedded EmulatorJS player.
+**Original**, **Custom forward**, and **Reverse** all run in the same Starship WebAssembly player. Original restores the retail route and missions. Custom forward includes the Bolse station and Pigma finale. Reverse starts at Venom, continues through the reversed map and ends at Corneria.
 
 In Original and Custom forward, press **Start** during a mission intro to begin play, including on your first visit to the mission. The Pigma finale starts its battle when you skip its intro.
 
-Choose four pilots before Play. The native browser campaigns offer Wolf, Panther, Krystal, Kami, Leon, Andrew, Pigma, Bill, Katt and Vitzy. Bill and Katt fly their original fighters, and Vitzy flies her custom Bill-derived fighter. Pilot 1 is the playable character and the remaining slots are the single-player crew. Story dialogue uses the selected crew names. Reverse co-op offers Wolf, Krystal, Kami, Panther, Bill, Katt and Vitzy in any order. Choose 2–4 players under Versus. Repeated pilots get distinct hues.
+Choose **Local players** before pressing **Play**, then choose **Main Game**. Solo uses the full screen. With two to four players, the campaign uses split screen during play and a shared view for cutscenes. Player 1 controls the route, pauses and retries. Other pilots can reconnect and rejoin after a knockout. For keyboard or touch plus gamepads, choose **Keyboard or touch only** for Player 1 so the first gamepad controls Player 2.
+
+All ten browser pilots are available in each campaign. Bill and Katt fly their original fighters and Vitzy flies her custom Bill-derived fighter. Story dialogue uses the selected crew names. The Reverse cartridge supports Wolf, Krystal, Kami, Panther, Bill, Katt and Vitzy. Its co-op entry remains under **Versus**.
 
 New visits start with **Original campaign** and **ROM (.z64)** selected. Saved campaign choices are retained. Choose a download format, then use **Download**; the in-game download button uses the same choice:
 
 - **ROM (.z64)** reconstructs a cartridge image locally from the supplied base ROM. With the original co-op build included, one ROM offers **Main Game** for the original solo story and **Versus → Co-op Campaign** for 2–4 local players. Co-op requires an Expansion Pak or 8 MiB emulator setting. The Original cartridge uses all ten pilots in Main Game. Choose the four slots before downloading, or change the crew on the browser title screen and use the in-game download button. The title models, cockpit heads, radio portraits and name cards follow that lineup. Set the emulator to 8 MiB or install an Expansion Pak for the selected 3D models. Reverse includes the selected co-op pilot preset and requires 8 MiB RAM. The custom forward campaign currently requires the native browser engine.
-- **Browser Edition Download (.zip)** includes the browser engine and a Python 3 localhost launcher, preserving the selected campaign and pilots. Unpack it and run `python3 start.py`. Original and Custom use separate browser save keys. Reverse browser play loads EmulatorJS 4.2.3 from its CDN and requires an internet connection. This ZIP is the local browser player, not a standalone native executable.
+- **Browser Edition Download (.zip)** includes the browser engine and a Python 3 localhost launcher, preserving the selected campaign and pilots. Unpack it and run `python3 start.py`. Each campaign has its own browser save. All three work without a remote emulator download.
 - **Starship mod** packages the separate `.o2r` asset mod with character credits, installation instructions and a pilot preset. It excludes the base archive, ROM and executable. An O2R does not install custom campaign code or interactive character selection into stock Starship; those features require the matching engine. The preset instructions explain how to apply the settings in that build.
+
+For a browser-only rebuild, retain the published cartridge downloads by passing a checkout of the current Pages site. The exporter checks both patch hashes and their base and target metadata. Fresh local cartridge builds take precedence.
+
+```sh
+python3 tools/wasm/run.py public
+python3 tools/wasm/export_site.py --cartridge-site ../previous-pages
+python3 tools/wasm/check-native-campaigns.py
+node --test tools/wasm/web/*.test.mjs
+```
+
+The native tests use synthetic course records and simulated pilot updates. Before publishing, play through the Venom transition, both map exits, Titania vehicle selection and Corneria ending with an actual US v1.1 ROM. Check split-screen input, rejoining, pause, and both forward campaigns.
 
 To include the Reverse ROM in an exported site, pass its path and keep its matching build report beside it:
 
@@ -33,7 +46,7 @@ The exporter links the selected crew from the same verified asset recipe used by
 Run the campaign/download check against the actual exported site:
 
 ```sh
-node tools/wasm/check-campaign-options.mjs --site-dir build/wasm/site --rom '/path/to/base.z64' --output build/campaign-choice/browser-check --emulator
+node tools/wasm/check-campaign-options.mjs --site-dir build/wasm/site --rom '/path/to/base.z64' --output build/campaign-choice/browser-check
 ```
 
 ## Crew roster
@@ -108,7 +121,7 @@ See [character integration](../assets/characters/INTEGRATION.md), [the WASM buil
 
 ## Play and save
 
-The N64 controller supports a proportional stick, A, B, Start, L, R, Z, a D-pad, and four C buttons. Keyboard controls and standard gamepads also work. In the Original and Custom browser campaigns, tap the game screen and press a gamepad button. **Controller captured** confirms the game has focus and can read the controller. Android handles system shortcuts such as Home. Touch gestures and **Enable sound** resume suspended audio.
+The N64 controller supports a proportional stick, A, B, Start, L, R, Z, a D-pad, and four C buttons. Keyboard controls and standard gamepads also work. In all browser campaigns, tap the game screen and press a gamepad button. **Controller captured** confirms the game has focus and can read the controller. Android handles system shortcuts such as Home. Touch gestures and **Enable sound** resume suspended audio.
 
 ### Play offline on this device
 
@@ -116,7 +129,7 @@ The N64 controller supports a proportional stick, A, B, Start, L, R, Z, a D-pad,
 2. Select **Save for offline** and wait for **Saved on this device**.
 3. Reopen the same address in the same browser profile and select **Play**. You can switch between the campaigns available when you saved the copy.
 
-The offline copy includes the prepared game and the installed campaign players, including Reverse when the site offers it. Select **Remove offline copy** to free its browser storage. Clearing the site's browser data also removes the offline copy.
+The offline copy includes the prepared game and the shared Starship player. Select **Remove offline copy** to free its browser storage. Clearing the site's browser data also removes the offline copy.
 
 Game saves persist in this browser for the site's address. The WASM player keeps a separate save from the legacy emulator. Choosing another ROM after reloading does not clear the WASM save. The runtime accepts a 512-byte native Starship save through its developer file picker. Browser storage restrictions can prevent persistence; the player reports that failure.
 

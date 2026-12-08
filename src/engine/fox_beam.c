@@ -1,4 +1,6 @@
 #include "global.h"
+#include "campaign_coop.h"
+#include "venom_mission.h"
 #include "lock_on.h"
 #include "bolse_station.h"
 #include "assets/vitzy_fighter.h"
@@ -699,7 +701,7 @@ void PlayerShot_ApplyDamageToActor(PlayerShot* shot, Actor* actor, s32 hitIndex)
             }
         }
     }
-    actor->dmgSource = shot->sourceId + 1;
+    actor->dmgSource = Coop_Enabled() && (u32)shot->sourceId < 4 ? 1 : shot->sourceId + 1;
     actor->hitPos.x = shot->obj.pos.x;
     actor->hitPos.y = shot->obj.pos.y;
     actor->hitPos.z = shot->obj.pos.z;
@@ -809,14 +811,14 @@ void PlayerShot_CollisionCheck(PlayerShot* shot) {
                         if (actor->info.unk_16 != 0) {
                             if (actor->obj.id == OBJ_ACTOR_ALLRANGE) {
                                 if ((actor->aiType >= AI360_WOLF) && (actor->aiType < AI360_ENEMY) &&
-                                    (((gCurrentLevel == LEVEL_VENOM_2) &&
+                                    (((ActorAllRange_UsesAdvancedRivalAI()) &&
                                       (shot->sourceId <= NPC_SHOT_ID + AI360_PEPPY)) ||
-                                     ((gCurrentLevel != LEVEL_VENOM_2) && (shot->sourceId == AI360_FOX))) &&
+                                     ((!ActorAllRange_UsesAdvancedRivalAI()) && (shot->sourceId == AI360_FOX))) &&
                                     (shot->obj.id != PLAYERSHOT_LOCK_ON) &&
                                     (fabsf(actor->obj.pos.x - shot->obj.pos.x) < 500.0f) &&
                                     (fabsf(actor->obj.pos.y - shot->obj.pos.y) < 300.0f) &&
                                     (fabsf(actor->obj.pos.z - shot->obj.pos.z) < 500.0f)) {
-                                    if (gCurrentLevel == LEVEL_VENOM_2) {
+                                    if (ActorAllRange_UsesAdvancedRivalAI()) {
                                         actor->iwork[17] = 1;
                                     } else if (Rand_ZeroOne() < 0.1f) {
                                         actor->iwork[17] = 1;
@@ -858,7 +860,7 @@ void PlayerShot_CollisionCheck(PlayerShot* shot) {
                     test.y = test.x;
                 }
                 test.z = test.x;
-                if ((i != shot->sourceId) && !Bolse_StationIsFriendlyShot(shot) &&
+                if (!(Coop_Enabled() && (u32)shot->sourceId < 4) && (i != shot->sourceId) && !Bolse_StationIsFriendlyShot(shot) &&
                     ((player->state == PLAYERSTATE_ACTIVE) || (player->state == PLAYERSTATE_DOWN)) &&
                     (fabsf(player->trueZpos - shot->obj.pos.z) < test.z) &&
                     (fabsf(player->pos.x - shot->obj.pos.x) < test.x) &&
@@ -1130,6 +1132,7 @@ static void PlayerShot_DrawStrikerLaser(void) {
 }
 
 void PlayerShot_DrawLaser(PlayerShot* shot) {
+    if (VenomMission_DrawEnemyLaser(shot)) return;
     if (Bolse_StationIsFriendlyShot(shot)) {
         PlayerShot_DrawStrikerLaser();
         return;
@@ -1141,7 +1144,7 @@ void PlayerShot_DrawLaser(PlayerShot* shot) {
     Gfx* dList;
 
     dList = (Player_IsVitzy(shot->sourceId) && (shot->unk_58 == 0)) ? (Gfx*) gVitzyLaserDL : D_101AED0;
-    if (gCamCount < 4) {
+    if (gCamCount < 4 || (Coop_Enabled() && (u32)shot->sourceId >= 4)) {
         RCP_SetupDL_21();
         twinLaserSeparation = 9.0f;
         if ((shot->unk_58 == 0) || ((gCurrentLevel == LEVEL_METEO) && (gPlayer[0].state == PLAYERSTATE_LEVEL_INTRO))) {
@@ -1236,7 +1239,10 @@ void PlayerShot_DrawLaser(PlayerShot* shot) {
         }
     } else {
         RCP_SetupDL_64();
-        switch (shot->sourceId) {
+        if (Coop_Enabled()) {
+            const u8* color = Coop_Color(shot->sourceId);
+            gDPSetPrimColor(gMasterDisp++, 0, 0, color[0], color[1], color[2], 255);
+        } else switch (shot->sourceId) {
             case 0:
                 gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 32, 255);
                 break;
@@ -1821,7 +1827,7 @@ void PlayerShot_SearchLockOnTarget(PlayerShot* shot) {
     } else {
         bool rapidFire = CVarGetInteger("gRapidFire", 0) == 1;
         if ((shot->obj.pos.y < gGroundHeight) || PlayerShot_FindLockTarget(shot) ||
-            (!(gControllerHold[gMainController].button & A_BUTTON) ^ rapidFire) || (shot->timer == 0)) {
+            (!(gControllerHold[Coop_Enabled() && (u32)shot->sourceId < 4 ? shot->sourceId : gMainController].button & A_BUTTON) ^ rapidFire) || (shot->timer == 0)) {
             Object_Kill(&shot->obj, shot->sfxSource);
         }
     }
@@ -1982,14 +1988,14 @@ void PlayerShot_ApplyExplosionDamage(PlayerShot* shot, s32 damage) {
                     (actor->obj.id == OBJ_ACTOR_CO_MOLE_MISSILE)) {
                     actor->dmgType = DMG_EXPLOSION;
                     actor->dmgPart = 0;
-                    actor->dmgSource = shot->sourceId + 1;
+                    actor->dmgSource = Coop_Enabled() && (u32)shot->sourceId < 4 ? 1 : shot->sourceId + 1;
                     actor->damage = damage;
 
                     if (actor->info.bonus != 0) {
                         shot->bonus++;
                     }
                 } else if ((actor->obj.id == OBJ_ACTOR_EVENT) && (actor->scale >= 0.5f) && (damage > 30)) {
-                    actor->dmgSource = shot->sourceId + 1;
+                    actor->dmgSource = Coop_Enabled() && (u32)shot->sourceId < 4 ? 1 : shot->sourceId + 1;
                     actor->vel.x = dx * 0.03f;
                     actor->vel.y = dy * 0.03f;
                     actor->vel.z = dz * 0.03f;
@@ -2004,7 +2010,7 @@ void PlayerShot_ApplyExplosionDamage(PlayerShot* shot, s32 damage) {
                 } else {
                     actor->dmgType = DMG_EXPLOSION;
                     actor->dmgPart = 0;
-                    actor->dmgSource = shot->sourceId + 1;
+                    actor->dmgSource = Coop_Enabled() && (u32)shot->sourceId < 4 ? 1 : shot->sourceId + 1;
                     actor->damage = damage;
                     if (actor->info.bonus != 0) {
                         shot->bonus++;
@@ -2104,7 +2110,7 @@ void PlayerShot_UpdateBomb(PlayerShot* shot) {
                         break;
                     }
                 } else {
-                    if (gControllerPress[gMainController].button & gBombButton[shot->sourceId]) {
+                    if (gControllerPress[Coop_Enabled() ? shot->sourceId : gMainController].button & gBombButton[shot->sourceId]) {
                         PlayerShot_ExplodeBomb(shot);
                         break;
                     }

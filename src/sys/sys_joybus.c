@@ -2,7 +2,7 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
-extern void Wasm_ReadController(OSContPad* pad);
+extern void Wasm_ReadController(int slot, OSContPad* pad);
 #endif
 
 OSContPad gControllerHold[4];
@@ -71,7 +71,11 @@ void Controller_UpdateInput(void) {
     s32 i;
 
     for (i = 0; i < 4; i++) {
+#ifdef __EMSCRIPTEN__
+        gControllerPlugged[i] = !sNextController[i].err_no;
+#else
         gControllerPlugged[i] = osContGetStatus(i);
+#endif
         if ((gControllerPlugged[i] == 1) && (sNextController[i].err_no == 0)) {
             sPrevController[i] = gControllerHold[i];
             gControllerHold[i] = sNextController[i];
@@ -99,7 +103,7 @@ void Controller_ReadData(void) {
         osContStartReadData(&gSerialEventQueue);
         osContGetReadData(sNextController);
 #ifdef __EMSCRIPTEN__
-        Wasm_ReadController(&sNextController[0]);
+        for (i = 0; i < 4; ++i) Wasm_ReadController(i, &sNextController[i]);
 #endif
     }
 }

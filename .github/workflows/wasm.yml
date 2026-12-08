@@ -39,7 +39,7 @@ jobs:
       - name: Test archive and mod preparation
         run: |
           python3 -m unittest discover -s tools/wasm -p 'test_*.py' -v
-          node --test tools/wasm/web/zip.test.mjs browser/rom-file.test.mjs browser/rom-patch.test.mjs
+          node --test tools/wasm/web/*.test.mjs browser/rom-file.test.mjs browser/rom-patch.test.mjs
       - name: Install pinned toolchain
         run: python3 tools/wasm/run.py bootstrap
       - name: Cross-build and verify dependencies
@@ -48,6 +48,20 @@ jobs:
           python3 tools/wasm/run.py dependency-probe
       - name: Build ROM-free browser package
         run: python3 tools/wasm/run.py public
+      - name: Test compiled campaign logic
+        run: python3 tools/wasm/check-native-campaigns.py
+      - name: Read published cartridge patches
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: published-cartridges
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /site.json
+            /rom/*.patch.json
+      - name: Preserve both N64 downloads
+        run: python3 tools/wasm/export_site.py --cartridge-site published-cartridges
       - name: Upload browser builder
         uses: actions/upload-artifact@v4
         with:

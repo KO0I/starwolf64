@@ -4,6 +4,7 @@
  * Description: Starfox Map Handler
  */
 
+#include "campaign.h"
 #include "mods.h"
 #include "global.h"
 #include "finale.h"
@@ -15,6 +16,7 @@
 #include "prevent_bss_reordering2.h"
 // #include "prevent_bss_reordering3.h"
 #include "assets/ast_map.h"
+#include "assets/ast_venom_1.h"
 #include "assets/ast_text.h"
 #include "assets/ast_font_3d.h"
 #include "port/interpolation/FrameInterpolation.h"
@@ -408,12 +410,13 @@ PlanetId sPlanetList[] = {
 
 Gfx* sExplosionAnimDLs[4] = { aMapExplosion1DL, aMapExplosion2DL, aMapExplosion3DL, aMapExplosion4DL };
 
-TitleCard sPlanetNameCards[14] = {
+TitleCard sPlanetNameCards[15] = {
     { D_MAP_6007B90, 128, 28, 95.0f }, { D_MAP_60030D0, 96, 28, 110.0f },  { D_MAP_60131A0, 176, 12, 73.0f },
     { D_MAP_6009AD0, 168, 28, 77.0f }, { D_MAP_600B9B0, 168, 28, 74.0f },  { D_MAP_6001C80, 96, 13, 106.0f },
     { D_MAP_6011660, 176, 12, 75.0f }, { D_MAP_6010010, 112, 13, 109.0f }, { D_MAP_6017640, 112, 28, 101.0f },
     { D_MAP_6015CE0, 96, 28, 108.0f }, { D_MAP_600E210, 160, 28, 78.0f },  { D_MAP_6014360, 176, 12, 73.0f },
     { D_MAP_6004AC0, 168, 19, 72.0f }, { D_MAP_6006320, 104, 28, 105.0f },
+    { aVe1TitleCardTex, 128, 28, 96.0f },
 };
 
 TitleCard sPlanetTitleCards[] = {
@@ -483,6 +486,63 @@ PlanetPath sPaths[24] = {
     { PL_WARP_YLW, PLANET_METEO, PLANET_KATINA, 5, 0, 0, 0 },
     { PL_WARP_RED, PLANET_SECTOR_X, PLANET_SECTOR_Z, 10, 0, 0, 0 },
 };
+
+static s32 Map_GetRouteCount(PlanetId planet) {
+    s32 count = 0;
+    for (s32 i = 0; i < ARRAY_COUNT(sPaths); i++) {
+        if (sPaths[i].start == planet) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static bool Map_PathIsWarp(s32 path) {
+    if (!Campaign_IsReverse()) return sPrevMissionStatus == MISSION_WARP;
+    return (sPaths[path].type == PL_WARP_YLW) || (sPaths[path].type == PL_WARP_RED);
+}
+
+static bool Map_HasRouteChoice(void) {
+    if (!Campaign_IsReverse()) return sPrevMissionStatus != MISSION_COMPLETE;
+    return (sPrevPlanetId != PLANET_NONE) && (Map_GetRouteCount(sPrevPlanetId) > 1);
+}
+
+static s32 Map_NextRouteId(PlanetId planet, s32 previousPath) {
+    for (s32 step = 1; step <= ARRAY_COUNT(sPaths); step++) {
+        s32 path = (previousPath + step) % ARRAY_COUNT(sPaths);
+        if (sPaths[path].start == planet) {
+            return path;
+        }
+    }
+    return ARRAY_COUNT(sPaths);
+}
+
+static s32 Map_DefaultRouteId(PlanetId planet, MissionStatus status) {
+    s32 first = Map_NextRouteId(planet, -1);
+    if (planet == PLANET_VENOM) {
+        return first;
+    }
+    if (status == MISSION_WARP) {
+        for (s32 i = 0; i < ARRAY_COUNT(sPaths); i++) {
+            if ((sPaths[i].start == planet) && Map_PathIsWarp(i)) {
+                return i;
+            }
+        }
+    }
+    if ((status == MISSION_ACCOMPLISHED) && (Map_GetRouteCount(planet) > 1)) {
+        return Map_NextRouteId(planet, first);
+    }
+    return first;
+}
+
+static void Map_PreviewRoutes(PlanetId planet, bool visible) {
+    for (s32 i = 0; i < ARRAY_COUNT(sPaths); i++) {
+        if (sPaths[i].start == planet) {
+            gPlanetPathStatus[i] = visible ? 1 : 0;
+            sPaths[i].alpha = visible ? 255 : 0;
+        }
+    }
+}
 
 f32 D_menu_801AFFB8[] = {
     90.0f, 170.0f, 130.0f, 100.0f, 100.0f, 100.0f, 80.0f, 80.0f, 80.0f, 150.0f, 80.0f, 80.0f, 80.0f, 270.0f, 250.0f,
@@ -1277,7 +1337,21 @@ void Map_Main(void) {
     }
 }
 
+static void Map_SetDirection(bool reverse) {
+    // Keep path IDs, colors and warp lengths stable across retries and map visits.
+    static bool reversed;
+    if (reversed != reverse) {
+        for (s32 i = 0; i < ARRAY_COUNT(sPaths); ++i) {
+            PlanetId start = sPaths[i].start;
+            sPaths[i].start = sPaths[i].end;
+            sPaths[i].end = start;
+        }
+        reversed = reverse;
+    }
+}
+
 void Map_Setup(void) {
+    Map_SetDirection(Campaign_IsReverse());
     s32 i;
     s32 j;
 
@@ -1332,12 +1406,21 @@ void Map_Setup(void) {
     sMapCamUpX = 0.0f;
     sMapCamUpY = 1.0f;
     sMapCamUpZ = 0.0f;
-    sMapCamAtX = -150.55215f;
+    if (Campaign_IsReverse()) {
+        sMapCamAtX = 150.55215f;
+    } else {
+        sMapCamAtX = -150.55215f;
+    }
     sMapCamAtY = -489.68f;
     sMapCamAtZ = 0.0f;
     D_menu_801CDA0C = -42.750008f;
-    D_menu_801CDA10 = -9.849999f;
-    D_menu_801CDA14 = 3375.0f; // 15^3
+    if (Campaign_IsReverse()) {
+        D_menu_801CDA10 = 170.150001f;
+        D_menu_801CDA14 = 4500.0f;
+    } else {
+        D_menu_801CDA10 = -9.849999f;
+        D_menu_801CDA14 = 3375.0f; // 15^3
+    }
     D_menu_801CDA18 = 0.0f;
     D_menu_801CDA1C = 0.0f;
 
@@ -1489,18 +1572,28 @@ void Map_Setup_Play(void) {
 
     Map_CurrentPlanet_SetAlpha();
 
-    switch (sPrevMissionStatus) {
-        case MISSION_COMPLETE:
-            sNextPlanetId = sPlanets[sCurrentPlanetId].dest1;
-            break;
+    if (Campaign_IsReverse()) {
+        s32 route = Map_DefaultRouteId(sCurrentPlanetId, sPrevMissionStatus);
+        if (route >= ARRAY_COUNT(sPaths)) {
+            // Corneria has no outbound edge in the reverse campaign.
+            gNextGameState = GSTATE_ENDING;
+            return;
+        }
+        sNextPlanetId = sPaths[route].end;
+    } else {
+        switch (sPrevMissionStatus) {
+            case MISSION_COMPLETE:
+                sNextPlanetId = sPlanets[sCurrentPlanetId].dest1;
+                break;
 
-        case MISSION_ACCOMPLISHED:
-            sNextPlanetId = sPlanets[sCurrentPlanetId].dest2;
-            break;
+            case MISSION_ACCOMPLISHED:
+                sNextPlanetId = sPlanets[sCurrentPlanetId].dest2;
+                break;
 
-        case MISSION_WARP:
-            sNextPlanetId = sPlanets[sCurrentPlanetId].warp;
-            break;
+            case MISSION_WARP:
+                sNextPlanetId = sPlanets[sCurrentPlanetId].warp;
+                break;
+        }
     }
 
     gMissionNumber++;
@@ -1613,13 +1706,21 @@ void Map_Setup_Menu(void) {
         gMissionTeamStatus[i] = 0x00FFFFFF;
     }
 
-    gMissionPlanet[0] = PLANET_CORNERIA;
+    if (Campaign_IsReverse()) {
+        gMissionPlanet[0] = PLANET_VENOM;
+    } else {
+        gMissionPlanet[0] = PLANET_CORNERIA;
+    }
     gMissionPlanet[1] = PLANET_NONE;
     gMissionPlanet[2] = PLANET_NONE;
     gMissionPlanet[3] = PLANET_NONE;
     gMissionPlanet[4] = PLANET_NONE;
     gMissionPlanet[5] = PLANET_NONE;
-    gMissionPlanet[6] = PLANET_VENOM;
+    if (Campaign_IsReverse()) {
+        gMissionPlanet[6] = PLANET_NONE;
+    } else {
+        gMissionPlanet[6] = PLANET_VENOM;
+    }
 
     for (i = 0; i < ARRAY_COUNT(sPaths); i++) {
         sPaths[i].alpha = 255;
@@ -1627,18 +1728,30 @@ void Map_Setup_Menu(void) {
 
     Multilock_Reset();
     gMissionNumber = 0;
-    gCurrentLevel = LEVEL_CORNERIA;
+    if (Campaign_IsReverse()) {
+        gCurrentLevel = LEVEL_VENOM_2;
+    } else {
+        gCurrentLevel = LEVEL_CORNERIA;
+    }
 
-    sCurrentPlanetId = PLANET_CORNERIA;
+    if (Campaign_IsReverse()) {
+        sCurrentPlanetId = PLANET_VENOM;
+    } else {
+        sCurrentPlanetId = PLANET_CORNERIA;
+    }
     D_menu_801CEA9C = 0.0f;
     D_menu_801CD9B0 = 0.002f;
     D_menu_801CD9B4 = 0.01f;
     sMapState = MAP_PROLOGUE;
 
-    path1 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest1);
-    path2 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest2);
-    gPlanetPathStatus[path1] = 1;
-    gPlanetPathStatus[path2] = 1;
+    if (Campaign_IsReverse()) {
+        Map_PreviewRoutes(sCurrentPlanetId, true);
+    } else {
+        path1 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest1);
+        path2 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest2);
+        gPlanetPathStatus[path1] = 1;
+        gPlanetPathStatus[path2] = 1;
+    }
 }
 
 void Map_PathStatus_Setup(void) {
@@ -2798,13 +2911,22 @@ void Map_801A281C(void) {
     D_menu_801CEEE8[5].y = D_menu_801CEEE8[4].y = D_menu_801CEEE8[3].y = D_menu_801CEEE8[2].y;
     D_menu_801CEEE8[5].z = D_menu_801CEEE8[4].z = D_menu_801CEEE8[3].z = D_menu_801CEEE8[2].z;
 
-    D_menu_801CEF58[7].x = D_menu_801CEF58[6].x = -150.55215f;
+    if (Campaign_IsReverse()) {
+        D_menu_801CEF58[7].x = D_menu_801CEF58[6].x = 150.55215f;
+    } else {
+        D_menu_801CEF58[7].x = D_menu_801CEF58[6].x = -150.55215f;
+    }
     D_menu_801CEF58[7].y = D_menu_801CEF58[6].y = -489.68f;
     D_menu_801CEF58[7].z = D_menu_801CEF58[6].z = 0.0f;
 
     D_menu_801CDA0C = -42.750008f;
-    D_menu_801CDA10 = -9.849999f;
-    D_menu_801CDA14 = 3375.0f; // 15^3
+    if (Campaign_IsReverse()) {
+        D_menu_801CDA10 = 170.150001f;
+        D_menu_801CDA14 = 4500.0f;
+    } else {
+        D_menu_801CDA10 = -9.849999f;
+        D_menu_801CDA14 = 3375.0f; // 15^3
+    }
 
     Map_SetCamRot(D_menu_801CEF58[6].x, D_menu_801CEF58[6].y, D_menu_801CEF58[6].z, &D_menu_801CEEE8[6].x,
                   &D_menu_801CEEE8[6].y, &D_menu_801CEEE8[6].z, D_menu_801CDA14, D_menu_801CDA0C, D_menu_801CDA10);
@@ -2815,7 +2937,7 @@ void Map_801A281C(void) {
 
     D_menu_801CEECC = Map_GetPathId(sCurrentPlanetId, sNextPlanetId);
 
-    if (sPrevMissionStatus == MISSION_WARP) {
+    if (Map_PathIsWarp(D_menu_801CEECC)) {
         gPlanetPathStatus[D_menu_801CEECC] = 5;
         sPaths[D_menu_801CEECC].unk_14 = 5;
     } else {
@@ -2941,7 +3063,7 @@ void Map_801A2EB8(void) {
     s32 temp2;
 
     if (D_menu_801CD9C4 == 30) {
-        if (sPrevMissionStatus == MISSION_WARP) {
+        if (Map_PathIsWarp(D_menu_801CEECC)) {
             AUDIO_PLAY_SFX(NA_SE_MAP_ARWING_WARP_DASH, gDefaultSfxSource, 4);
         } else {
             AUDIO_PLAY_SFX(NA_SE_MAP_ARWING_DASH, gDefaultSfxSource, 4);
@@ -3016,7 +3138,7 @@ void Map_801A2EB8(void) {
     }
 
     if ((D_menu_801CEED8 == 5) && (D_menu_801CEEDC == 0.0f)) {
-        if (sPrevMissionStatus != MISSION_WARP) {
+        if (!Map_PathIsWarp(D_menu_801CEECC)) {
             sPaths[D_menu_801CEECC].unk_14 = 2;
             D_menu_801CEEA0 = 0;
             D_menu_801CEEA4 = 100;
@@ -3027,20 +3149,24 @@ void Map_801A2EB8(void) {
 
     if (D_menu_801CEED8 == -1) {
 
-        D_menu_801CEED4 = -1;
-        if (sPlanets[sNextPlanetId].dest1 != PLANET_NONE) {
-            temp1 = Map_GetPathId(sNextPlanetId, sPlanets[sNextPlanetId].dest1);
-            gPlanetPathStatus[temp1] = 1;
-            sPaths[temp1].alpha = 255;
-            D_menu_801CEED4 = temp1;
-        }
+        if (Campaign_IsReverse()) {
+            Map_PreviewRoutes(sNextPlanetId, true);
+        } else {
+            D_menu_801CEED4 = -1;
+            if (sPlanets[sNextPlanetId].dest1 != PLANET_NONE) {
+                temp1 = Map_GetPathId(sNextPlanetId, sPlanets[sNextPlanetId].dest1);
+                gPlanetPathStatus[temp1] = 1;
+                sPaths[temp1].alpha = 255;
+                D_menu_801CEED4 = temp1;
+            }
 
-        D_menu_801CEED0 = -1;
-        if (sPlanets[sNextPlanetId].dest2 != PLANET_NONE) {
-            temp2 = Map_GetPathId(sNextPlanetId, sPlanets[sNextPlanetId].dest2);
-            gPlanetPathStatus[temp2] = 1;
-            sPaths[temp2].alpha = 255;
-            D_menu_801CEED0 = temp2;
+            D_menu_801CEED0 = -1;
+            if (sPlanets[sNextPlanetId].dest2 != PLANET_NONE) {
+                temp2 = Map_GetPathId(sNextPlanetId, sPlanets[sNextPlanetId].dest2);
+                gPlanetPathStatus[temp2] = 1;
+                sPaths[temp2].alpha = 255;
+                D_menu_801CEED0 = temp2;
+            }
         }
         sMapTimer3 = 50;
         D_menu_801CD94C++;
@@ -3536,7 +3662,7 @@ void Map_PathChange_Update(void) {
                 sRestartLevelStates = 0;
 
                 var_a0 = D_menu_801CEFDC;
-                if (sPrevMissionStatus != MISSION_COMPLETE) {
+                if (Map_HasRouteChoice()) {
                     var_a0 += 2;
                 }
 
@@ -3583,7 +3709,7 @@ void Map_PathChange_Input(void) {
 
     if (Map_Input_CursorY() != 0) {
         D_menu_801CEFE8[D_menu_801CEFDC] = 255.0f;
-        if (sPrevMissionStatus != MISSION_COMPLETE) {
+        if (Map_HasRouteChoice()) {
             if (D_menu_801CEFD4 < 0) {
                 D_menu_801CEFDC++;
                 if (D_menu_801CEFDC >= 3) {
@@ -3619,8 +3745,8 @@ void Map_PathChange_Input(void) {
         AUDIO_PLAY_SFX(NA_SE_DECIDE, gDefaultSfxSource, 4);
         D_menu_801CF000[D_menu_801CEFDC] = 10;
 
-        if (((sPrevMissionStatus != MISSION_COMPLETE) && (D_menu_801CEFDC == 2)) ||
-            ((sPrevMissionStatus == MISSION_COMPLETE) && (D_menu_801CEFDC == 1))) {
+        if ((Map_HasRouteChoice() && (D_menu_801CEFDC == 2)) ||
+            (!Map_HasRouteChoice() && (D_menu_801CEFDC == 1))) {
             D_menu_801CEFD0 = true;
             D_menu_801CF00C = 10;
         }
@@ -3658,22 +3784,26 @@ void Map_RetryCourse(void) {
     gLaserStrength[gPlayerNum] = 0;
     gBombCount[gPlayerNum] = 3;
 
-    if (sPlanets[sCurrentPlanetId].dest1 != PLANET_NONE) {
-        temp2 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest1);
-        gPlanetPathStatus[temp2] = 0;
-        sPaths[temp2].alpha = 0;
-    }
+    if (Campaign_IsReverse()) {
+        Map_PreviewRoutes(sCurrentPlanetId, false);
+    } else {
+        if (sPlanets[sCurrentPlanetId].dest1 != PLANET_NONE) {
+            temp2 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest1);
+            gPlanetPathStatus[temp2] = 0;
+            sPaths[temp2].alpha = 0;
+        }
 
-    if (sPlanets[sCurrentPlanetId].dest2 != PLANET_NONE) {
-        temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest2);
-        gPlanetPathStatus[temp] = 0;
-        sPaths[temp].alpha = 0;
-    }
+        if (sPlanets[sCurrentPlanetId].dest2 != PLANET_NONE) {
+            temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest2);
+            gPlanetPathStatus[temp] = 0;
+            sPaths[temp].alpha = 0;
+        }
 
-    if (sPlanets[sCurrentPlanetId].warp != PLANET_NONE) {
-        temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].warp);
-        gPlanetPathStatus[temp] = 0;
-        sPaths[temp].alpha = 0;
+        if (sPlanets[sCurrentPlanetId].warp != PLANET_NONE) {
+            temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].warp);
+            gPlanetPathStatus[temp] = 0;
+            sPaths[temp].alpha = 0;
+        }
     }
 
     sPaths[D_menu_801CEECC].unk_14 = 0;
@@ -3694,67 +3824,78 @@ void Map_RetryCourse(void) {
 
     sCurrentPlanetId = sPrevPlanetId;
 
-    if (sPlanets[sCurrentPlanetId].dest1 != PLANET_NONE) {
-        temp2 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest1);
-        gPlanetPathStatus[temp2] = 1;
-        sPaths[temp2].alpha = 255;
-    }
+    if (Campaign_IsReverse()) {
+        Map_PreviewRoutes(sCurrentPlanetId, true);
+    } else {
+        if (sPlanets[sCurrentPlanetId].dest1 != PLANET_NONE) {
+            temp2 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest1);
+            gPlanetPathStatus[temp2] = 1;
+            sPaths[temp2].alpha = 255;
+        }
 
-    if (sPlanets[sCurrentPlanetId].dest2 != PLANET_NONE) {
-        temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest2);
-        gPlanetPathStatus[temp] = 1;
-        sPaths[temp].alpha = 255;
-    }
+        if (sPlanets[sCurrentPlanetId].dest2 != PLANET_NONE) {
+            temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest2);
+            gPlanetPathStatus[temp] = 1;
+            sPaths[temp].alpha = 255;
+        }
 
-    if (sPlanets[sCurrentPlanetId].warp != PLANET_NONE) {
-        temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].warp);
-        gPlanetPathStatus[temp] = 0;
-        sPaths[temp].alpha = 0;
+        if (sPlanets[sCurrentPlanetId].warp != PLANET_NONE) {
+            temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].warp);
+            gPlanetPathStatus[temp] = 0;
+            sPaths[temp].alpha = 0;
+        }
     }
 
     Map_CurrentLevel_Setup();
 }
 
 void Map_ChangePath(void) {
-    s32 temp;
-    s32 temp2;
+    s32 temp, temp2;
+    if (Campaign_IsReverse()) {
+        Map_PreviewRoutes(sCurrentPlanetId, false);
+    } else {
+        D_menu_801CEFD8 ^= 1;
 
-    D_menu_801CEFD8 ^= 1;
+        if (sPlanets[sCurrentPlanetId].dest1 != PLANET_NONE) {
+            temp2 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest1);
+            gPlanetPathStatus[temp2] = 0;
+            sPaths[temp2].alpha = 0;
+        }
 
-    if (sPlanets[sCurrentPlanetId].dest1 != PLANET_NONE) {
-        temp2 = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest1);
-        gPlanetPathStatus[temp2] = 0;
-        sPaths[temp2].alpha = 0;
+        if (sPlanets[sCurrentPlanetId].dest2 != PLANET_NONE) {
+            temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest2);
+            gPlanetPathStatus[temp] = 0;
+            sPaths[temp].alpha = 0;
+        }
+
     }
-
-    if (sPlanets[sCurrentPlanetId].dest2 != PLANET_NONE) {
-        temp = Map_GetPathId(sCurrentPlanetId, sPlanets[sCurrentPlanetId].dest2);
-        gPlanetPathStatus[temp] = 0;
-        sPaths[temp].alpha = 0;
-    }
-
     gPlanetPathStatus[D_menu_801CEECC] = 0;
 
     sPaths[D_menu_801CEECC].alpha = 0;
     sPaths[D_menu_801CEECC].unk_14 = 0;
 
     sCurrentPlanetId = sPrevPlanetId;
+    if (Campaign_IsReverse()) {
+        D_menu_801CEECC = Map_NextRouteId(sCurrentPlanetId, D_menu_801CEECC);
+        sNextPlanetId = sPaths[D_menu_801CEECC].end;
+    } else {
 
-    if (!D_menu_801CEFD8) {
-        sNextPlanetId = sPlanets[sCurrentPlanetId].dest1;
-    } else if (sPrevMissionStatus != MISSION_WARP) {
-        if (sPlanets[sCurrentPlanetId].dest2 != PLANET_NONE) {
-            sNextPlanetId = sPlanets[sCurrentPlanetId].dest2;
+        if (!D_menu_801CEFD8) {
+            sNextPlanetId = sPlanets[sCurrentPlanetId].dest1;
+        } else if (sPrevMissionStatus != MISSION_WARP) {
+            if (sPlanets[sCurrentPlanetId].dest2 != PLANET_NONE) {
+                sNextPlanetId = sPlanets[sCurrentPlanetId].dest2;
+            } else {
+                sNextPlanetId = sPlanets[sCurrentPlanetId].dest1;
+            }
+        } else if (sPlanets[sCurrentPlanetId].warp != PLANET_NONE) {
+            sNextPlanetId = sPlanets[sCurrentPlanetId].warp;
         } else {
             sNextPlanetId = sPlanets[sCurrentPlanetId].dest1;
         }
-    } else if (sPlanets[sCurrentPlanetId].warp != PLANET_NONE) {
-        sNextPlanetId = sPlanets[sCurrentPlanetId].warp;
-    } else {
-        sNextPlanetId = sPlanets[sCurrentPlanetId].dest1;
-    }
 
-    D_menu_801CEECC = Map_GetPathId(sCurrentPlanetId, sNextPlanetId);
+        D_menu_801CEECC = Map_GetPathId(sCurrentPlanetId, sNextPlanetId);
+    }
 
     sPaths[D_menu_801CEECC].alpha = 255;
 
@@ -3777,16 +3918,20 @@ void Map_ChangePath(void) {
 
     Map_CurrentLevel_Setup();
 
-    if (sPlanets[sNextPlanetId].dest1 != PLANET_NONE) {
-        temp2 = Map_GetPathId(sNextPlanetId, sPlanets[sNextPlanetId].dest1);
-        gPlanetPathStatus[temp2] = 1;
-        sPaths[temp2].alpha = 255;
-    }
+    if (Campaign_IsReverse()) {
+        Map_PreviewRoutes(sNextPlanetId, true);
+    } else {
+        if (sPlanets[sNextPlanetId].dest1 != PLANET_NONE) {
+            temp2 = Map_GetPathId(sNextPlanetId, sPlanets[sNextPlanetId].dest1);
+            gPlanetPathStatus[temp2] = 1;
+            sPaths[temp2].alpha = 255;
+        }
 
-    if (sPlanets[sNextPlanetId].dest2 != PLANET_NONE) {
-        temp = Map_GetPathId(sNextPlanetId, sPlanets[sNextPlanetId].dest2);
-        gPlanetPathStatus[temp] = 1;
-        sPaths[temp].alpha = 255;
+        if (sPlanets[sNextPlanetId].dest2 != PLANET_NONE) {
+            temp = Map_GetPathId(sNextPlanetId, sPlanets[sNextPlanetId].dest2);
+            gPlanetPathStatus[temp] = 1;
+            sPaths[temp].alpha = 255;
+        }
     }
 }
 
@@ -3852,7 +3997,7 @@ void Map_PathChange_DrawOptions(void) {
     }
 
     optionBgScaleIdx = 1;
-    if (sPrevMissionStatus == MISSION_COMPLETE) {
+    if (!Map_HasRouteChoice()) {
         optionBgScaleIdx = 0;
     }
 
@@ -3882,7 +4027,7 @@ void Map_PathChange_DrawOptions(void) {
     z = 24.0f;
     colorIndex++;
 
-    if (sPrevMissionStatus != MISSION_COMPLETE) {
+    if (Map_HasRouteChoice()) {
         mask = 0xFFFFFFFF;
         if (D_menu_801CF000[colorIndex] != 0) {
             mask = 0x00000001;
@@ -4043,6 +4188,11 @@ void Map_LevelStart_Update(void) {
 
 void Map_LevelStart_AudioSpecSetup(LevelId level) {
     switch (level) {
+        case LEVEL_VENOM_1:
+        case LEVEL_VENOM_2:
+            AUDIO_SET_SPEC(SFXCHAN_0, AUDIOSPEC_6);
+            break;
+
         case LEVEL_CORNERIA:
             AUDIO_SET_SPEC(SFXCHAN_0, AUDIOSPEC_CO);
             break;
@@ -4128,6 +4278,10 @@ bool Map_LevelPlayedStatus_Check(PlanetId planet) {
             planetSaveSlot = SAVE_SLOT_SOLAR;
             break;
 
+        case PLANET_VENOM:
+            planetSaveSlot = SAVE_SLOT_VENOM_1;
+            break;
+
         default:
             planetSaveSlot = planet;
             break;
@@ -4199,7 +4353,11 @@ void Map_CurrentLevel_Setup(void) {
             break;
 
         case PLANET_VENOM:
-            gCurrentLevel = LEVEL_VENOM_1;
+            if (Campaign_IsReverse()) {
+                gCurrentLevel = LEVEL_VENOM_2;
+            } else {
+                gCurrentLevel = LEVEL_VENOM_1;
+            }
             break;
 
         case PLANET_SOLAR:
@@ -5445,10 +5603,12 @@ void Map_Wipe_Draw(void) {
     }
 }
 
+static const s32 sPlanetCardIndices[PLANET_MAX] = { 1, 13, 12, 11, 6, 2, 4, 10, 8, 0, 9, 5, 3, 14, 7 };
+
 void Map_TitleCards_Draw(void) {
-    static s32 sMapCurPlanetCards[] = { 1, 13, 12, 11, 6, 2, 4, 10, 8, 0, 9, 5, 3, 7, 7 };
     s32 i;
-    s32 planetCardIdx = sMapCurPlanetCards[sCurrentPlanetId];
+    s32 planetCardIdx = sPlanetCardIndices[sCurrentPlanetId];
+    if (!Campaign_IsReverse() && sCurrentPlanetId == PLANET_VENOM) planetCardIdx = 7;
 
     RCP_SetupDL(&gMasterDisp, SETUPDL_83_OPTIONAL);
 
@@ -5464,13 +5624,18 @@ void Map_TitleCards_Draw(void) {
 }
 
 void Map_801A9A8C(void) {
+    static u8* numbers[] = { aLargeText_1, aLargeText_2, aLargeText_3, aLargeText_4, aLargeText_5, aLargeText_6, aLargeText_7 };
     s32 i;
     s32 planetIdx;
     u8* missionNoTex;
     static f32 sCardXpos[2] = { 91.0f, 207.0f };
     static f32 sCardYpos[2] = { 61.0f, 61.0f };
 
-    switch (gCurrentLevel) {
+    if (Campaign_IsReverse()) {
+        if ((u32)gMissionNumber >= ARRAY_COUNT(numbers)) return;
+        missionNoTex = numbers[gMissionNumber];
+        planetIdx = sPlanetCardIndices[sCurrentPlanetId];
+    } else switch (gCurrentLevel) {
         case LEVEL_CORNERIA:
             missionNoTex = aLargeText_1;
             planetIdx = 0;
@@ -5555,6 +5720,7 @@ void Map_801A9A8C(void) {
     Lib_TextureRect_IA8(&gMasterDisp, sPlanetNameCards[planetIdx].texture, sPlanetNameCards[planetIdx].width,
                         sPlanetNameCards[planetIdx].height, sPlanetNameCards[planetIdx].xPos, 94.0f, 1.0f, 1.0f);
 
+    if (sCurrentPlanetId == PLANET_VENOM && Campaign_IsReverse()) return;
     Lib_TextureRect_IA8(&gMasterDisp, sPlanetTitleCards[planetIdx].texture, sPlanetTitleCards[planetIdx].width,
                         sPlanetTitleCards[planetIdx].height, sPlanetTitleCards[planetIdx].xPos, 140.0f, 1.0f, 1.0f);
 }
@@ -5963,6 +6129,11 @@ void Map_PathPlanetMedal_Draw(f32 x, f32 y, f32 z) {
 }
 
 void Map_BriefingRadio_Setup(void) {
+    if (sBriefingMsg[sCurrentPlanetId][0] == NULL) {
+        D_menu_801CF018 = 7;
+        D_menu_801CD9A0 = false;
+        return;
+    }
     D_menu_801CD940 = 0;
     gRadioMsg = SEGMENTED_TO_VIRTUAL(sBriefingMsg[sCurrentPlanetId][D_menu_801CD940]);
     gRadioMsgRadioId = D_menu_801AF420[D_menu_801CD940];
@@ -5972,6 +6143,9 @@ void Map_BriefingRadio_Setup(void) {
 }
 
 void Map_BriefingRadio_Update(void) {
+    if (sBriefingMsg[sCurrentPlanetId][0] == NULL) {
+        return;
+    }
     if (gRadioStateTimer > 0) {
         gRadioStateTimer--;
     }
@@ -6653,6 +6827,28 @@ void Map_PathLines_Draw(s32 index) {
     }
 }
 
+static f32 Map_PlanetPathRadius(PlanetId planet) {
+    switch (planet) {
+        case PLANET_FORTUNA:
+            return 50.0f;
+        case PLANET_TITANIA:
+        case PLANET_METEO:
+            return 60.0f;
+        case PLANET_SOLAR:
+        case PLANET_SECTOR_X:
+        case PLANET_SECTOR_Y:
+        case PLANET_SECTOR_Z:
+            return 20.0f;
+        case PLANET_AREA_6:
+        case PLANET_BOLSE:
+            return 1200.0f;
+        case PLANET_VENOM:
+            return 30.0f;
+        default:
+            return 40.0f;
+    }
+}
+
 void Map_PathLinePos(s32 index, Vec3f* src, Vec3f* dest) {
     f32 x1;
     f32 y1;
@@ -6665,68 +6861,8 @@ void Map_PathLinePos(s32 index, Vec3f* src, Vec3f* dest) {
     f32 temp1;
     f32 temp2;
 
-    temp1 = 40.0f;
-
-    if (sPaths[index].start == PLANET_FORTUNA) {
-        temp1 = 50.0f;
-    }
-    if (sPaths[index].start == PLANET_TITANIA) {
-        temp1 = 60.0f;
-    }
-    if (sPaths[index].start == PLANET_SOLAR) {
-        temp1 = 20.0f;
-    }
-    if (sPaths[index].start == PLANET_METEO) {
-        temp1 = 60.0f;
-    }
-    if (sPaths[index].start == PLANET_SECTOR_X) {
-        temp1 = 20.0f;
-    }
-    if (sPaths[index].start == PLANET_SECTOR_Y) {
-        temp1 = 20.0f;
-    }
-    if (sPaths[index].start == PLANET_SECTOR_Z) {
-        temp1 = 20.0f;
-    }
-    if (sPaths[index].start == PLANET_AREA_6) {
-        temp1 = 1200.0f;
-    }
-    if (sPaths[index].start == PLANET_BOLSE) {
-        temp1 = 1200.0f;
-    }
-
-    temp2 = 40.0f;
-
-    if (sPaths[index].end == PLANET_TITANIA) {
-        temp2 = 60.0f;
-    }
-    if (sPaths[index].end == PLANET_FORTUNA) {
-        temp2 = 50.0f;
-    }
-    if (sPaths[index].end == PLANET_SOLAR) {
-        temp2 = 20.0f;
-    }
-    if (sPaths[index].end == PLANET_METEO) {
-        temp2 = 60.0f;
-    }
-    if (sPaths[index].end == PLANET_SECTOR_X) {
-        temp2 = 20.0f;
-    }
-    if (sPaths[index].end == PLANET_SECTOR_Y) {
-        temp2 = 20.0f;
-    }
-    if (sPaths[index].end == PLANET_SECTOR_Z) {
-        temp2 = 20.0f;
-    }
-    if (sPaths[index].end == PLANET_AREA_6) {
-        temp2 = 1200.0f;
-    }
-    if (sPaths[index].end == PLANET_BOLSE) {
-        temp2 = 1200.0f;
-    }
-    if (sPaths[index].end == PLANET_VENOM) {
-        temp2 = 30.0f;
-    }
+    temp1 = Map_PlanetPathRadius(sPaths[index].start);
+    temp2 = Map_PlanetPathRadius(sPaths[index].end);
 
     v0.x = sPlanets[sPaths[index].end].pos.x - sPlanets[sPaths[index].start].pos.x;
     v0.y = sPlanets[sPaths[index].end].pos.y - sPlanets[sPaths[index].start].pos.y;
@@ -6777,7 +6913,7 @@ void Map_Idle_Update(void) {
         if (CVarGetInteger("gLevelSelector", 0) == 1) {
             goto loadLevel;
         }
-        if ((gLastGameState == GSTATE_PLAY) && (sPrevMissionStatus != MISSION_COMPLETE) && !D_menu_801CEFD0) {
+        if ((gLastGameState == GSTATE_PLAY) && Map_HasRouteChoice() && !D_menu_801CEFD0) {
             Audio_PlayMapMenuSfx(1);
             D_menu_801CEFC4 = 1;
             D_menu_801CEFD4 = 0;

@@ -7,6 +7,7 @@
 extern "C" {
 #endif
 
+bool Campaign_IsReverse(void);
 bool Campaign_IsOriginal(void);
 
 #ifdef __cplusplus

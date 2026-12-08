@@ -10,7 +10,7 @@ import {inflateRawSync} from 'node:zlib';
 
 const option=name=>{const index=process.argv.indexOf(name);return index<0?undefined:process.argv[index+1];};
 if(process.argv.includes('--help')) {
-  console.log('Usage: node tools/wasm/check-campaign-options.mjs --site-dir SITE --rom ROM --output DIR [--emulator] [--chromium PATH] [--timeout-ms 180000]\nChecks all three campaign downloads and prepared copies. --emulator additionally starts the CDN-hosted N64 emulator.');
+  console.log('Usage: node tools/wasm/check-campaign-options.mjs --site-dir SITE --rom ROM --output DIR [--chromium PATH] [--timeout-ms 180000]\nChecks all three campaign downloads and prepared copies. All three must start the shared Starship runtime.');
   process.exit(0);
 }
 assert(option('--rom'),'--rom is required');
@@ -20,7 +20,7 @@ const rom=await realpath(resolve(option('--rom')));
 const output=resolve(option('--output')||resolve(repository,'build/wasm/campaign-options-check'));
 const timeout=Number(option('--timeout-ms')||180000);
 assert(Number.isFinite(timeout)&&timeout>0,'Invalid --timeout-ms');
-const emulator=process.argv.includes('--emulator');
+
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 const parse=bytes=>JSON.parse(bytes.toString('utf8'));
@@ -32,6 +32,7 @@ const selections={
   reverse:{campaign:'reverse',pilots:['bill','katt','vitzy','bill']},
 };
 const expectedSettings=selection=>({gOriginalCampaign:Number(selection.campaign==='original'),
+  gReverseCampaign:Number(selection.campaign==='reverse'),gCampaignPlayers:selection.players??1,gKeyboardLead:Number(!!selection.keyboardLead),
   ...Object.fromEntries(selection.pilots.map((pilot,slot)=>['gCrewSlot'+slot,pilots[pilot]]))});
 const crcTable=Uint32Array.from({length:256},(_,value)=>{
   for(let bit=0;bit<8;bit++)value=value&1?0xedb88320^(value>>>1):value>>>1;
@@ -112,7 +113,7 @@ const server=createServer(async(request,response)=>{
     response.end(bytes);
   } catch {response.writeHead(404).end();}
 });
-const report={status:'incomplete',site,romSha256:baseRomHash,emulatorRequested:emulator,downloads:[],prepared:{},native:{},errors:[],console:[],downloadEvents:[]};
+const report={status:'incomplete',site,romSha256:baseRomHash,downloads:[],prepared:{},native:{},errors:[],console:[],downloadEvents:[]};
 let chrome,ws,call,origin,failure;
 const pending=new Map();
 try {
@@ -153,11 +154,6 @@ try {
   });
   await call('Runtime.enable');await call('Page.enable');
   await call('Emulation.setDeviceMetricsOverride',{width:1100,height:1000,deviceScaleFactor:1,mobile:false});
-  await call('Page.addScriptToEvaluateOnNewDocument',{source:`
-    window.__campaignCheckBlobs=new Map();
-    const createObjectURL=URL.createObjectURL.bind(URL);
-    URL.createObjectURL=blob=>{const url=createObjectURL(blob);if(window!==top&&blob.size===${reversePatch.target.size})window.__campaignCheckBlobs.set(url,blob);return url;};
-  `});
   const value=async(expression,gesture=false)=>{
     const result=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:gesture});
     if(result.exceptionDetails)throw Error(JSON.stringify(result.exceptionDetails));
@@ -253,12 +249,6 @@ try {
     assert.equal(bytes.readUInt32BE(reverseDescriptor.rom_offset+4),1,'Reverse pilot descriptor version');
     assert.deepEqual([...bytes.subarray(reverseDescriptor.rom_offset+8,reverseDescriptor.rom_offset+12)],selections.reverse.pilots.map(key=>romPilots[key]));
   };
-  const reverseHandoff=async expectedHash=>{
-    const installed=await value(`(async()=>{const w=document.querySelector('#game').contentWindow;const blob=[...w.__campaignCheckBlobs.values()].find(blob=>blob.size===${reversePatch.target.size});if(!blob)return null;const bytes=new Uint8Array(await blob.arrayBuffer());const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));return {size:bytes.length,sha256:[...hash].map(n=>n.toString(16).padStart(2,'0')).join(''),ids:[...bytes.slice(${reverseDescriptor.rom_offset+8},${reverseDescriptor.rom_offset+12})],started:!!w.EJS_gameUrl};})()`);
-    assert(installed,'Reverse iframe received no ROM Blob');assert.equal(installed.size,reversePatch.target.size);
-    assert.equal(installed.sha256,expectedHash);assert.deepEqual(installed.ids,selections.reverse.pilots.map(key=>romPilots[key]));
-    assert.equal(installed.started,false,'Emulator started before Play');return installed;
-  };
   await navigate('/site/index.html','selecting');
   report.options=await value(`({campaigns:[...document.querySelector('#campaign').options].map(option=>option.value),pilots:[...document.querySelectorAll('#pilots select')].map(select=>[...select.options].map(option=>option.value))})`);
   assert.deepEqual(report.options.campaigns,['original','custom','reverse']);assert.equal(report.options.pilots.length,4);
@@ -316,10 +306,10 @@ try {
   await screenshot('custom-duplicates');await preparedCopy('custom');
   await choose('#campaign','reverse',true);
   const cartridgeOptions=await value(`[...document.querySelectorAll('#pilots select')].map(select=>[...select.options].map(option=>option.value))`);
-  for(const choices of cartridgeOptions)assert.deepEqual([...choices].sort(),Object.keys(romPilots).sort());
+  for(const choices of cartridgeOptions)assert.deepEqual([...choices].sort(),Object.keys(pilots).sort());
   await lineup(selections.reverse,true);assert.equal((await ui()).romDisabled,false);
   const reverseBytes=await download('#download','reverse-rom','.z64');checkReverseBytes(reverseBytes);checkCartridgeRoster(reverseBytes,selections.reverse);
-  const reverseHash=sha256(reverseBytes);report.reverse={targetSize:reverseBytes.length,sha256:reverseHash,pilotPreset:reverseDescriptor,handoff:await reverseHandoff(reverseHash)};
+  const reverseHash=sha256(reverseBytes);report.reverse={targetSize:reverseBytes.length,sha256:reverseHash,pilotPreset:reverseDescriptor};
   await screenshot('reverse-selected');await preparedCopy('reverse');
   for(const campaign of ['original','custom','reverse']) {
     console.log('Reopening prepared '+campaign);
@@ -334,16 +324,8 @@ try {
       assert.equal(sha256(restored),sha256(originalBytes),'Re-selecting the original crew did not restore its assets');
       await lineup(selections.original,true);
     }
-    if(campaign==='reverse') {
-      report.reverse.reopenedHandoff=await reverseHandoff(reverseHash);
-      assert.equal(report.prepared.reverse.rom.sha256,reverseHash);
-      if(emulator) {
-        await value('document.querySelector("#play").click()',true);
-        await wait('document.querySelector("#game")?.contentWindow?.STARSHIP_EMULATOR_READY',Boolean,'N64 emulator startup');
-        report.reverse.emulatorStarted=true;await screenshot('reverse-emulator');
-      }
-      continue;
-    }
+    assert(await value("document.querySelector('#game').src.includes('/runtime/Starship.html?prepared=1')"));
+    if(campaign==='reverse')assert.equal(report.prepared.reverse.rom.sha256,reverseHash);
     if(campaign==='custom')await choose('#download-format','pc');
     await value('document.querySelector("#play").click()',true);
     const snapshot=()=>`(()=>{const w=document.querySelector('#game')?.contentWindow;if(!w)return null;return {game:w.STARSHIP_GAME_STATE,roster:w.STARSHIP_ROSTER,error:w.STARSHIP_GAME_ERROR,isolated:w.crossOriginIsolated};})()`;
@@ -389,7 +371,7 @@ try {
   }
   assert(requests.every(request=>['GET','HEAD'].includes(request.method)),'Local ROM data was submitted to the server');
   assert.equal(report.errors.length,0,'Browser reported errors');report.status='pass';
-  console.log('PASS campaign choices, duplicate pilots, downloads, prepared-copy restoration, native frames, and reverse ROM handoff');
+  console.log('PASS campaign choices, duplicate pilots, downloads, prepared-copy restoration, native frames, and preserved reverse ROM download');
 } catch(error) {
   failure=String(error.stack||error);report.status='fail';report.failure=failure;process.exitCode=1;console.error(failure);
   if(call)try{const shot=await call('Page.captureScreenshot',{format:'png'});await writeFile(resolve(output,'failure.png'),Buffer.from(shot.data,'base64'));}catch{}

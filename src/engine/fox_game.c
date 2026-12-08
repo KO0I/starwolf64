@@ -1,5 +1,6 @@
 #include "prevent_bss_reordering.h"
 #include "global.h"
+#include "campaign_coop.h"
 #include "finale.h"
 #include "sf64dma.h"
 #include "assets/ast_logo.h"
@@ -99,6 +100,7 @@ void Game_SetGameState(void) {
         return;
     }
 
+    Coop_Leave();
     switch (gNextGameState) {
         case GSTATE_PLAY:
             if (!Finale_IsQueued()) {
@@ -299,7 +301,7 @@ void Game_Draw(s32 playerNum) {
             break;
         case DRAW_PLAY:
             gPlayerNum = playerNum;
-            Display_Update();
+            if (Coop_DrawView(playerNum)) Display_Update();
             break;
         case DRAW_UNK_MAP: // likely game over
             Background_DrawStarfield();
@@ -537,6 +539,8 @@ void Game_Update(void) {
                 break;
         }
 
+        // A cutscene can enter or leave split screen during the update.
+        if (Coop_Enabled()) Game_InitViewport(&gMasterDisp, gCamCount, 0);
         Game_Draw(0);
 
         if (gCamCount == 2) {
@@ -576,7 +580,7 @@ void Game_Update(void) {
             gDPFillRectangle(gMasterDisp++, SCREEN_MARGIN, SCREEN_HEIGHT / 2 - 1 - 1, SCREEN_WIDTH - SCREEN_MARGIN,
                              SCREEN_HEIGHT / 2 + 1);
 
-            HUD_8008CB8C();
+            if (!Coop_Enabled()) HUD_8008CB8C();
         }
 
         partialFill = false;
@@ -614,6 +618,10 @@ void Game_Update(void) {
             }
         }
 
+        if (Coop_Enabled() && gCamCount > 1) {
+            gPlayerNum = 0;
+            Coop_DrawHUD();
+        }
         Background_dummy_80040CDC();
         HUD_DrawStatusScreens();
         AllRange_DrawCountdown();

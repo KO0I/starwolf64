@@ -4,7 +4,9 @@
  * Description: Level: Titania
  */
 
+#include "campaign.h"
 #include "global.h"
+#include "reverse_titania.h"
 #include "assets/ast_bg_planet.h"
 #include "assets/ast_titania.h"
 #include "assets/ast_7_ti_1.h"
@@ -4974,7 +4976,13 @@ void Titania_80193DF0(Boss*);
 
 s16 D_i5_801B8D54[4] = { 30, 35, 60, 70 };
 
+#include "reverse_titania.inc"
+
 void Titania_TiGoras_Update(Boss* boss) {
+    if (Campaign_IsReverse()) {
+        if (sReverseTitania.phase != RT_REUNION) ReverseTitania_Update(boss);
+        return;
+    }
     Vec3f sp3C;
 
     boss->swork[38]++;
@@ -5209,6 +5217,11 @@ void Titania_TiGoras_Draw(TiGoras* boss) {
     f32 half = 0.5f;
     s32 temp;
 
+    if (Campaign_IsReverse()) {
+        ReverseTitania_DrawEncounter(boss);
+        if (sReverseTitania.phase != RT_ESCORT && sReverseTitania.phase != RT_REUNION) return;
+
+    }
     Matrix_Push(&gGfxMatrix);
     RCP_SetupDL(&gMasterDisp, SETUPDL_30);
     gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 255);
@@ -5449,7 +5462,7 @@ void Titania_TiGoras_Draw(TiGoras* boss) {
                 }
             }
         }
-        boss->state = boss->swork[1];
+        if (!Campaign_IsReverse()) boss->state = boss->swork[1];
     }
 }
 

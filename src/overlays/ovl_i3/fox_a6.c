@@ -4,6 +4,7 @@
  * Description: Level: Area 6
  */
 
+#include "campaign.h"
 #include "global.h"
 #include "assets/ast_area_6.h"
 #include "fox_record.h"
@@ -2924,10 +2925,15 @@ void Area6_LevelComplete(Player* player) {
 
                     Play_ClearObjectData();
 
-                    gNextGameState = GSTATE_PLAY;
-                    gNextLevel = LEVEL_VENOM_2;
+                    if (Campaign_IsReverse()) {
+                        gNextGameState = GSTATE_MAP;
+                        gLastGameState = GSTATE_PLAY;
+                    } else {
+                        gNextGameState = GSTATE_PLAY;
+                        gNextLevel = LEVEL_VENOM_2;
 
-                    HUD_Bolse_Area6_SaveData();
+                        HUD_Bolse_Area6_SaveData();
+                    }
                 }
             }
 
