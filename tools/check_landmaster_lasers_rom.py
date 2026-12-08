@@ -46,6 +46,9 @@ assert bytes(inferior.read_memory(0x8003A28C, 0x40C)) == rom[0x3AE8C:0x3B298]
 # Enable floating-point instructions and mask interrupts while using disposable scratch state.
 write(stop - 32, '9I', 0x40186000, 0x2419FFFE, 0x0319C024, 0x3C192000, 0x0319C025, 0x40986000, 0, 0, 0)
 execute(stop - 32)
+inferior.write_memory(player, bytes(0x500))
+inferior.write_memory(shot, bytes(0x70))
+inferior.write_memory(actor, bytes(0x2F4))
 write(0x80178280, 'I', player)
 write(player + 0x1C8, '2I', 3, 1)   # active Landmaster
 write(0x801778E8, 'I', 0)            # story
