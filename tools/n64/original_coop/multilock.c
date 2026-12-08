@@ -14,8 +14,11 @@ static int32_t supported(void) {
     return gPlayer && !gVersusMode && gCurrentLevel!=10 && gCurrentLevel!=13 &&
         gLevelMode!=2 && (PI(gPlayer,0x1cc)==ML_ARWING || PI(gPlayer,0x1cc)==ML_TANK);
 }
+int32_t ML_GetCapacity(int32_t playerNum) {
+    return playerNum==0 && supported() ? (int32_t) ML_State.capacity : 0;
+}
 int32_t ML_Enabled(int32_t playerNum) {
-    return playerNum==0 && ML_State.capacity>1 && supported();
+    return ML_GetCapacity(playerNum)>1;
 }
 static int32_t validTarget(const MLTarget *target) {
     MLActor *actor=&gActors[target->actorIndex];

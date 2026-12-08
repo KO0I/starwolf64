@@ -17,17 +17,20 @@ void OriginalCoop_OriginalShotCollision(PlayerShot*);
 void OriginalCoop_OriginalBombUpdate(PlayerShot*);
 void OriginalCoop_OriginalExplosionDamage(PlayerShot*, s32);
 void OriginalCoop_OriginalStatusDraw(void);
+void OriginalCoop_OriginalBombCounterDraw(f32, f32);
 void HUD_PauseScreen_Update(void);
 void OriginalCoop_OriginalGameDraw(s32);
 void OriginalCoop_OriginalGameState(void);
 void OriginalCoop_OriginalEnemyLaser(Effect*);
 void ML_Player_Update(void*);
 void ML_Player_Down(void*);
+s32 ML_GetCapacity(s32);
 void ML_PlayerShot_ApplyDamageToActor(PlayerShot*, Actor*, s32);
 void OriginalCoop_OriginalRadioDraw(void);
 void OriginalCoop_InstallHooks(void);
 extern u8 aVsBombIconTex[];
 extern u16 aVsBombIconTLUT[];
+extern s32 D_hud_80161708;
 extern u8 sCoopShieldTex[];
 extern u16 sCoopShieldTLUT[];
 extern Gfx* sCoopCrewMarkDLs[];
@@ -339,6 +342,19 @@ void OriginalCoop_EnemyLaser(Effect* effect) {
         }
     }
 }
+#include "../../../src/engine/charge_shot_hud.inc"
+
+void OriginalCoop_BombCounterDraw(f32 x, f32 y) {
+    OriginalCoop_OriginalBombCounterDraw(x, y);
+    if (gCamCount == 1) {
+        s32 capacity = ML_GetCapacity(gPlayerNum);
+        if (capacity != 0) {
+            RCP_SetupDL(&gMasterDisp, SETUPDL_78);
+            HUD_DrawChargeShotIcons(x, y, capacity, D_hud_80161708);
+        }
+    }
+}
+
 void Coop_DrawHUD(void) {
     s32 slot = gPlayerNum;
     f32 x = (slot & 1) * 160 + 8, y = (slot / 2) * 120 + 8;

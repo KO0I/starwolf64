@@ -22,6 +22,7 @@ static OSContPad hold, press;
 static float randomValue;
 static int rapidFire, lToCharge, sixDof;
 static bool stationSixDof = true;
+bool Bolse_StationIsActive(void) { return gCurrentLevel == LEVEL_BOLSE; }
 bool Bolse_StationUses6DOF(void) { return stationSixDof; }
 f32 gDefaultMod = 1.0f, gDefaultSfxSource[3];
 s8 gDefaultReverb;
@@ -145,16 +146,16 @@ int main(void) {
     s32 targets[3];
     fresh();
     enemy(1); enemy(2); enemy(3); enemy(4);
-    CHECK(gMultilockCapacity == 1 && Player_CanLockOn(0));
+    CHECK(Multilock_GetCapacity(0) == 1 && Multilock_GetCapacity(1) == 0 && Player_CanLockOn(0));
     CHECK(acquire(1) && !Player_CanLockOn(0));
     CHECK(gActors[2].lockOnTimers[0] == 0);
     Multilock_Upgrade();
-    CHECK(gMultilockCapacity == 2 && Multilock_GetTargets(targets) == 1 && targets[0] == 1);
+    CHECK(Multilock_GetCapacity(0) == 2 && Multilock_GetTargets(targets) == 1 && targets[0] == 1);
     CHECK(Player_CanLockOn(0));
     CHECK(!acquire(1) && acquire(2) && !Player_CanLockOn(0));
     CHECK(!acquire(3) && Multilock_GetTargets(NULL) == 2);
     Multilock_Upgrade(); Multilock_Upgrade();
-    CHECK(gMultilockCapacity == 3);
+    CHECK(Multilock_GetCapacity(0) == 3);
     gActors[1].obj.status = OBJ_FREE;
     CHECK(Multilock_GetTargets(targets) == 1 && targets[0] == 2);
     CHECK(acquire(3) && acquire(4));
@@ -238,11 +239,12 @@ int main(void) {
     Multilock_Reset(); CHECK(gMultilockCapacity == 1);
     for (int form = FORM_ARWING; form <= FORM_LANDMASTER; form++) {
         gPlayer[0].form = form; gLevelMode = LEVELMODE_ALL_RANGE;
-        CHECK(Multilock_CanUpgrade());
+        CHECK(Multilock_CanUpgrade() && Multilock_GetCapacity(0) == 1);
     }
-    gVersusMode = true; CHECK(!Multilock_CanUpgrade());
-    gVersusMode = false; gCurrentLevel = LEVEL_AQUAS; CHECK(!Multilock_CanUpgrade());
-    gCurrentLevel = LEVEL_CORNERIA; gLevelMode = LEVELMODE_TURRET; CHECK(!Multilock_CanUpgrade());
+    gVersusMode = true; CHECK(!Multilock_CanUpgrade() && Multilock_GetCapacity(0) == 0);
+    gVersusMode = false; gCurrentLevel = LEVEL_AQUAS; CHECK(!Multilock_CanUpgrade() && Multilock_GetCapacity(0) == 0);
+    gCurrentLevel = LEVEL_CORNERIA; gLevelMode = LEVELMODE_TURRET;
+    CHECK(!Multilock_CanUpgrade() && Multilock_GetCapacity(0) == 0);
     puts("PASS: 20 percent boundary, hyper-laser conversion, cap preserves drops, stage clear preserves upgrades, reset and scope");
     fresh();
     enemy(1);

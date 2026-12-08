@@ -71,7 +71,10 @@ def main():
         if any(row["end"]>MULTILOCK_RAM for row in allocations):
             raise ValueError("Scene assets overlap the reserved multi-shot payload")
         multi_objects=[]
-        for name in ("multilock.c","multilock_gfx.c","flight_bounds.c","multilock_hooks.S","multilock_gfx_hooks.S"):
+        multi_sources = ("multilock.c", "multilock_gfx.c", "flight_bounds.c", "multilock_hooks.S", "multilock_gfx_hooks.S")
+        if not args.standard_flight:
+            multi_sources += ("flight_input.c",)
+        for name in multi_sources:
             obj=build/(Path(name).stem+".o")
             run("gcc",*(cflags if name.endswith(".c") else FLAGS),"-c",ROOT/"tools/n64"/name,"-o",obj)
             multi_objects.append(obj)
@@ -144,6 +147,13 @@ def main():
                 raise ValueError("Unexpected original instructions: "+name)
             struct.pack_into(">II",rom,offset,jump(RADIO_RAM+LOADER_OFFSET,True),0x24190000|kind)
             changes.append(dict(name=name,rom_offset=offset,original=expected.hex()))
+        if not args.standard_flight:
+            for name, offset in (("on_rails_bank", 0xB4F38), ("all_range_bank", 0xB5100)):
+                expected = bytes.fromhex("0c02b68a 02002025")
+                if rom[offset:offset+8] != expected:
+                    raise ValueError("Unexpected original instructions: " + name)
+                struct.pack_into(">I", rom, offset, jump(multi_symbols["Flight_ArwingBank"], True))
+                changes.append(dict(name=name, rom_offset=offset, original=expected.hex()))
         # HUD_Draw has restored its caller's RA and SP here. Tail-call the
         # loader so the C renderer returns directly to that original caller.
         offset=0x90A70
@@ -206,7 +216,7 @@ def main():
                                      *sorted((ROOT/"tools/n64").glob("*"))] if path.is_file()},
                     controls=("Hold A to lock; A fires a volley; B fires a homing bomb. "+
                               ("Standard flight." if args.standard_flight else
-                               "C-right toggles 6DOF while communications idle; stick X roll, stick Y pitch; "
+                               "C-right toggles 6DOF between incoming calls; stick X roll, stick Y pitch, Z/R yaw. "
                                "3x ceiling, 1.25x rail half-width, gradual stock-envelope return.")))
         args.output.parent.mkdir(parents=True,exist_ok=True)
         args.output.write_bytes(rom)

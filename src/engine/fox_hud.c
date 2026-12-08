@@ -3671,6 +3671,8 @@ void HUD_VS_Radar(void) {
     HUD_Radar();
 }
 
+#include "charge_shot_hud.inc"
+
 void HUD_SinglePlayer(void) {
     CALL_CANCELLABLE_EVENT(DrawRadarHUDEvent) {
         if (gPlayState != PLAY_PAUSE) {
@@ -3685,6 +3687,11 @@ void HUD_SinglePlayer(void) {
         }
         CALL_CANCELLABLE_EVENT(DrawBombCounterHUDEvent) {
             HUD_BombCounter_Draw(250.0f, 38.0f);
+            s32 capacity = Multilock_GetCapacity(gPlayerNum);
+            if (capacity != 0) {
+                RCP_SetupDL(&gMasterDisp, SETUPDL_78_OPTIONAL);
+                HUD_DrawChargeShotIcons(250.0f, 38.0f, capacity, D_hud_80161708);
+            }
         }
     }
 

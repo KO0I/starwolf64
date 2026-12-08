@@ -4,11 +4,13 @@ Choose your unmodified Star Fox 64 US v1.1 ROM, wait for preparation, then press
 
 The public site contains the engine, extractor, and a mod recipe. It contains no ROM or extracted base archive. Raw .z64, .v64, and .n64 files are supported, along with a ZIP containing exactly one ROM. The normalized ROM must match the known US v1.1 SHA-256 before extraction.
 
-The browser edition includes the current Wolf, Panther, Krystal, Kami, and Vitzy assets, crew HUD, Medusa updates, and Panther title-eye correction. It applies the Starwolf [dialogue-blip add-on](../docs/dialogue-blips.md) after the character mod. Blips use the native audio sequence timing and voice-volume setting. Expert mode uses Vitzy's voice, and the prologue plays the full reversed narration. The older PCM chatter mixer is suppressed while the blip add-on is active.
+The browser edition includes the current Wolf, Panther, Krystal, Kami, and Vitzy assets, crew HUD, Medusa updates, and Panther title-eye correction. It applies the Starwolf [dialogue-blip add-on](../docs/dialogue-blips.md) after the character mod. The lead's radio voice follows Pilot 1 and uses the native audio sequence timing and voice-volume setting. Wolf uses Vitzy's voice in Expert mode. The prologue plays the full reversed narration. The older PCM chatter mixer is suppressed while the blip add-on is active.
 
 ## Campaign and download choices
 
 The launch screen offers **Original campaign**, **Custom forward campaign**, and **Reverse campaign**. Original keeps the custom characters and ships but restores the original missions, including Bolse and Andross. Custom forward keeps the station mission and Pigma finale. Reverse uses the N64 cartridge edition in an embedded EmulatorJS player.
+
+In Original and Custom forward, press **Start** during a mission intro to begin play, including on your first visit to the mission. The Pigma finale starts its battle when you skip its intro.
 
 Choose four pilots before Play. The native browser campaigns offer Wolf, Panther, Krystal, Kami, Leon, Andrew and Pigma. Pilot 1 is the playable character and the remaining slots are the single-player crew. Reverse co-op offers its four cartridge pilots in any order; choose 2–4 players under Versus. Repeated pilots get distinct hues. Story dialogue retains its existing roles.
 
@@ -71,11 +73,11 @@ Publish only the exported directory. Keep its licenses and `.nojekyll` file. The
 
 ## Optional 6DOF flight mod
 
-Tap **C-right** during flight to toggle **6DOF flight**. On a keyboard, use the **Right arrow**. It is off by default outside Bolse, and the browser remembers your choice. C-right is light blue whenever 6DOF can be toggled, whether it is on or off. It turns yellow during incoming calls and active dialogue, which keep C-right for radio actions; the toggle is available once messages finish. Holding C-right toggles only once per press. Entering 6DOF plays the map window-open sound; returning to normal flight plays the map window-close sound.
+Tap **C-right** during flight to toggle **6DOF flight**. On a keyboard, use the **Right arrow**. 6DOF is off by default outside Bolse, and the browser remembers your choice. C-right is light blue when the toggle is available, including during ordinary dialogue. When ROB 64 calls, C-right turns yellow. Press it to answer. Holding C-right toggles once per press. Entering 6DOF plays the map window-open sound. Returning to normal flight plays the map window-close sound.
 
 While enabled, a HUD attitude indicator shows a wireframe outline, a rotating horizon, and a fixed craft marker in the same green as the targeting reticle. A faint translucent green fill marks the ground-facing side; the sky-facing side stays clear. It disappears when the mode is disabled.
 
-For Arwings and Wolfens, left/right continuously roll, and releasing the stick holds the roll angle. The camera rolls with the ship through sideways and inverted flight, and holds that orientation when the stick is released. Push forward to pitch toward the craft's underside and pull back toward its top, matching normal flight even while sideways or inverted. The native **Invert Y Axis** setting reverses pitch. All-range stages allow full rotation; on-rails stages keep their forward corridor. Shoulder banking and barrel rolls still work. Boost and brake retain their speed controls, with automatic pitch-gesture loops and U-turns disabled while this mod is active. Other vehicles retain their usual controls.
+For Arwings and Wolfens, move the stick left or right to roll. Releasing it holds the roll angle, and the camera rolls with the ship. Push forward to pitch down and pull back to pitch up relative to the craft. Hold **Z** to yaw left or **R** to yaw right. The native **Invert Y Axis** setting reverses pitch. All-range stages allow full rotation. On-rails stages keep their forward corridor. Boost and brake retain their speed controls. Normal flight uses Z and R for banking and barrel rolls.
 
 ## Bolse station mission
 

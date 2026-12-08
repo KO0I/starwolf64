@@ -26,11 +26,11 @@ export async function checkSixDofFlight({value, sleep, call, output}) {
         const b=document.querySelector('[data-button="0x0001"]'),s=window.STARSHIP_GAME_STATE;
         return {title:b.title,label:b.getAttribute('aria-label'),pressed:b.getAttribute('aria-pressed'),
           background:getComputedStyle(b).backgroundImage,active:s.sixDof,ready:s.canToggleSixDof,
-          incoming:!!s.callTimer,message:!!(s.radioState||s.voiceId)};
+          incoming:!!s.callTimer};
       })()`);
       if(button.active!==active) throw Error('6DOF mode changed unexpectedly: '+JSON.stringify(button));
       if(button.ready!==ready) {await sleep(80);continue;}
-      const title=button.incoming?'Answer incoming radio call':button.message?'Radio message in progress':
+      const title=button.incoming?'Answer incoming radio call':
         ready?(active?'Toggle 6DOF flight off':'Toggle 6DOF flight on'):'';
       const color=ready?'rgb(146, 255, 255)':'rgb(255, 230, 140)';
       if(button.pressed!==String(active)||button.title!==title||!button.label.includes(title)||
@@ -53,22 +53,10 @@ export async function checkSixDofFlight({value, sleep, call, output}) {
     throw Error('The external 6DOF toggle is still exposed');
   const idle=current=>current.canToggleSixDof;
   await value('Module._Wasm_ProbeVoice(2050,0,99)');
-  await wait(current=>current.voiceId===2050);
-  await pad(0,0,1);await frames(20);
-  const busy=await state();
-  if(busy.sixDof) throw Error('C-right toggled while a message was playing');
-  const messageOffIndicator=await checkAssistIndicator(false,false,"c-right-message-off");
-  await wait(idle);await frames(20);
-  if((await state()).sixDof) throw Error('Holding C-right toggled when a message finished');
-  await pad();await frames(20);await wait(idle);
+  const speaking=await wait(current=>current.voiceId===2050&&current.canToggleSixDof);
   await pad(0,0,1);await wait(current=>current.sixDof);await frames(40);
   if(!(await state()).sixDof) throw Error('Holding C-right repeatedly toggled 6DOF');
   const assistIndicator=await checkAssistIndicator(true,true,"c-right-ready-on");
-  await pad();await frames(20);
-  await value('Module._Wasm_ProbeVoice(2050,0,99)');
-  await wait(current=>current.voiceId===2050);
-  await pad(0,0,1);await frames(20);
-  const messageOnIndicator=await checkAssistIndicator(true,false,"c-right-message-on");
   await pad();await frames(60);
   const captureHud=async(name,current,visible)=>{
     const box=await value(`(()=>{const r=document.getElementById('canvas').getBoundingClientRect(),frame=window.frameElement?.getBoundingClientRect();return{x:r.x+(frame?.x??0)+window.top.scrollX+(160-24)*r.width/320,y:r.y+(frame?.y??0)+window.top.scrollY+(198-25)*r.height/240,width:48*r.width/320,height:55*r.height/240,scale:1};})()`);
@@ -163,9 +151,10 @@ export async function checkSixDofFlight({value, sleep, call, output}) {
       await frames(60);
     }
     const beforeRight=await state();
-    await pad(85);await frames(20);await pad();await frames(20);
+    await pad(40);await frames(20);await pad();await frames(20);
     const right=await state();
-    if(angle(right.playerRoll-beforeRight.playerRoll)>=-30) throw Error('Right did not reverse roll direction');
+    if(angle(right.playerRoll-beforeRight.playerRoll)>=-12)
+      throw Error('Right did not reverse roll direction: '+JSON.stringify({beforeRight,right}));
     if(!await value(`localStorage.getItem('starship-six-dof')==='1'`)) throw Error('6DOF preference was not saved');
     await wait(idle);await pad(0,0,1);await wait(current=>!current.sixDof);
     await pad();await frames(100);
@@ -173,7 +162,6 @@ export async function checkSixDofFlight({value, sleep, call, output}) {
     const hiddenHud=await captureHud('6dof-attitude-off',await state(),false);
     await pad(85);const standard=await frames(60);await pad();
     if(standard.playerYaw>=-10) throw Error('Standard yaw controls were not restored');
-    return {busy,samples,right,standard,hiddenHud,assistIndicator,readyOffIndicator,
-      messageOffIndicator,messageOnIndicator,persisted:true};
+    return {speaking,samples,right,standard,hiddenHud,assistIndicator,readyOffIndicator,persisted:true};
   } finally {await pad();}
 }

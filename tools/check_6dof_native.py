@@ -14,8 +14,10 @@ HARNESS = r'''
 #include <stdio.h>
 static OSContPad pad;
 OSContPad* gInputPress = &pad;
-static int enabled, inverted, currentVoice, saves, sfxCalls;
+OSContPad* gInputHold = &pad;
+static int enabled, inverted, saves, sfxCalls;
 static bool stationSixDof = true;
+bool Bolse_StationIsActive(void) { return gCurrentLevel == LEVEL_BOLSE; }
 bool Bolse_StationUses6DOF(void) { return stationSixDof; }
 void Bolse_StationSet6DOF(bool value) { stationSixDof = value; }
 float Bolse_StationFloorAngle(const Player* player) { return 0; }
@@ -40,7 +42,6 @@ void FrameInterpolation_RecordMatrixRotate1Coord(Matrix* matrix, u32 coord, f32 
 void FrameInterpolation_RecordMatrixMultVec3fNoTranslate(Matrix* matrix, Vec3f src, Vec3f dst) {}
 float __sinf(float angle) { return sinf(angle); }
 float __cosf(float angle) { return cosf(angle); }
-s32 Audio_GetCurrentVoice(void) { return currentVoice; }
 void CVarSetInteger(const char* name, int32_t value) {
     if (!strcmp(name, "gSixDofFlight")) enabled = value;
 }
@@ -70,8 +71,7 @@ int main(void) {
     CHECK(sfxCalls == 1 && playedSfx == NA_SE_MAP_WINDOW_OPEN && playedSource == gDefaultSfxSource && playedToken == 4);
     CHECK(Player_CanToggle6DOF(&player));
     gRadioState = 4;
-    CHECK(!Player_CanToggle6DOF(&player));
-    gRadioState = 0;
+    CHECK(Player_CanToggle6DOF(&player));
     Player_Update6DOFToggle(&player);
     CHECK(enabled && saves == 1 && sfxCalls == 1);
     pad.button = R_CBUTTONS;
@@ -82,19 +82,15 @@ int main(void) {
     const int radioStates[] = {1, 4, 6, 100};
     for (int i = 0; i < 4; i++) {
         gRadioState = radioStates[i];
-        pad.button = R_CBUTTONS;
-        Player_Update6DOFToggle(&player);
-        CHECK(!enabled && saves == 2 && pad.button == R_CBUTTONS);
+        CHECK(Player_CanToggle6DOF(&player));
     }
     gRadioState = 0;
     gCallTimer = 80;
+    pad.button = R_CBUTTONS;
     Player_Update6DOFToggle(&player);
     CHECK(!enabled && pad.button == R_CBUTTONS);
     gCallTimer = 0;
-    currentVoice = 2050;
-    Player_Update6DOFToggle(&player);
-    CHECK(!enabled && pad.button == R_CBUTTONS);
-    currentVoice = 0;
+    CHECK(Player_CanToggle6DOF(&player));
     pad.button = 0;
     Player_Update6DOFToggle(&player);
     CHECK(!enabled && saves == 2);
@@ -151,6 +147,30 @@ int main(void) {
         CHECK(!Player_Uses6DOF(&player));
     }
     player.form = FORM_ARWING;
+    for (int allRange = 0; allRange < 2; allRange++) {
+        memset(&player, 0, sizeof(player));
+        pad.button = Z_TRIG;
+        Player_ArwingBank(&player);
+        Player_Steer6DOF(&player, allRange);
+        CHECK(player.yRot_114 + player.rot.y > 0 && player.rot.z == 0);
+        CHECK(player.rollInputTimerL == 0 && player.zRotBank == 0);
+        pad.button = R_TRIG;
+        Player_ArwingBank(&player);
+        Player_Steer6DOF(&player, allRange);
+        Player_Steer6DOF(&player, allRange);
+        CHECK(player.yRot_114 + player.rot.y < 0 && player.rot.z == 0);
+        CHECK(player.rollInputTimerR == 0 && player.zRotBank == 0);
+        pad.button = Z_TRIG | R_TRIG;
+        player.rot.y = player.yRot_114 = 0;
+        Player_Steer6DOF(&player, allRange);
+        CHECK(player.yRot_114 + player.rot.y == 0);
+    }
+    enabled = 0;
+    pad.button = Z_TRIG;
+    Player_ArwingBank(&player);
+    CHECK(player.zRotBank > 0 && player.rollInputTimerL != 0);
+    pad.button = 0;
+    enabled = 1;
     const float banks[] = {0, 90, 180, -90};
     for (int i = 0; i < 4; i++) {
         memset(&player, 0, sizeof(player));

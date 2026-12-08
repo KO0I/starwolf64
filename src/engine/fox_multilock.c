@@ -17,8 +17,12 @@ static bool Multilock_Supported(void) {
            ((gPlayer[0].form == FORM_ARWING) || (gPlayer[0].form == FORM_LANDMASTER));
 }
 
+s32 Multilock_GetCapacity(s32 playerNum) {
+    return ((playerNum == 0) && Multilock_Supported()) ? gMultilockCapacity : 0;
+}
+
 bool Multilock_IsEnabled(s32 playerNum) {
-    return (playerNum == 0) && Multilock_Supported() && (gMultilockCapacity > 1);
+    return Multilock_GetCapacity(playerNum) > 1;
 }
 
 bool Multilock_CanUpgrade(void) {

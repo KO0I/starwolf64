@@ -86,13 +86,15 @@ async function openBrowser() {
 }
 
 async function closeBrowser() {
+  if(chrome&&chrome.exitCode===null&&chrome.signalCode===null) {
+    const stopped=new Promise(done=>chrome.once('exit',done));
+    const timeout=setTimeout(()=>chrome.kill('SIGKILL'),5000);
+    if(ws?.readyState===WebSocket.OPEN) ws.send(JSON.stringify({id:0,method:'Browser.close'}));
+    else chrome.kill();
+    await stopped;
+    clearTimeout(timeout);
+  }
   ws?.close();ws=null;
-  if(!chrome||chrome.exitCode!==null||chrome.signalCode!==null)return;
-  const stopped=new Promise(done=>chrome.once('exit',done));
-  chrome.kill();
-  const timeout=setTimeout(()=>chrome.kill('SIGKILL'),5000);
-  await stopped;
-  clearTimeout(timeout);
 }
 
 async function wait(label,expression,accept=Boolean,limit=90000) {
@@ -121,6 +123,12 @@ try {
   const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector:'#rom'});
   await call('DOM.setFileInputFiles',{nodeId,files:[rom]});
   await wait('Base ROM prepared',phase,value=>value==='ready');
+  assert.equal(await page('document.getElementById("render-resolution").value'),'standard');
+  await page(`(() => {
+    const resolution=document.getElementById('render-resolution');
+    resolution.value='reduced'; resolution.dispatchEvent(new Event('change'));
+  })()`);
+  assert.equal(await page('localStorage.getItem("starwolf-render-resolution")'),'reduced');
   assert(await page('document.querySelector("#save-offline")?.disabled===false'),'Save for offline is unavailable');
   await click('save-offline');
   await wait('Prepared assets and players saved locally','document.querySelector("#offline-status").textContent',
@@ -135,8 +143,11 @@ try {
   await call('Page.navigate',{url});
   await wait('Cold offline reopen restores the game without a ROM picker action',phase,value=>value==='ready');
   assert(await page('crossOriginIsolated && document.querySelector("#rom").files.length===0'));
+  assert.equal(await page('document.getElementById("render-resolution").value'),'reduced');
   await click('play');
   await wait('WASM title starts offline',`${game}?.STARSHIP_GAME_STATE`,state=>state?.gameState===2&&state.frames>=40);
+  await wait('Reduced resolution renders the game at 320 by 240',`${game}.STARSHIP_GAME_STATE`,
+    state=>state?.renderWidth===320&&state.renderHeight===240,10000);
 
   const point=await page(`(() => {
     const frame=document.querySelector('#game');
@@ -177,6 +188,7 @@ try {
   await page(`(() => { const campaign=document.querySelector('#campaign');
     campaign.value='reverse'; campaign.dispatchEvent(new Event('change')); })()`);
   await wait('Reverse ROM reconstructs locally offline',`${phase}==='ready' && ${game}?.location.pathname.endsWith('emulator-player.html')`);
+  assert(await page('document.getElementById("render-resolution-control").hidden'));
   await click('play');
   await wait('Reverse EmulatorJS actually starts cold offline',`${game}?.STARSHIP_EMULATOR_READY`);
   assert(await page(`${game}.EJS_pathtodata.includes('/offline-emulator/')`));

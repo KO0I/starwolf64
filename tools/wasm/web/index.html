@@ -212,6 +212,7 @@ body.club-player {
 <p id="campaign-description"></p>
 <fieldset><legend>Choose your pilots</legend><div id="pilots"></div></fieldset>
 <small id="pilot-note"></small>
+<div id="render-resolution-control"><label for="render-resolution">Render resolution</label><select id="render-resolution"><option value="standard">Standard</option><option value="reduced">Reduced (320 × 240)</option></select></div>
 </section>
 <div id="actions"><button id="play" disabled>Play</button><button id="save-offline" hidden disabled>Save for offline</button><button id="sound-effects" disabled>Sound effects</button></div>
 <small id="offline-status" role="status" hidden></small>
@@ -226,6 +227,7 @@ body.club-player {
 <style>
 #campaign-setup select{width:100%;min-height:42px;padding:8px;font-size:16px}#campaign-description{font-size:15px;line-height:1.4}
 #campaign-setup fieldset{border:1px solid #77728e;padding:12px;margin:16px 0 10px}#campaign-setup legend{padding:0 8px;color:#fff075}
+#render-resolution-control{margin-top:12px}
 #pilots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#pilots label{display:block;font-size:14px}#pilots small{display:block;margin-top:6px;text-align:left}
 .pilot-color{display:inline-block;width:10px;height:10px;border:1px solid white;margin-right:6px}
 #download-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#download-options select{width:100%;min-height:42px;margin-bottom:9px;padding:8px;font-size:16px}#download-options button{width:100%;min-height:48px;padding:8px}#download-options small{display:block;margin-top:9px;line-height:1.4}

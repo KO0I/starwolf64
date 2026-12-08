@@ -20,6 +20,8 @@ const bolse = process.argv.includes('--bolse');
 if(touch&&!game) throw Error('--touch requires --game');
 const previewUrl = process.argv.includes('--url') ? process.argv[process.argv.indexOf('--url')+1] : undefined;
 const option = name => { const index=process.argv.indexOf(name); return index<0?undefined:process.argv[index+1]; };
+const leadPilot = Number(option('--lead-pilot') || 0);
+if (!Number.isInteger(leadPilot) || leadPilot < 0 || leadPilot > 6) throw Error('Invalid lead pilot');
 if(game && !site && !preloaded && (!option('--base') || !option('--port'))) throw Error('--game requires --base and --port archive paths');
 const output = option('--output')?resolve(option('--output')):fileURLToPath(new URL(game?'../../build/wasm/game-check':'../../build/wasm/webgl-check', import.meta.url));
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -139,6 +141,9 @@ try {
     window.AudioContext=new Proxy(window.AudioContext,{construct(Target,args){
       audioSessionAtCreation.push(navigator.audioSession.type);window.audioCreatedWithGesture=navigator.userActivation.isActive;return Reflect.construct(Target,args);
     }});
+  `});
+  if (leadPilot) await call('Page.addScriptToEvaluateOnNewDocument',{source:`
+    localStorage.setItem('starship-roster',JSON.stringify([${leadPilot},1,2,3]));
   `});
   await call('Page.navigate', {url:previewUrl || `http://127.0.0.1:${server.address().port}/${site?'index':game?'Starship':'renderer-probe'}.html`});
   if(site) {
@@ -357,9 +362,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       await sleep(1000);
       const measured=await value('({state:window.STARSHIP_GAME_STATE,audio:{...window.STARSHIP_AUDIO_STATS}})');
       const state=measured.state;
-      if(state.routedVoiceId!==(expert?24040:2050)) throw Error('Incorrect '+name+' voice routing: '+JSON.stringify(state));
+      if(state.routedVoiceId!==(expert||leadPilot?24040:2050)||state.leadVoiceInstrument!==(leadPilot?109+leadPilot:0))
+        throw Error('Incorrect '+name+' voice routing: '+JSON.stringify(state));
       const rms=Math.sqrt(measured.audio.energy/measured.audio.samples);
-      phases[name]={routedVoiceId:state.routedVoiceId,voiceId:state.voiceId,rms};
+      phases[name]={routedVoiceId:state.routedVoiceId,voiceId:state.voiceId,leadInstrument:state.leadVoiceInstrument,rms};
       if(name==='muted'?rms>0.00025||rms>phases.normal.rms/100:rms<0.003)
         throw Error('Dialogue-blip output or volume failed: '+JSON.stringify(phases));
       const deadline=Date.now()+10000;

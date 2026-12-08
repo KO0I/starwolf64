@@ -9,6 +9,11 @@ const base=new URL('./',location.href);
 let manifest,archives,frame,worker,preparedMode=false;
 let sourceRom,preparedRom,preparedCampaign,selection=defaultSelection('original'),downloadFormat='rom',loading=false,exporting=false,playerGeneration=0;
 try {selection=validateSelection(JSON.parse(localStorage.getItem('starwolf-campaign-setup')));} catch {}
+const renderResolution=$('render-resolution');
+try {renderResolution.value=localStorage.getItem('starwolf-render-resolution')==='reduced'?'reduced':'standard';} catch {}
+renderResolution.addEventListener('change',()=>{
+  try {localStorage.setItem('starwolf-render-resolution',renderResolution.value);} catch {}
+});
 const patches=new Map();
 let savedOffline=null, offlineWorking=false;
 const workers=location.protocol!=='file:' && navigator.serviceWorker;
@@ -81,6 +86,7 @@ function syncActions() {
 }
 function renderSelection() {
   $('campaign').value=selection.campaign;
+  $('render-resolution-control').hidden=selection.campaign==='reverse';
   $('campaign-description').textContent=campaignFor(selection.campaign).description;
   const choice=manifest?.romDownloads?.[selection.campaign];
   const legacyPreset=downloadFormat==='rom'&&choice?.pilotPreset&&selection.pilots.every(key=>Number.isInteger(pilots.find(p=>p.key===key)?.rom));
@@ -195,7 +201,10 @@ $('play').addEventListener('click',()=>{
   document.body.classList.add('playing');
   frame.focus({preventScroll:true});
   if(selection.campaign==='reverse')frame.contentWindow.STARSHIP_START(!!savedOffline?.emulator);
-  else frame.contentWindow.document.getElementById('launch').click();
+  else {
+    frame.contentWindow.STARSHIP_SET_RENDER_RESOLUTION?.(renderResolution.value==='reduced');
+    frame.contentWindow.document.getElementById('launch').click();
+  }
   status('playing','Game running');
 });
 $('change-rom').addEventListener('click',()=>location.reload());

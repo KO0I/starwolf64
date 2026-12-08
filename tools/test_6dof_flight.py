@@ -34,19 +34,19 @@ class FlightRotation(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory(prefix='starship-6dof-')
         directory = Path(cls.temp.name)
         adapter = directory/'adapter.c'
-        adapter.write_text('#include "src/port/Flight6DOF.h"\nvoid step(float* p,float* y,float* r,float dp,float dr){Flight6DOF_Rotate(p,y,r,dp,dr);}\n')
+        adapter.write_text('#include "src/port/Flight6DOF.h"\nvoid step(float* p,float* y,float* r,float dp,float dy,float dr){Flight6DOF_Rotate(p,y,r,dp,dy,dr);}\n')
         library = directory/'flight.so'
         subprocess.run(['cc', '-shared', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT), str(adapter), '-lm', '-o', str(library)], check=True)
         cls.library = ctypes.CDLL(str(library))
-        cls.library.step.argtypes = [ctypes.POINTER(ctypes.c_float)]*3+[ctypes.c_float]*2
+        cls.library.step.argtypes = [ctypes.POINTER(ctypes.c_float)]*3+[ctypes.c_float]*3
 
     @classmethod
     def tearDownClass(cls):
         cls.temp.cleanup()
 
-    def step(self, angles, pitch=0, roll=0):
+    def step(self, angles, pitch=0, yaw=0, roll=0):
         values = [ctypes.c_float(v) for v in angles]
-        self.library.step(*(ctypes.byref(v) for v in values), pitch, roll)
+        self.library.step(*(ctypes.byref(v) for v in values), pitch, yaw, roll)
         return tuple(v.value for v in values)
 
     def assertBasis(self, actual, expected, tolerance=0.0001):
@@ -88,13 +88,14 @@ class FlightRotation(unittest.TestCase):
         angles = (25, 50, 70)
         expected = basis(*angles)
         for _ in range(2000):
-            dp, dr = rng.uniform(-1.8, 1.8), rng.uniform(-3, 3)
+            dp, dy, dr = rng.uniform(-1.8, 1.8), rng.uniform(-1.8, 1.8), rng.uniform(-3, 3)
             right, up, forward = expected
             right = rotate_vector(right, forward, -dr)
             up = rotate_vector(up, forward, -dr)
             up, forward = rotate_vector(up, right, -dp), rotate_vector(forward, right, -dp)
+            right, forward = rotate_vector(right, up, dy), rotate_vector(forward, up, dy)
             expected = right, up, forward
-            angles = self.step(angles, dp, dr)
+            angles = self.step(angles, dp, dy, dr)
             self.assertBasis(angles, expected, tolerance=0.0003)
 
 

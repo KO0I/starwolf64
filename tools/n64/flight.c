@@ -1,7 +1,6 @@
 #include <math.h>
 #include "flight_abi.h"
 
-typedef struct { uint32_t magic, enabled, toggles, updates; } FlightState;
 __attribute__((section(".flight_state"), used))
 volatile FlightState gFlightState = {0x36444F46, 0, 0, 0};
 
@@ -18,24 +17,10 @@ static float Flight_Hypot(float x, float y) { return __builtin_sqrtf(x*x + y*y);
 #undef hypotf
 #undef atan2f
 
-static int active(void* p) {
-    return PI(p,P_NUM)==0 && PI(p,P_FORM)==0 && PI(p,P_STATE)==3 &&
-           !PI(p,P_SOMERSAULT) && gPlayState==2 && gLevelMode!=2;
-}
-
-static void toggle(void) {
-    if ((gInputPress->button & 1) && !gRadioState && !gCallTimer && !Audio_GetCurrentVoice()) {
-        gFlightState.enabled ^= 1;
-        gFlightState.toggles++;
-        gInputPress->button &= ~1;
-        Audio_PlaySfx(gFlightState.enabled ? 0x49000019 : 0x4900101A,
-                     (float*)0x800C5D28,4,(float*)0x800C5D34,
-                     (float*)0x800C5D34,(int8_t*)0x800C5D3C);
-    }
-}
-
 static void steer(void* p, int allRange) {
     float pitchInput = -gInputPress->stick_y;
+    uint16_t buttons = gInputHold->button;
+    float yawInput = 85.0f * ((!!(buttons & FLIGHT_Z)) - (!!(buttons & FLIGHT_R)));
     float extra = PF(p,P_BANK_EXTRA) + PF(p,P_BARREL);
     float roll = Flight6DOF_Wrap(PF(p,P_ROT_Z) + extra);
     float flapPitch = pitchInput * .75f;
@@ -48,15 +33,18 @@ static void steer(void* p, int allRange) {
     if (allRange) {
         float pitch=PF(p,P_PITCH_BASE)+PF(p,P_ROT_X)+PF(p,P_AEROBATIC);
         float yaw=PF(p,P_YAW)+PF(p,P_ROT_Y);
-        Flight6DOF_Rotate(&pitch,&yaw,&roll,pitchInput*(1.8f/85),-gInputPress->stick_x*(3.0f/85));
+        Flight6DOF_Rotate(&pitch, &yaw, &roll, pitchInput * (1.8f / 85.0f), yawInput * (1.8f / 85.0f),
+                         -gInputPress->stick_x * (3.0f / 85.0f));
         PF(p,P_ROT_X)=pitch-PF(p,P_PITCH_BASE);
         PF(p,P_YAW)=yaw;
         PF(p,P_ROT_Y)=PF(p,P_YAW_VEL)=PF(p,P_AEROBATIC)=0;
     } else {
         roll=Flight6DOF_Wrap(roll-gInputPress->stick_x*(3.0f/85));
         Math_SmoothStepToAngle(&PF(p,P_AEROBATIC),0,.1f,5,.01f);
-        Math_SmoothStepToF(&PF(p,P_ROT_X),cosf(roll*.01745329252f)*pitchInput*.68f,.1f,2.3f,.03f);
-        Math_SmoothStepToF(&PF(p,P_ROT_Y),sinf(roll*.01745329252f)*pitchInput*.68f,.1f,2.3f,.03f);
+        float rollCos = cosf(roll * .01745329252f);
+        float rollSin = sinf(roll * .01745329252f);
+        Math_SmoothStepToF(&PF(p,P_ROT_X), (rollCos*pitchInput - rollSin*yawInput)*.68f, .1f, 2.3f, .03f);
+        Math_SmoothStepToF(&PF(p,P_ROT_Y), (rollSin*pitchInput + rollCos*yawInput)*.68f, .1f, 2.3f, .03f);
     }
     PF(p,P_ROT_Z)=Flight6DOF_Wrap(roll-extra);
 }
@@ -83,9 +71,7 @@ static void camera(void* p, int allRange, int snap) {
 }
 
 int Flight_Hook(void* p, int kind, int snap) {
-    if (!active(p)) return 0;
-    if(kind<2)toggle();
-    if(!gFlightState.enabled)return 0;
+    if (!gFlightState.enabled || !Flight_IsActive(p)) return 0;
     if(kind<2){steer(p,kind==0);gFlightState.updates++;}
     else camera(p,kind==3,snap);
     return 1;
@@ -104,7 +90,7 @@ static void span(int left, int right, int y) {
 }
 
 void Flight_DrawAttitude(void) {
-    if (!gFlightState.enabled || !active(gPlayer) || !gHudAlpha || gCamCount != 1) return;
+    if (!gFlightState.enabled || !Flight_IsActive(gPlayer) || !gHudAlpha || gCamCount != 1) return;
     float pitch = (PF(gPlayer,P_PITCH_BASE) + PF(gPlayer,P_ROT_X) +
                    PF(gPlayer,P_AEROBATIC)) * .01745329252f;
     float roll = PF(gPlayer,P_BANK) * .01745329252f;

@@ -39,7 +39,8 @@ CORE_HOOKS = [
     (0x8008865C, 'StatusDraw'), (0x8007FE88, 'EnemyLaser'),
     (0x800A24DC, 'GameDraw'), (0x800A1980, 'GameState'), (0x800A26C0, 'GameUpdate'),
     (0x80053F7C, 'Reticle'), (0x80054E80, 'ArwingCharge'), (0x80055788, 'TankCharge'),
-    (0x8006A3E8, 'ObjectUpdate'), (0x8008FA84, 'HudDraw'), (0x80039210, 'DrawLaser'),
+    (0x8006A3E8, 'ObjectUpdate'), (0x8008FA84, 'HudDraw'), (0x8008EA14, 'BombCounterDraw'),
+    (0x80039210, 'DrawLaser'),
 ]
 MENU_HOOKS = [
     (0x8019F600, 'MapSetup', 'OriginalCoop_Loader', '27bdffe03c038017'),
@@ -167,7 +168,7 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     lock = (build / 'build.lock').open('a')
     fcntl.flock(lock, fcntl.LOCK_EX)
-    source_paths = [Path(__file__).resolve(),
+    source_paths = [Path(__file__).resolve(), ROOT / 'src/engine/charge_shot_hud.inc',
                     ROOT / 'tools/landmaster_assets.py', ROOT / 'tools/wolfen_detail_rom.py',
                     ROOT / 'tools/landmaster_lasers_rom.py', ROOT / 'tools/n64/landmaster_lasers.bin',
                     *sorted(path for path in SOURCE.iterdir() if path.is_file())]

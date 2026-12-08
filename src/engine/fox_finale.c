@@ -97,14 +97,15 @@ void Finale_Start(Player* player) {
 }
 
 void Finale_Intro(Player* player) {
-    if (gCsFrameCount >= 180) {
+    bool skip = (gControllerPress[gMainController].button & START_BUTTON) != 0;
+    if (gCsFrameCount >= 180 || skip) {
         sFinaleState = FINALE_BATTLE;
         player->state = PLAYERSTATE_ACTIVE;
         player->csState = 0;
         player->csTimer = 0;
         gLoadLevelObjects = true;
         gLevelStartStatusScreenTimer = 0;
-        gPauseEnabled = true;
+        gPauseEnabled = !skip;
     }
 }
 

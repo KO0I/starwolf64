@@ -83,8 +83,8 @@ def files(root, original_rom=None, reverse_rom=None):
             descriptor = report['campaign']['local_coop'].get('pilot_preset')
             if not descriptor:
                 raise ValueError('Rebuild the reverse ROM with pilot preset support')
+        target = patch_wolfen_exhaust(target)
         if campaign == 'original':
-            target = patch_wolfen_exhaust(target)
             from landmaster_assets import patch_rom as patch_landmaster_assets
             from landmaster_lasers_rom import patch_landmaster_lasers
             from rom_roster import prepare_identity

@@ -18,6 +18,9 @@ typedef struct {
     uint8_t error;
 } FlightPad;
 
+typedef struct { uint32_t magic, enabled, toggles, updates; } FlightState;
+enum { FLIGHT_C_RIGHT = 1, FLIGHT_R = 0x0010, FLIGHT_Z = 0x2000 };
+
 /* Compile‑time checks */
 _Static_assert(sizeof(FlightPad) == 6, "FlightPad size must be 6 bytes");
 _Static_assert(offsetof(FlightPad, button) == 0, "button offset");
@@ -33,9 +36,9 @@ _Static_assert(sizeof(void*) == 4, "MIPS o32 pointer size");
 
 /* Global variables */
 extern FlightPad *gInputPress;
+extern FlightPad *gInputHold;
 extern int32_t gPlayState;
 extern int32_t gLevelMode;
-extern int32_t gRadioState;
 extern int32_t gCallTimer;
 typedef struct { uint32_t w0, w1; } FlightGfx;
 _Static_assert(sizeof(FlightGfx) == 8, "N64 display-list command size");
@@ -50,7 +53,6 @@ extern float Math_SmoothStepToF(float *pCurrent, float target, float scale, floa
 extern float Math_SmoothStepToAngle(float *pCurrent, float target, float scale, float maxStep, float minStep);
 
 /* Audio functions */
-extern int Audio_GetCurrentVoice(void);
 extern void Audio_PlaySfx(uint32_t sfxId, float *source, uint8_t token, float *freq, float *vol, int8_t *reverb);
 
 /* Matrix handling */
@@ -83,5 +85,10 @@ enum PlayerOffsets {
     P_AEROBATIC = 0x4D8,
     P_SOMERSAULT = 0x4DC
 };
+
+static inline int Flight_IsActive(void* player) {
+    return PI(player, P_NUM) == 0 && PI(player, P_FORM) == 0 && PI(player, P_STATE) == 3 &&
+           !PI(player, P_SOMERSAULT) && gPlayState == 2 && gLevelMode != 2;
+}
 
 #endif // FLIGHT_ABI_H

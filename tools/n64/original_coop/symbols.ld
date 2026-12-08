@@ -55,6 +55,7 @@ gLight3y = 0x80178374;
 gLight3z = 0x80178378;
 gLockOnTargetViewPos = 0x80161578;
 gMasterDisp = 0x80137E64;
+D_hud_80161708 = 0x80161708;
 gObjectInfo = 0x800CC124;
 gPathProgress = 0x80177D20;
 gPlayer = 0x80178280;

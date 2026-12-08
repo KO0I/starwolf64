@@ -11,8 +11,11 @@ const levels = missionLevels;
 
 export async function checkMissionFlow({call, value, sleep, output, mission, scenario, timeout = 240000}) {
   if (!(mission in levels)) throw Error('Unknown mission '+mission);
-  if (!['entry', 'checkpoint-retry', 'granga-complete', 'pigma-finale'].includes(scenario)) throw Error('Unknown mission scenario '+scenario);
+  if (!['entry', 'checkpoint-retry', 'granga-complete', 'pigma-finale', 'skip-intro', 'skip-finale-intro'].includes(scenario))
+    throw Error('Unknown mission scenario '+scenario);
   if (scenario === 'granga-complete' && mission !== 'corneria') throw Error('Granga scenario requires Corneria');
+  const finale = scenario === 'pigma-finale' || scenario === 'skip-finale-intro';
+  const skipIntro = scenario === 'skip-intro' || scenario === 'skip-finale-intro';
   const report = {mission, scenario, fixtureAssisted: true, naturalPlaythrough: false, samples: [], events: []};
   const save = () => writeFile(resolve(output, 'mission-flow.json'), JSON.stringify(report, null, 2)+'\n');
   let sequence = 0;
@@ -57,10 +60,29 @@ export async function checkMissionFlow({call, value, sleep, output, mission, sce
     await wait(state => state.game === 2, 'Title readiness', 30000);
     if (await value('Module._Wasm_RequestMissionProbe(1,999,0)') >= 0)
       throw Error('Unknown fixture command was accepted');
-    await request(scenario==='pigma-finale'?7:1, 'Queue the normal mission launch');
-    report.entry = await wait(state => state.game === 7 && state.play === 2 &&
-      state.level === levels[mission] && state.player === 3 && state.csTimer === 0, 'Normal mission entry');
-    if (scenario === 'entry') {
+    await request(finale ? 7 : 1, 'Queue the normal mission launch');
+    const isPlaying = state => state.game === 7 && state.play === 2 && state.level === levels[mission];
+    const isActive = state => isPlaying(state) && state.player === 3 && state.csTimer === 0;
+    if (skipIntro) {
+      const intro = await wait(state => isPlaying(state) && state.player === 2, 'Mission intro');
+      const deadline = intro.frame + 45;
+      try {
+        await value('Module._Wasm_SetControllerState(0x1000,0,0)');
+        report.entry = await wait(state => isActive(state) || state.frame >= deadline, 'Start skips the intro', 15000);
+      } finally {
+        await value('Module._Wasm_SetControllerState(0,0,0)');
+      }
+      if (!isActive(report.entry) || report.entry.frame >= deadline)
+        throw Error('Start did not skip the mission intro: '+JSON.stringify({intro, entry:report.entry}));
+      if (finale && (report.entry.levelPhase !== 1 || report.entry.bossHealth !== 780 || report.entry.capacity !== 3))
+        throw Error('Skipping disturbed the Pigma finale: '+JSON.stringify(report.entry));
+      report.observations = {intro, entry:report.entry};
+    } else {
+      report.entry = await wait(isActive, 'Normal mission entry');
+    }
+    if (skipIntro) {
+      await wait(state => isActive(state) && state.frame >= report.entry.frame + 30, 'Flight continues after Start');
+    } else if (scenario === 'entry') {
       const expectedForm=['macbeth','titania'].includes(mission)?1:mission==='aquas'?2:0;
       const expectedMode=['fortuna','katina','bolse','sector-z','venom-2'].includes(mission)?1:0;
       if(report.entry.form!==expectedForm||report.entry.mode!==expectedMode)

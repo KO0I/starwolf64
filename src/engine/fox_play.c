@@ -41,12 +41,6 @@ f32 sMusicVolume = 0.0f;
 f32 sVoiceVolume = 0.0f;
 f32 sSfxVolume = 0.0f;
 u8 gVenomHardClear = 0;
-u8 sSaveSlotFromLevel[20] = {
-    PLANET_CORNERIA, PLANET_METEO,      PLANET_SECTOR_X, PLANET_AREA_6,   PLANET_AREA_6,
-    PLANET_SECTOR_Y, SAVE_SLOT_VENOM_1, SAVE_SLOT_SOLAR, PLANET_ZONESS,   SAVE_SLOT_VENOM_1,
-    PLANET_CORNERIA, PLANET_MACBETH,    PLANET_TITANIA,  PLANET_AQUAS,    PLANET_FORTUNA,
-    PLANET_METEO,    PLANET_KATINA,     PLANET_BOLSE,    PLANET_SECTOR_Z, SAVE_SLOT_VENOM_2,
-};
 
 u8 gSavedZoSearchlightStatus;
 f32 gArwingSpeed;
@@ -3576,6 +3570,7 @@ void Player_Shoot(Player* player) {
 void Player_ArwingBank(Player* player) {
     f32 sp3C;
     f32 sp38;
+    bool shoulderBank = !Player_Uses6DOF(player);
 
     sp3C = 0.0f;
     if ((player->arwing.rightWingState <= WINGSTATE_BROKEN) && (player->arwing.leftWingState == WINGSTATE_INTACT)) {
@@ -3586,7 +3581,7 @@ void Player_ArwingBank(Player* player) {
     }
 
     sp38 = 0.1f;
-    if ((gInputHold->button & Z_TRIG) && !(gInputHold->button & R_TRIG)) {
+    if (shoulderBank && (gInputHold->button & Z_TRIG) && !(gInputHold->button & R_TRIG)) {
         sp3C = 90.0f;
         sp38 = 0.2f;
         if (player->zRotBank < 70.0f) {
@@ -3600,7 +3595,7 @@ void Player_ArwingBank(Player* player) {
         }
     }
 
-    if ((gInputHold->button & R_TRIG) && !(gInputHold->button & Z_TRIG)) {
+    if (shoulderBank && (gInputHold->button & R_TRIG) && !(gInputHold->button & Z_TRIG)) {
         sp3C = -90.0f;
         sp38 = 0.2f;
         if (player->zRotBank > -70.0f) {
@@ -3615,6 +3610,10 @@ void Player_ArwingBank(Player* player) {
     }
 
     Math_SmoothStepToF(&player->zRotBank, sp3C, sp38, 10.0f, 0.f);
+
+    if (!shoulderBank) {
+        return;
+    }
 
     if (gInputPress->button & Z_TRIG) {
         player->sfx.bank = 1;
@@ -3797,7 +3796,7 @@ bool Player_CanToggle6DOF(const Player* player) {
            (player->num == 0) && (player->form == FORM_ARWING) &&
            (player->state == PLAYERSTATE_ACTIVE) && (gPlayState == PLAY_UPDATE) &&
            (gLevelMode != LEVELMODE_TURRET) && !player->somersault &&
-           (gRadioState == 0) && (gCallTimer == 0) && (Audio_GetCurrentVoice() == 0);
+           (gCallTimer == 0);
 }
 
 static void Player_Update6DOFToggle(Player* player) {
@@ -3814,6 +3813,8 @@ static void Player_Update6DOFToggle(Player* player) {
 
 static void Player_Steer6DOF(Player* player, bool allRange) {
     f32 pitchInput = gInputPress->stick_y * (CVarGetInteger("gInvertYAxis", 0) ? 1.0f : -1.0f);
+    f32 yawInput = ((gInputHold->button & Z_TRIG) != 0) - ((gInputHold->button & R_TRIG) != 0);
+    yawInput *= 85.0f;
     f32 rollStep = -gInputPress->stick_x * (3.0f / 85.0f);
     f32 extraRoll = player->zRotBank + player->zRotBarrelRoll;
     f32 roll = Flight6DOF_Wrap(player->rot.z + extraRoll);
@@ -3829,7 +3830,7 @@ static void Player_Steer6DOF(Player* player, bool allRange) {
     if (allRange) {
         f32 pitch = player->xRot_120 + player->rot.x + player->aerobaticPitch;
         f32 yaw = player->yRot_114 + player->rot.y;
-        Flight6DOF_Rotate(&pitch, &yaw, &roll, pitchInput * (1.8f / 85.0f), rollStep);
+        Flight6DOF_Rotate(&pitch, &yaw, &roll, pitchInput * (1.8f / 85.0f), yawInput * (1.8f / 85.0f), rollStep);
         player->rot.x = pitch - player->xRot_120;
         player->yRot_114 = yaw;
         player->rot.y = player->yRotVel_11C = player->aerobaticPitch = 0.0f;
@@ -3837,8 +3838,10 @@ static void Player_Steer6DOF(Player* player, bool allRange) {
         /* On rails, keep the nose within the stage's forward flight corridor. */
         roll = Flight6DOF_Wrap(roll + rollStep);
         Math_SmoothStepToAngle(&player->aerobaticPitch, 0.0f, 0.1f, 5.0f, 0.01f);
-        Math_SmoothStepToF(&player->rot.x, COS_DEG(roll) * pitchInput * 0.68f, 0.1f, 2.3f, 0.03f);
-        Math_SmoothStepToF(&player->rot.y, SIN_DEG(roll) * pitchInput * 0.68f, 0.1f, 2.3f, 0.03f);
+        f32 sinRoll = SIN_DEG(roll);
+        f32 cosRoll = COS_DEG(roll);
+        Math_SmoothStepToF(&player->rot.x, (cosRoll * pitchInput - sinRoll * yawInput) * 0.68f, 0.1f, 2.3f, 0.03f);
+        Math_SmoothStepToF(&player->rot.y, (sinRoll * pitchInput + cosRoll * yawInput) * 0.68f, 0.1f, 2.3f, 0.03f);
     }
     player->rot.z = Flight6DOF_Wrap(roll - extraRoll);
 }
@@ -7398,8 +7401,7 @@ void Play_Main(void) {
             }
 
             if ((gControllerPress[gMainController].button & START_BUTTON) &&
-                (gPlayer[0].state == PLAYERSTATE_LEVEL_INTRO) &&
-                gSaveFile.save.data.planet[sSaveSlotFromLevel[gCurrentLevel]].normalClear) {
+                (gPlayer[0].state == PLAYERSTATE_LEVEL_INTRO)) {
                 Audio_ClearVoice();
                 Audio_SetEnvSfxReverb(0);
                 Play_ClearObjectData();
@@ -7414,6 +7416,7 @@ void Play_Main(void) {
                 gBgColor = 0;
                 gCsFrameCount = gLevelClearScreenTimer = gLevelStartStatusScreenTimer = gRadioState = 0;
                 D_ctx_8017782C = false;
+                break;
             }
 
             if (gVersusMode) {

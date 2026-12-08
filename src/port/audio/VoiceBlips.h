@@ -49,7 +49,7 @@ extern "C" {
 #endif
 int VoiceBlips_IsActive(void);
 void VoiceBlips_ClearNarration(void);
-uint16_t VoiceBlips_ResolveVoice(uint16_t message, int expertMode);
+uint16_t VoiceBlips_ResolveVoice(uint16_t message, int expertMode, uint8_t* leadInstrument);
 #ifdef __cplusplus
 }
 #endif

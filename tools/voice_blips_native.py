@@ -7,7 +7,7 @@ import zipfile
 from export_audio import crc64
 
 
-def native_resources(root, replacements, sequence, game_set, expert_map):
+def native_resources(root, replacements, sequence, game_set, expert_map, lead_instruments=()):
     root = Path(root)
     metadata = json.loads((root / 'audio_data/metadata.json').read_text())
     exported = json.loads((root / 'audio_data/manifest.json').read_text())
@@ -69,6 +69,9 @@ def native_resources(root, replacements, sequence, game_set, expert_map):
         marker += b''.join(struct.pack('<HH', old, new) for old, new in sorted(expert_map.items()))
         seq_header = original.read(exported['sequences'][0]['resource'])[:64]
         output['audio/voice_blips'] = seq_header + struct.pack('<I', len(marker)) + marker
+        if lead_instruments:
+            lead = b'LDV1' + bytes(lead_instruments)
+            output['audio/lead_voice'] = seq_header + struct.pack('<I', len(lead)) + lead
     report = dict(resources=len(output), sample_banks=len(encoded_keys), modified_instruments=len(replacements),
         encoded_payload_bytes=sum(len(value) - 87 for name, value in output.items() if '/ast_audio_v1_sample_blips_' in name),
         original_archive_unchanged=True)
