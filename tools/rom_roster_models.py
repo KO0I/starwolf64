@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 from xml.etree import ElementTree
 
-from build_wolfen import crc64
+from build_wolfen import COCKPIT_HEAD_PATCHES, crc64
 from comptool import calculate_crcs
 from rom_roster import DEFAULT, PILOTS
 from rom_roster_dialogue import TEXT_ROM, TEXT_RAM
@@ -104,6 +104,12 @@ def model_banks(resources):
 
 
 def install_models(target, slots, banks, report=None):
+    # A cached co-op build can predate the current cockpit head position.
+    for offset, (original, fitted) in COCKPIT_HEAD_PATCHES.items():
+        word, = struct.unpack_from('>I', target, offset)
+        if word >> 16 != original >> 16:
+            raise ValueError(f'Unexpected pilot mount instruction at {offset:#x}')
+        struct.pack_into('>I', target, offset, fitted)
     if report and report['campaign_ram'] + report['campaign_image_bytes'] > TEXT_RAM:
         raise ValueError('Cartridge campaign overlaps roster memory')
     if target[HOOK:HOOK+8] != bytes.fromhex('0c0162e0 01873023'):

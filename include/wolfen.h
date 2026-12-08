@@ -7,6 +7,6 @@
 #define WOLFEN_COCKPIT_DROP (5.0f)
 
 /* Pilot head clearance above the hull. */
-#define WOLFEN_HEAD_LIFT (1.0f)
+#define WOLFEN_HEAD_LIFT (2.0f)
 
 #endif
