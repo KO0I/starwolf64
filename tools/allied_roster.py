@@ -3,13 +3,12 @@ import copy
 import io
 from pathlib import Path
 from types import SimpleNamespace
-import zipfile
 
 import numpy as np
 from PIL import Image
 
 from crew_portraits import decode_rgba16, encode_rgba16
-from pose_portraits import bounds, render
+from pose_portraits import bounds
 from site_character_gfx import GLB
 from site_character_kami import append_accessor
 from site_character_panther import export_glb
@@ -17,6 +16,7 @@ from site_character_wolf import TITLE_TO_PILOT, to_pilot
 
 
 ROOT = Path(__file__).resolve().parents[1]
+VITZY = ROOT / 'assets/characters/vitzy'
 ALLIES = ('bill', 'katt', 'vitzy')
 RADIO = {'bill': ('D_D001FB0', 'D_D002ED0'), 'katt': ('D_D003DF0', 'D_D004D10')}
 # Traced silhouettes in the original 44-pixel radio artwork. The raised muzzle,
@@ -30,31 +30,18 @@ OUTLINES = {
 
 
 def vitzy_head():
-    with zipfile.ZipFile(ROOT/'assets/characters/starwolf64-character-assets.zip') as pack:
-        return pack.read('heads/vitzy/head.glb')
+    return (VITZY / 'head.glb').read_bytes()
 
 
 def vitzy_frames(header):
-    head = GLB(vitzy_head())
-    talk = next(a for a in head.doc['animations'] if a['name'] == 'Talking')
-    jaw = next(c for c in talk['channels'] if head.doc['nodes'][c['target']['node']]['name'] == 'Jaw_talk')
-    sampler = talk['samplers'][jaw['sampler']]
-    poses = head.accessor(sampler['output'])
-    bbox = bounds(head)
     frames = []
-    for scale in (poses[0], poses[np.argmax(np.linalg.norm(poses - poses[0], axis=1))]):
-        head.doc['nodes'][jaw['target']['node']]['scale'] = scale.tolist()
-        portrait = render(head, yaw=-8, size=(220,220), reference=bbox)
-        # The model atlas already uses display-space colors. Undo the preview
-        # renderer's display transfer so the HUD retains Vitzy's magenta fur.
-        rgba = np.array(portrait)
-        rgba[:, :, :3] = np.rint(255 * (rgba[:, :, :3] / 255) ** 2).astype(np.uint8)
-        face = Image.fromarray(rgba).crop((52, 62, 169, 179))
-        background = Image.new('RGBA', (44,44), (147, 61, 131, 255))
-        for y in range(1, 43):
-            background.paste((30 + y // 3, 20 + y // 5, 39 + y // 3, 255), (1, y, 43, y + 1))
-        background.alpha_composite(face.resize((42,42), Image.Resampling.LANCZOS), (1,1))
-        frames.append(header + encode_rgba16(background))
+    for name in ('radio-closed.png', 'radio-open.png'):
+        with Image.open(VITZY / name) as image:
+            if image.size != (44, 44):
+                raise ValueError(f'Vitzy {name} must be a 44x44 radio portrait')
+            frames.append(header + encode_rgba16(image))
+    if frames[0] == frames[1]:
+        raise ValueError('Vitzy talking frame is identical to her closed frame after RGBA16 conversion')
     return frames
 
 
@@ -140,8 +127,14 @@ def flight_suit(pilot, head):
         suit.binary += head.binary[start:start+view['byteLength']]
         doc['images'].append({'bufferView':len(doc['bufferViews']),'mimeType':img['mimeType']})
         doc['bufferViews'].append({'buffer':0,'byteOffset':offset,'byteLength':view['byteLength']})
-    for texture in head.doc['textures']:
-        doc['textures'].append({'source':image_base + texture['source']})
+    samplers = doc.setdefault('samplers', [])
+    sampler_base = len(samplers)
+    samplers.extend(copy.deepcopy(head.doc.get('samplers', [])))
+    for texture in copy.deepcopy(head.doc['textures']):
+        texture['source'] += image_base
+        if 'sampler' in texture:
+            texture['sampler'] += sampler_base
+        doc['textures'].append(texture)
     for mat in copy.deepcopy(head.doc['materials']):
         tex = mat.get('pbrMetallicRoughness',{}).get('baseColorTexture')
         if tex is not None:
