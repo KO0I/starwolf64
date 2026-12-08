@@ -54,7 +54,10 @@ def verify(clean, archive, rom):
             else:
                 assert b >= r > g and sum((r, g, b)) < sum(rgb(dominant)), path
             if name.endswith('3003680'):
-                assert all(a == b for a, b in zip(old, new) if rgb(a)[0] - rgb(a)[1] > 6), 'red insignia'
+                assert any(rgb(p)[0] - rgb(p)[1] > 6 for p in old), 'missing stock decal'
+                assert all(rgb(p)[0] - rgb(p)[1] <= 6 for p in new), 'red insignia remains'
+                for row in (23, 24):
+                    assert all(new[row * 64 + x] == new[row * 64 + 6] for x in range(16, 45)), 'panel seam interrupted'
             if name.endswith('3001680'):
                 assert all(a == b for a, b in zip(old, new) if rgb(a)[1] > rgb(a)[0]), 'cyan optic'
         print(f'{stem}: painted {len(paint)} original textures shared by the hull and cannon; '
