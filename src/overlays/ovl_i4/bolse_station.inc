@@ -84,8 +84,8 @@ static s32 sStationTreeCount;
 static StationTerrain sStationTerrain[3];
 static const ALIGN_ASSET(2) char sRuckerBillClosed[] = "__OTR__bolse/rucker_bill_closed";
 static const ALIGN_ASSET(2) char sRuckerBillTalking[] = "__OTR__bolse/rucker_bill_talking";
-static const ALIGN_ASSET(2) char sPinkertonClosed[] = "__OTR__bolse/pinkerton_closed";
-static const ALIGN_ASSET(2) char sPinkertonTalking[] = "__OTR__bolse/pinkerton_talking";
+static const ALIGN_ASSET(2) char sPinktonClosed[] = "__OTR__bolse/pinkton_closed";
+static const ALIGN_ASSET(2) char sPinktonTalking[] = "__OTR__bolse/pinkton_talking";
 static s32 sStationEngageFrame;
 static Vec3f sStationRobotLocalRot[2];
 static f32 sStationRobotNormal[2];
@@ -1021,7 +1021,7 @@ static void Bolse_StationRadioProfile(s32 speaker, f32 x, f32 y) {
     gDPSetCombineMode(gMasterDisp++,G_CC_MODULATEIA_PRIM,G_CC_MODULATEIA_PRIM);
     gDPSetPrimColor(gMasterDisp++,0,0,255,255,255,255);
     const char* texture;
-    if (speaker==0) texture=(gGameFrameCount&8)?sPinkertonTalking:sPinkertonClosed;
+    if (speaker==0) texture=(gGameFrameCount&8)?sPinktonTalking:sPinktonClosed;
     else if (speaker==1) texture=(gGameFrameCount&8)?sRuckerBillTalking:sRuckerBillClosed;
     else texture=(gGameFrameCount&8)?D_A6_60038C0:D_A6_60029A0;
     Lib_TextureRect_RGBA16(&gMasterDisp,(u16*)texture,44,44,x,y,1,1);
@@ -1057,7 +1057,7 @@ void Bolse_StationDrawHUD(void) {
         snprintf(text, sizeof(text), "HOSTILES: %d", count);
         Graphics_DisplaySmallText(53, 140, 0.8f, 0.8f, text);
         gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 120, 185, 255);
-        snprintf(text, sizeof(text), "PINKERTON %d", MAX(gBosses[0].swork[GRANGA_BACKPACK_HP],0));
+        snprintf(text, sizeof(text), "PINKTON %d", MAX(gBosses[0].swork[GRANGA_BACKPACK_HP],0));
         Graphics_DisplaySmallText(22, 152, 0.65f, 0.65f, text);
         gDPSetPrimColor(gMasterDisp++, 0, 0, 95, 175, 255, 255);
         snprintf(text, sizeof(text), "RUCKER %d", MAX(gBosses[1].swork[GRANGA_BACKPACK_HP],0));

@@ -2,6 +2,7 @@
 #define CREW_ROSTER_H
 
 #include "gfx.h"
+#include "sf64object.h"
 #include "crew_pilots.h"
 int CrewRoster_Hue(int slot);
 const char* CrewRoster_Name(int slot);
@@ -9,6 +10,9 @@ int CrewRoster_Cycle(int slot, int direction);
 bool CrewRoster_Ready(void);
 bool CrewRoster_Draw(int slot, int frame, bool running, Matrix* transform);
 bool CrewRoster_DrawGround(int slot, int frame, bool running, Matrix* transform, Vec3f* muzzle);
+int CrewRoster_FaceSlot(int face);
+bool CrewRoster_DrawShip(int slot);
+int CrewRoster_ActorShipSlot(const Actor* actor);
 Gfx* CrewRoster_Head(int face);
 u16* CrewRoster_Portrait(int character);
 // Status panels and versus screens list Fox, Peppy, Slippy, Falco.

@@ -4,7 +4,8 @@ from pathlib import Path
 import struct
 from xml.etree import ElementTree
 
-from build_wolfen import COCKPIT_HEAD_PATCHES, crc64
+from build_wolfen import COCKPIT_HEAD_PATCHES, commands, crc64, manifest
+from landmaster_assets import segment
 from comptool import calculate_crcs
 from rom_roster import DEFAULT, PILOTS
 from rom_roster_dialogue import TEXT_ROM, TEXT_RAM
@@ -23,7 +24,7 @@ class Model:
         self.resources = resources
         self.names = names
         self.base = MODEL_RAM + slot * STRIDE
-        self.data = bytearray(16)  # run, idle, skeleton, head
+        self.data = bytearray(20)  # run, idle, skeleton, head, optional associated ship
         self.addresses = {}
 
     def put(self, data):
@@ -78,7 +79,8 @@ class Model:
                         command = 0x06000000
                     else:
                         count = (command >> 12) & 0xFF
-                        command = 0x04000000 | count << 10 | (16 * count - 1)
+                        start = ((command >> 1) & 127) - count
+                        command = 0x04000000 | start << 17 | count << 10 | (16 * count - 1)
                 raw.extend(struct.pack('>II', command, arg))
         else:
             raise ValueError('Unknown roster resource ' + name)
@@ -86,21 +88,81 @@ class Model:
         self.addresses[name] = address
         return address
 
-    def build(self, pilot, hue):
+    def original_ship(self, name, allies):
+        data, fields = allies
+        symbols = {int(f['offset'], 16) & 0xffffff: f for f in fields.values() if 'offset' in f}
+        body = bytearray()
+        copied = {}
+        for op, arg in commands(data, int(fields[name]['offset'], 16) & 0xffffff):
+            if op >> 24 in (0x04, 0xFD):
+                offset = arg & 0xffffff
+                if op >> 24 == 4:
+                    size = ((op >> 10) & 63) * 16
+                else:
+                    texture = symbols[offset]
+                    if texture['format'] != 'RGBA16':
+                        raise ValueError(f'Unexpected {name} texture format at {offset:#x}')
+                    size = int(texture['width']) * int(texture['height']) * 2
+                if (offset, size) not in copied:
+                    copied[offset, size] = self.put(data[offset:offset + size])
+                arg = copied[offset, size]
+            elif op >> 24 == 0x06:
+                raise ValueError(f'Unexpected nested display list in {name}')
+            body.extend(struct.pack('>II', op, arg))
+        return self.put(body)
+
+    def ship(self, pilot, head, allies):
+        if pilot in ('bill', 'katt'):
+            return self.original_ship({'bill': 'aBillShipDL', 'katt': 'aKattShipDL'}[pilot], allies)
+        if pilot == 'vitzy':
+            hull = self.resource('ships/vitzy_fighter/HullDL')
+            # Match the native open-cockpit head transform. N64 matrices store
+            # all signed integer halves first, then their fractional halves.
+            scale = 1.0 / 70.925
+            values = [scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, scale, 0, 0, 3.4, -16.5, 1]
+            fixed = [round(v * 65536) for v in values]
+            matrix = self.put(struct.pack('>32H', *(v >> 16 & 65535 for v in fixed), *(v & 65535 for v in fixed)))
+            return self.put(struct.pack('>10I', 0x06000000, hull, 0x01040040, matrix,
+                                        0x06000000, head, 0xBD000000, 0, 0xB8000000, 0))
+        return 0
+
+    def build(self, pilot, hue, allies):
         path = f'roster/{pilot}'
         variant = f'{path}/v{hue}'
         roots = [self.resource(key) for key in (path+'/run', path+'/idle', variant+'/skeleton', variant+'/head')]
-        struct.pack_into('>4I', self.data, 0, *roots)
+        struct.pack_into('>5I', self.data, 0, *roots, self.ship(pilot, roots[3], allies))
         self.data.extend(bytes(-len(self.data) % 16))
         if len(self.data) > STRIDE:
             raise ValueError(f'{pilot} needs {len(self.data)} bytes in a {STRIDE}-byte model slot')
         return self.data
 
 
-def model_banks(resources):
+def model_banks(resources, source):
+    virtual, fields = manifest('ast_allies')
+    allies = segment(source, virtual)[3], fields
     names = {crc64(name): name for name in resources}
-    return [{(pilot, hue): Model(resources, names, slot).build(pilot, hue)
+    return [{(pilot, hue): Model(resources, names, slot).build(pilot, hue, allies)
              for pilot in PILOTS for hue in range(slot + 1)} for slot in range(4)]
+
+
+def install_ship_renderer(target):
+    # This unused retail RMON allocation ends where the co-op loader begins.
+    start, limit = 0x2E9C0, 0x2EC40
+    if sha256(target[start:limit]).hexdigest() != '6a4bf2c9e058a07d5b7234adb5025b21c741fdffa15f87c98867959144e5286b':
+        raise ValueError('Cartridge crew ship renderer allocation is occupied')
+    code = (ROOT / 'tools/n64/roster_ships.bin').read_bytes()
+    if not 0 < len(code) <= limit - start:
+        raise ValueError('Cartridge crew ship renderer exceeds its allocation')
+    target[start:start + len(code)] = code
+    for offset, entry, original in (
+        (0x54258, 0x00, '27bdfe30 afbf002c'),  # Display_ArwingWings, including the title
+        (0x5BF88, 0x10, '27bdffb8 afbf0014'),  # ActorTeamArwing_Draw
+        (0x761EC, 0x20, '3c0e8017 91ce7c98'),  # EVID_TEAMMATE's direct draw
+        (0x54A1C, 0x30, '90e2049c 24030002'),  # Competitive Versus fighter
+    ):
+        if target[offset:offset + 8] != bytes.fromhex(original):
+            raise ValueError(f'Unexpected US 1.1 crew ship draw instructions at {offset:#x}')
+        struct.pack_into('>II', target, offset, 0x08000000 | ((start + entry - 0xC00) >> 2), 0)
 
 
 def install_models(target, slots, banks, report=None):
@@ -141,6 +203,7 @@ def install_models(target, slots, banks, report=None):
         source = sources[DEFAULT[slot]][0]
         target[offset:offset+8] = target[source:source+8]
         slots[slot].append(dict(offset=offset, size=8, sources=sources))
+    install_ship_renderer(target)
     loader = (ROOT/'tools/n64/roster_loader.bin').read_bytes()
     if not 0 < len(loader) <= 320:
         raise ValueError('Invalid cartridge roster loader size')

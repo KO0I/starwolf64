@@ -39,11 +39,10 @@ ROM_NAME = 'Star Fox 64 (U) (V1.1) [!].z64'
 ROM_SHA1 = '09f0d105f476b00efa5303a3ebc42e60a7753b7a'
 TABLE = 0xDE480
 END = (0xB8000000, 0)
-# US 1.1 main-code edits, checked against the untouched source words. The two
-# engine calls load their color in the JAL delay slot. The remaining edits swap
+# US 1.1 main-code edits, checked against the untouched source words. The actor
+# engine call loads its color in the JAL delay slot. The remaining edits swap
 # the single/twin muzzle colors and the charge glows; the hyper branch is separate.
 COLOR_PATCHES = {
-    0x554F4: (0x90847C98, 0x24040002),
     0x5BBB4: (0x90847C98, 0x24040002),
     0x3B7BC: (0x3C0A00FF, 0x3C0AFF00),
     0x55DC4: (0x3C0D00FF, 0x3C0DFF00),

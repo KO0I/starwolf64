@@ -624,10 +624,43 @@ bool Display_ArwingWingsOverrideLimbDraw(s32 limbIndex, Gfx** gfxPtr, Vec3f* pos
     return false;
 }
 
+// The guest hulls carry their own cockpit geometry. Vitzy's open cockpit also draws her roster head.
+bool CrewRoster_DrawShip(int slot) {
+    if (slot < 0 || slot >= CREW_ROSTER_SLOTS) {
+        return false;
+    }
+    int pilot = CrewRoster_Pilot(slot);
+    Gfx* hull;
+    switch (pilot) {
+        case CREW_PILOT_BILL:  hull = (Gfx*) aBillShipDL; break;
+        case CREW_PILOT_KATT:  hull = (Gfx*) aKattShipDL; break;
+        case CREW_PILOT_VITZY: hull = (Gfx*) gVitzyHullDL; break;
+        default: return false;
+    }
+    Matrix_SetGfxMtx(&gMasterDisp);
+    gSPDisplayList(gMasterDisp++, hull);
+    if (pilot == CREW_PILOT_VITZY) {
+        int face = slot >= 2 ? (slot ^ 1) : slot;
+        Gfx* head = CrewRoster_Head(face);
+        Matrix_Push(&gGfxMatrix);
+        Matrix_Translate(gGfxMatrix, 0.0f, 6.4f - WOLFEN_COCKPIT_DROP + WOLFEN_HEAD_LIFT, -16.5f, MTXF_APPLY);
+        Matrix_Scale(gGfxMatrix, 1.0f / 70.925f, 1.0f / 70.925f, 1.0f / 70.925f, MTXF_APPLY);
+        Matrix_SetGfxMtx(&gMasterDisp);
+        gSPDisplayList(gMasterDisp++, head != NULL ? head : (Gfx*) gVitzyHeadDL);
+        Matrix_Pop(&gGfxMatrix);
+    }
+    return true;
+}
+
 void Display_ArwingWings(ArwingInfo* arwing) {
     Vec3f frameTable[30];
     s32 drawFace;
     bool vitzy = Display_IsVitzyArwing(arwing);
+    int slot = CrewRoster_FaceSlot(arwing->drawFace);
+    if (gGameState != GSTATE_PLAY && CrewRoster_DrawShip(slot)) {
+        D_display_800CA22C = false;
+        return;
+    }
 
     Matrix_Push(&gGfxMatrix);
 
@@ -776,6 +809,9 @@ void Display_Arwing(Player* player, s32 reflectY) {
         }
     } else {
         if (gVersusMode) {
+            if (CrewRoster_DrawShip(player->num)) {
+                return;
+            }
             if ((player->arwing.rightWingState == WINGSTATE_INTACT) &&
                 (player->arwing.leftWingState == WINGSTATE_INTACT)) {
                 gSPDisplayList(gMasterDisp++, D_versus_300EE80);
@@ -789,6 +825,9 @@ void Display_Arwing(Player* player, s32 reflectY) {
                 gSPDisplayList(gMasterDisp++, D_versus_300D550);
             }
         } else {
+            if (CrewRoster_DrawShip(player->num)) {
+                return;
+            }
             if ((gLevelType == LEVELTYPE_SPACE) || (gCurrentLevel == LEVEL_BOLSE)) {
                 player->arwing.unk_28 = player->arwing.upperRightFlapYrot = player->arwing.bottomRightFlapYrot =
                     player->arwing.upperLeftFlapYrot = player->arwing.bottomLeftFlapYrot = 0.0f;

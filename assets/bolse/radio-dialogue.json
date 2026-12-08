@@ -6,16 +6,16 @@
     "caiman_reply_end": "bionuclear weapon?",
     "rucker_surrender": "If you surrender\nnow, we might stop\nshooting!",
     "caiman_food": "We grow food on\nthis habitat,\nyou jerks!",
-    "pinkerton_handout": "You want a handout?\nTake THIS!",
+    "pinkton_handout": "You want a handout?\nTake THIS!",
     "rucker_comply": "Comply or die!",
     "caiman_comply_die": "We know it’s comply\nand die when it\ncomes to you.",
-    "pinkerton_money": "You can’t win, you\ndon’t have enough\nmoney!"
+    "pinkton_money": "You can’t win, you\ndon’t have enough\nmoney!"
   },
   "pages": [
     {
-      "speaker": "PINKERTON",
+      "speaker": "PINKTON",
       "message": "weapons_demand",
-      "capture": "pinkerton-demand"
+      "capture": "pinkton-demand"
     },
     {
       "speaker": "RUCKER",
@@ -43,9 +43,9 @@
       "capture": "caiman-food"
     },
     {
-      "speaker": "PINKERTON",
-      "message": "pinkerton_handout",
-      "capture": "pinkerton-handout"
+      "speaker": "PINKTON",
+      "message": "pinkton_handout",
+      "capture": "pinkton-handout"
     },
     {
       "speaker": "RUCKER",
@@ -58,9 +58,9 @@
       "capture": "caiman-comply-die"
     },
     {
-      "speaker": "PINKERTON",
-      "message": "pinkerton_money",
-      "capture": "pinkerton-money"
+      "speaker": "PINKTON",
+      "message": "pinkton_money",
+      "capture": "pinkton-money"
     }
   ]
 }

@@ -19,12 +19,13 @@ def browser_lines(archive, crew):
         data = archive.read(path)
         count, = struct.unpack_from('<I', data, 64)
         cursor = 68 + count * 2
-        if data[cursor:cursor + 4] != b'CRW1':
+        version = data[cursor:cursor + 4]
+        if version not in (b'CRW1', b'CRW2'):
             continue
         codes = struct.unpack_from(f'<{count}H', data, 68)
         slot, = struct.unpack_from('<H', data, cursor + 4)
         cursor += 6
-        for pilot in PILOT_NAMES:
+        for pilot in (PILOT_NAMES[:7] if version == b'CRW1' else PILOT_NAMES):
             size, = struct.unpack_from('<H', data, cursor)
             cursor += 2
             if size and pilot == crew[slot]:

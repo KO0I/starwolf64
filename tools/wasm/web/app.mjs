@@ -75,7 +75,7 @@ function syncActions() {
   document.querySelectorAll('#pilots select').forEach(input=>{input.disabled=busy;});
   $('download-format-note').textContent=downloadFormat==='pc'?'Runs locally in your browser with the included Python 3 launcher.':
     selection.campaign==='custom'&&!manifest?.romDownloads?.custom?'The custom forward campaign currently uses the browser engine. Choose Browser Edition Download to export it.':
-    selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&manifest?.romDownloads?.original?.pilotPreset&&selection.pilots.some(key=>!Number.isInteger(pilots.find(p=>p.key===key)?.rom))?'The Original ROM supports Wolf, Panther, Krystal and Kami. Choose Browser Edition Download for the full seven-pilot roster.':
+    selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&manifest?.romDownloads?.original?.pilotPreset&&selection.pilots.some(key=>!Number.isInteger(pilots.find(p=>p.key===key)?.rom))?'The Original ROM supports Wolf, Panther, Krystal and Kami. Choose Browser Edition Download for the full roster.':
     selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&!manifest?.romDownloads?.original?.pilotPreset&&!originalRoster()?'The Original ROM has a fixed Wolf, Panther, Krystal and Kami crew. Use the browser game for your selected lineup.':
     !manifest?.romDownloads?.[selection.campaign]?'This site build does not include this ROM download.':
     !(sourceRom||preparedCampaign===selection.campaign&&preparedRom)?(preparedMode?'This browser copy has no cartridge ROM. Return to the browser builder and prepare your base ROM to create one.':'Choose a supported ROM to prepare this download.'):

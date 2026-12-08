@@ -1,4 +1,5 @@
 #include "global.h"
+#include "crew_roster.h"
 #include "assets/ast_arwing.h"
 #include "assets/ast_training.h"
 #include "assets/ast_corneria.h"
@@ -3976,6 +3977,10 @@ void ActorEvent_Draw(ActorEvent* this) {
                     break;
 
                 case EVID_TEAMMATE:
+                    if (CrewRoster_DrawShip(CrewRoster_ActorShipSlot(this))) {
+                        Actor_DrawEngineAndContrails(this);
+                        break;
+                    }
                     if (gLevelType == LEVELTYPE_PLANET) {
                         gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
                     } else {

@@ -4,7 +4,7 @@ import re
 from wolf_dialogue import ALPHABET
 
 
-PILOT_NAMES = ('Wolf', 'Panther', 'Krystal', 'Kami', 'Leon', 'Andrew', 'Pigma')
+PILOT_NAMES = ('Wolf', 'Panther', 'Krystal', 'Kami', 'Leon', 'Andrew', 'Pigma', 'Bill', 'Katt', 'Vitzy')
 # Match the ship and team first, even across an authored line break.
 REFERENCES = re.compile(r"\b(?:(?:Star|Great)\s+Wolf|Wolf\s+O'Donnell|Wolf|Panther|Krystal|Kami)\b")
 CONTROL = 0xE000
@@ -38,7 +38,7 @@ def wrap_long_lines(text, width):
 
 
 def message_variants(message_id, codes):
-    """Return the crew slot and seven terminated variants, or None for an unchanged message."""
+    """Return the crew slot and terminated per-pilot variants, or None for an unchanged message."""
     codes = tuple(codes)
     if not codes or codes[-1] != 0 or 0 in codes[:-1]:
         raise ValueError(f'Unterminated or truncated dialogue message {message_id}')

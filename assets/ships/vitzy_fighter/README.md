@@ -8,7 +8,7 @@ python3 tools/build_wolfen.py
 cmake --build build-cmake -j 4
 ~~~
 
-Choose Expert mode in the native game. Vitzy replaces the James / sunglasses pilot slot. Normal mode keeps Wolf. The former Vitzy preview checkbox has been removed.
+Choose Vitzy in any crew dropdown to fly her pink fighter or assign it to a wingman. The native Expert campaign also uses Vitzy for the James / sunglasses pilot slot with the default crew.
 
 Vitzy's Bill-derived hull is 30% larger than its first version, with a uniform scale of 1.04 instead of 0.8. The Wolfen cockpit and Slippy placeholder head keep their original sizes. Broken wings retain their inner sections.
 
@@ -16,7 +16,7 @@ Vitzy's engine is pink on planets and in space. Her single and twin lasers are y
 
 The private resources use `ships/vitzy_fighter/`. Bill and Katt keep their original ship resources. The native James cutscene ship also uses Vitzy's hull.
 
-These Vitzy appearances and color rules currently apply to the native build. The browser patch retains its existing Wolfen setup. Multiplayer pilot and ship selection remain separate work. Replace the private `HeadDL` build source in [vitzy_fighter.py](../../../tools/vitzy_fighter.py) when Vitzy's head model is ready.
+The selectable fighter uses Vitzy’s roster head in its cockpit. Bill and Katt use their own original fighters when selected.
 
 Verify the installed resources and capture the native draw calls:
 

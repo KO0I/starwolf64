@@ -73,8 +73,8 @@ def patch_player_glow(target):
         (0x5525C, ('cd1f50f06067d500f42cec339694ccf9f8d42075d4cc433a92fcacca73e27e66',
                    '8e690e73ce1796a91890d99e7f3cf8a660adf79478272fd7c5a40394baacc5f5',
                    '58339e6db79b4a34d809df6c01ec525e796a43d8a3a4a9cab3abbc31f44e8607'), FLIGHT_GLOW),
-        (0x554EC, (bytes.fromhex('3c048017 0c015197 24040002'), bytes.fromhex('8fa40028 0c0151bf 00000000')),
-         '8fa40028 0c0151bf 8c8901cc'),
+        (0x554EC, (bytes.fromhex('3c048017 0c015197 90847c98'), bytes.fromhex('3c048017 0c015197 24040002'),
+                   bytes.fromhex('8fa40028 0c0151bf 00000000')), '8fa40028 0c0151bf 8c8901cc'),
     ))
 
 

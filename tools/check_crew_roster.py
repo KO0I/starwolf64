@@ -32,9 +32,9 @@ void* ResourceGetDataByName(const char* name) { snprintf(requested,sizeof(reques
 int main(void) {
     for(int i=0;i<4;i++) values[i]=i;
     for(int i=0;i<4;i++){CHECK(CrewRoster_Pilot(i)==i);CHECK(CrewRoster_Hue(i)==0);}
-    for(int n=0;n<2401;n++) {
+    for(int n=0;n<10000;n++) {
         int v=n;
-        for(int i=0;i<4;i++){values[i]=v%7;v/=7;}
+        for(int i=0;i<4;i++){values[i]=v%CREW_ROSTER_PILOTS;v/=CREW_ROSTER_PILOTS;}
         for(int i=0;i<4;i++) {
             int count=0;for(int j=0;j<i;j++)count+=values[j]==values[i];
             CHECK(CrewRoster_Hue(i)==count);
@@ -44,7 +44,7 @@ int main(void) {
     for(int i=0;i<4;i++)values[i]=i;
     values[0]=99;CHECK(CrewRoster_Pilot(0)==0);
     values[0]=-1;CHECK(CrewRoster_Pilot(0)==0);
-    values[0]=6;CHECK(CrewRoster_Cycle(0,1)==0);CHECK(CrewRoster_Cycle(0,-1)==6);CHECK(saves==2);
+    values[0]=CREW_PILOT_VITZY;CHECK(CrewRoster_Cycle(0,1)==0);CHECK(CrewRoster_Cycle(0,-1)==CREW_PILOT_VITZY);CHECK(saves==2);
     values[0]=0;
     sRosterSelection=-1;pads[0].button=U_JPAD;CHECK(!Title_Roster_Input());CHECK(values[0]==0);
     pads[0].button=R_JPAD;CHECK(Title_Roster_Input());CHECK(sRosterSelection==TEAM_PEPPY);
@@ -64,12 +64,12 @@ int main(void) {
         {RCID_PEPPY,RCID_PEPPY_RED,-1},
         {RCID_SLIPPY,RCID_SLIPPY_RED,-1}
     };
-    static const char* pilots[] = {"wolf", "panther", "krystal", "kami", "leon", "andrew", "pigma"};
+    static const char* pilots[] = {"wolf", "panther", "krystal", "kami", "leon", "andrew", "pigma", "bill", "katt", "vitzy"};
     static const int panelSlots[] = {0, 2, 3, 1};
     static const char* frames[] = {"portrait", "portrait-open", "status", "briefing", "briefing-mouth", "prologue", "expert", "invoice", "signature"};
     char expected[128];
-    for(int pilot=0;pilot<7;pilot++) for(int slot=0;slot<4;slot++) {
-        for(int i=0;i<4;i++) values[i]=(pilot+1)%7;
+    for(int pilot=0;pilot<CREW_ROSTER_PILOTS;pilot++) for(int slot=0;slot<4;slot++) {
+        for(int i=0;i<4;i++) values[i]=(pilot+1)%CREW_ROSTER_PILOTS;
         values[slot]=pilot;
         CHECK(CrewRoster_StatusSlot(slot)==panelSlots[slot]);
         for(int frame=0;frame<ARRAY_COUNT(frames);frame++) {
@@ -97,7 +97,7 @@ int main(void) {
     CrewRoster_Portrait(RCID_PEPPY_RED+1);CHECK(!strcmp(requested,"roster/leon/v2/portrait-open"));
     CrewRoster_Portrait(RCID_FOX_RED);CHECK(!strcmp(requested,"roster/leon/v0/portrait"));
     CHECK(CrewRoster_Portrait(RCID_ANDROSS)==NULL);
-    puts("PASS: all 2401 rosters; duplicate hues; wrap; D-pad activation, swaps, B, input locks; cockpit/radio slot mapping; supplied friendly artwork and mouth frames");
+    puts("PASS: all 10000 rosters; duplicate hues; wrap; D-pad activation, swaps, B, input locks; cockpit/radio slot mapping; supplied friendly artwork and mouth frames");
     return 0;
 }
 '''

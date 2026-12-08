@@ -67,7 +67,7 @@ def replace_portraits(builder):
     # Dedicated portraits keep station characters separate from the campaign's swaps.
     for character, prefix, stem, names in (
         ('rucker', 'rucker_bill', 'ast_katina', ('D_KA_6009CB0', 'D_KA_600ABD0')),
-        ('pinkerton', 'pinkerton', 'ast_star_wolf', ('D_STAR_WOLF_F005AC0', 'D_STAR_WOLF_F0069E0')),
+        ('pinkton', 'pinkton', 'ast_star_wolf', ('D_STAR_WOLF_F005AC0', 'D_STAR_WOLF_F0069E0')),
     ):
         frames = station_portrait_payloads(character)
         for frame, name in zip(('closed', 'talking'), names):
@@ -112,7 +112,7 @@ def replace_portraits(builder):
     install(builder)
 
 def verify_portraits(builder):
-    for character, prefix in (('rucker', 'rucker_bill'), ('pinkerton', 'pinkerton')):
+    for character, prefix in (('rucker', 'rucker_bill'), ('pinkton', 'pinkton')):
         for frame, expected in station_portrait_payloads(character).items():
             if builder.resources[f'bolse/{prefix}_{frame}'][80:] != expected:
                 raise ValueError('Station cybernetic portrait mismatch: '+character+'/'+frame)

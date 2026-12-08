@@ -32,7 +32,7 @@ def main():
     with zipfile.ZipFile(build/'sf64.o2r') as original, zipfile.ZipFile(build/'mods/wolfen.o2r') as mod:
         for character, prefix, stem, names in (
             ('rucker','rucker_bill','ast_katina',('D_KA_6009CB0','D_KA_600ABD0')),
-            ('pinkerton','pinkerton','ast_star_wolf',('D_STAR_WOLF_F005AC0','D_STAR_WOLF_F0069E0')),
+            ('pinkton','pinkton','ast_star_wolf',('D_STAR_WOLF_F005AC0','D_STAR_WOLF_F0069E0')),
         ):
             expected=station_portrait_payloads(character)
             for frame,name in zip(('closed','talking'),names):
@@ -252,7 +252,7 @@ def main():
             if args.radio_only:
                 debug(pose(0,0,2200)+['call (void)Bolse_StationConstrain(*(void**)&gPlayer)',
                     var('gShowHud',1),var('gRadioState',0),var('gCallTimer',0),var('gLevelStartStatusScreenTimer',0)])
-                for character,elapsed in (('rucker',260),('pinkerton',80)):
+                for character,elapsed in (('rucker',260),('pinkton',80)):
                     for talking in (False,True):
                         debug([var('gGameFrameCount','(({int}&sStationEngageFrame+'+str(elapsed)+')&~8)'+(' | 8' if talking else ''))])
                         capture(character+('-talking' if talking else '-closed'))
@@ -548,13 +548,13 @@ def main():
             debug([field('Player','draw',1,'int')])
             assert robot_health() == [130,130], robot_health()
             debug(pose(0, robot_y, robot_z[0]+1700)+[var('gGameFrameCount','{int}&sStationEngageFrame+80')])
-            capture('pinkerton')
-            # Force a fully open ordinary radio message beneath Pinkerton's transmission.
+            capture('pinkton')
+            # Force a fully open ordinary radio message beneath Pinkton's transmission.
             debug(['set {void*}&gRadioMsg = (void*)&sStationWeaponsDemand',
                    var('gRadioMsgRadioId', 0, 'float'), var('gRadioState', 8), var('gRadioMsgCharIndex', 60)])
             capture('radio-priority')
             from PIL import Image, ImageChops
-            with Image.open(output/'pinkerton.png') as baseline, Image.open(output/'radio-priority.png') as collision:
+            with Image.open(output/'pinkton.png') as baseline, Image.open(output/'radio-priority.png') as collision:
                 crop = tuple(round(value*scale) for value, scale in
                     zip((74,179,219,220), (baseline.width/320,baseline.height/240)*2))
                 difference = ImageChops.difference(baseline.convert('RGB').crop(crop),
@@ -568,7 +568,7 @@ def main():
             # Both spoken threats must appear in the OEM blue box immediately beside the portrait.
             from PIL import Image
             report['radioDialogue'] = {}
-            for speaker in ('pinkerton', 'rucker'):
+            for speaker in ('pinkton', 'rucker'):
                 with Image.open(output/(speaker+'.png')) as preview:
                     scale_x, scale_y = preview.width/320, preview.height/240
                     box = preview.convert('RGB').crop(tuple(round(value*scale) for value, scale in
@@ -618,7 +618,7 @@ def main():
             debug(dock_pose()+dock_brake()+['call (void)Bolse_StationConstrain(*(void**)&gPlayer)']*12)
             report['lockedLanding'] = state()
             assert report['lockedLanding']['player'] == 3, report
-            # A real laser strikes Pinkerton's native backpack without damaging Rucker.
+            # A real laser strikes Pinkton's native backpack without damaging Rucker.
             debug(shot(0, robot=True))
             report['independentRobotDamage'] = robot_health()
             assert report['independentRobotDamage'] == [120,130], report

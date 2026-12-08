@@ -19,8 +19,9 @@ const auto& LeadInstruments() {
         std::array<uint8_t, CREW_ROSTER_PILOTS> slots{};
         const char* path = "audio/lead_voice";
         auto* data = static_cast<const uint8_t*>(ResourceGetDataByName(path));
-        if (data && ResourceGetSizeByName(path) == 4 + slots.size() - 1 && std::memcmp(data, "LDV1", 4) == 0) {
-            for (size_t i = 1; i < slots.size(); i++) {
+        const size_t size = data ? ResourceGetSizeByName(path) : 0;
+        if (size >= 4 && size - 4 < slots.size() && std::memcmp(data, "LDV1", 4) == 0) {
+            for (size_t i = 1; i <= size - 4; i++) {
                 auto slot = data[4 + i - 1];
                 if (slot > 0 && slot < 123) slots[i] = slot;
             }

@@ -24,11 +24,11 @@ const emulator=process.argv.includes('--emulator');
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 const parse=bytes=>JSON.parse(bytes.toString('utf8'));
-const pilots={wolf:0,panther:1,krystal:2,kami:3,leon:4,andrew:5,pigma:6};
+const pilots={wolf:0,panther:1,krystal:2,kami:3,leon:4,andrew:5,pigma:6,bill:7,katt:8,vitzy:9};
 const romPilots={wolf:0,krystal:1,kami:2,panther:3};
 const selections={
-  original:{campaign:'original',pilots:['leon','leon','pigma','andrew']},
-  custom:{campaign:'custom',pilots:['andrew','andrew','andrew','andrew']},
+  original:{campaign:'original',pilots:['vitzy','katt','bill','wolf']},
+  custom:{campaign:'custom',pilots:['bill','bill','bill','bill']},
   reverse:{campaign:'reverse',pilots:['panther','panther','wolf','kami']},
 };
 const expectedSettings=selection=>({gOriginalCampaign:Number(selection.campaign==='original'),
@@ -371,8 +371,8 @@ try {
       const title=await value(snapshot());
       await wait(snapshot(),next=>next.game.frames>=title.game.frames+45,'roster input unlock');
       await press(0x0100,next=>next.roster.selected===2,'select the third pilot');
-      await press(0x0800,next=>next.roster.pilots[2]===pilots.pigma,'change Andrew to Pigma');
-      const played={campaign,pilots:['andrew','andrew','pigma','andrew']};
+      await press(0x0800,next=>next.roster.pilots[2]===pilots.katt,'change Bill to Katt');
+      const played={campaign,pilots:['bill','bill','katt','bill']};
       const files=unzip(await download('#game-download','in-game-roster','.zip'));
       assert.deepEqual(parse(files.get('prepared-assets.json')).selection,played,'Toolbar download lost the in-game pilot change');
       assert.deepEqual((await ui()).pilots,played.pilots,'Setup lost the in-game pilot change');
