@@ -6,6 +6,9 @@ export const pilots = [
   {key:'leon',name:'Leon',native:4,color:'#9ab958'},
   {key:'andrew',name:'Andrew',native:5,color:'#cc93e9'},
   {key:'pigma',name:'Pigma',native:6,color:'#ef9b65'},
+  {key:'bill',name:'Bill',native:7,rom:4,color:'#65b579'},
+  {key:'katt',name:'Katt',native:8,rom:5,color:'#e68fb9'},
+  {key:'vitzy',name:'Vitzy',native:9,rom:6,color:'#e780d0'},
 ];
 export const campaigns = [
   {id:'original',name:'Original campaign',runtime:'native',description:'Original missions and routes, with custom characters and ships.'},
@@ -40,10 +43,12 @@ export function selectionHues(selection,runtime=campaignFor(selection.campaign).
   if(runtime!=='emulator') return selection.pilots.map((key,i)=>selection.pilots.slice(0,i).filter(p=>p===key).length*90);
   const ids=selection.pilots.map(key=>pilots.find(p=>p.key===key).rom);
   if(ids.some(id=>!Number.isInteger(id)))throw Error('This lineup is not supported by the cartridge.');
+  // Preserve the original four-color assignments for older co-op lineups.
+  const paletteSize=ids.some(id=>id>=4)?availablePilots('reverse').length:4;
   const used=new Set(ids),seen=new Set();
   return ids.map(id=>{
     if(!seen.has(id)){seen.add(id);return id;}
-    for(let n=1;n<4;n++){const hue=(id+n)%4;if(!used.has(hue)){used.add(hue);return hue;}}
+    for(let n=1;n<paletteSize;n++){const hue=(id+n)%paletteSize;if(!used.has(hue)){used.add(hue);return hue;}}
     throw Error('No distinct pilot color available.');
   });
 }
@@ -72,12 +77,15 @@ export function applyPilotPreset(bytes,descriptor,selection,slotWrites) {
   }
   if(!descriptor)return result;
   const offset=descriptor.rom_offset;
-  if(!['original','reverse'].includes(selection.campaign)||(!slotWrites&&selection.pilots.some(key=>!Number.isInteger(pilots.find(p=>p.key===key)?.rom)))||
+  const crew=selection.pilots.map(key=>pilots.find(p=>p.key===key));
+  const legacyCompatible=crew.every(pilot=>pilot.native<4);
+  if(!['original','reverse'].includes(selection.campaign)||(!slotWrites&&!legacyCompatible)||
      !Number.isSafeInteger(offset)||offset<0x101000||offset+12>bytes.length||
      descriptor.byte_length!==12||descriptor.pilot_ids_offset!==8) throw Error('Unsupported ROM pilot preset.');
   const view=new DataView(result.buffer,result.byteOffset,result.byteLength);
   if(view.getUint32(offset)!==0x4350494c||view.getUint32(offset+4)!==1) throw Error('The ROM pilot preset does not match this build.');
-  result.set(selection.pilots.map(key=>{const pilot=pilots.find(p=>p.key===key);return pilot.rom??pilot.native;}),offset+8);
+  const ids=crew.map(pilot=>selection.campaign==='reverse'||pilot.native<4?pilot.rom:pilot.native);
+  result.set(ids,offset+8);
   // This block is beyond the cartridge header checksum's 0x1000..0x101000 range.
   return result;
 }
