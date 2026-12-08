@@ -90,13 +90,44 @@ Gfx* CrewRoster_Head(int face) {
     return face >= 0 && face < 4 ? CrewRoster_Resource(slots[face], "head", true) : NULL;
 }
 
-u16* CrewRoster_Portrait(int character) {
-    static const char* portraits[4][2] = {
-        { "ast_common/aFoxPortraitTex", "ast_common/D_1006000" },
-        { "ast_common/aFalcoPortraitTex", "ast_common/D_10041C0" },
-        { "ast_common/aPeppyPortraitTex", "ast_common/D_100C9E0" },
-        { "ast_common/aSlippyPortraitTex", "ast_common/D_100E820" }
+int CrewRoster_StatusSlot(int index) {
+    static const int slots[] = { 0, 2, 3, 1 };
+    return slots[index];
+}
+
+u16* CrewRoster_SlotPortrait(int slot, CrewPortraitFrame frame, u16* fallback) {
+    static const char* frames[] = {
+        "portrait", "portrait-open", "status", "briefing", "briefing-mouth", "prologue", "expert", "invoice", "signature",
     };
+    u16* portrait = CrewRoster_Resource(slot, frames[frame], true);
+    return portrait != NULL ? portrait : fallback;
+}
+
+bool CrewRoster_DrawGroup(CrewPortraitFrame frame, f32 x, f32 y, int width, int height, const int offsets[CREW_ROSTER_SLOTS]) {
+    u16* panels[CREW_ROSTER_SLOTS];
+    bool defaultCrew = true;
+    for (int slot = 0; slot < CREW_ROSTER_SLOTS; slot++) {
+        if (CrewRoster_Pilot(slot) != slot) {
+            defaultCrew = false;
+            break;
+        }
+    }
+    if (defaultCrew) {
+        return false;
+    }
+    for (int slot = 0; slot < CREW_ROSTER_SLOTS; slot++) {
+        panels[slot] = CrewRoster_SlotPortrait(slot, frame, NULL);
+        if (panels[slot] == NULL) {
+            return false;
+        }
+    }
+    for (int slot = 0; slot < CREW_ROSTER_SLOTS; slot++) {
+        Lib_TextureRect_RGBA16(&gMasterDisp, panels[slot], width, height, x + offsets[slot], y, 1.0f, 1.0f);
+    }
+    return true;
+}
+
+u16* CrewRoster_Portrait(int character) {
     static const int characters[4][3] = {
         { RCID_FOX, RCID_FOX_RED, RCID_FOX_EXPERT },
         { RCID_FALCO, RCID_FALCO_RED, -1 },
@@ -107,13 +138,7 @@ u16* CrewRoster_Portrait(int character) {
         for (int i = 0; i < 3; i++) {
             int base = characters[slot][i];
             if (base >= 0 && (character == base || character == base + 1)) {
-                int pilot = CrewRoster_Pilot(slot);
-                bool talking = character == base + 1;
-                if (pilot < ARRAY_COUNT(portraits) && CrewRoster_Hue(slot) == 0) {
-                    if (!CrewRoster_Ready()) return NULL;
-                    return ResourceGetDataByName(portraits[pilot][talking]);
-                }
-                return CrewRoster_Resource(slot, talking ? "portrait-open" : "portrait", true);
+                return CrewRoster_SlotPortrait(slot, character == base ? CREW_PORTRAIT_CLOSED : CREW_PORTRAIT_TALKING, NULL);
             }
         }
     }

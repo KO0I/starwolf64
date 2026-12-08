@@ -8,6 +8,8 @@ import re
 import struct
 import zipfile
 
+from wolfen_detail_rom import TEAM_DETAIL_PATCHES
+
 ROOT = Path(__file__).resolve().parents[1]
 FIT_HEADER = (ROOT / 'include/wolfen.h').read_text()
 FIT = {name: float(value) for name, value in re.findall(r'#define WOLFEN_(\w+) \((-?[\d.]+)f\)', FIT_HEADER)}
@@ -66,7 +68,7 @@ POSITION_PATCHES = COCKPIT_HEAD_PATCHES | {
     0x568B0: (0x00000000, 0x3C010000 | ENGINE_Y >> 16),
     0x568DC: (0xE7A20050, 0xAFA10050),
 }
-ROM_PATCHES = COLOR_PATCHES | POSITION_PATCHES
+ROM_PATCHES = COLOR_PATCHES | POSITION_PATCHES | TEAM_DETAIL_PATCHES
 MASK = 0xFFFFFFFFFFFFFFFF
 
 
@@ -624,6 +626,8 @@ class Builder:
         full_address, full_stream = self.emit(full_sources, 'full', cap_matrix=IDENTITY)
         from wolfen_lod import build_lod
         build_lod(self, crc64)
+        from landmaster_assets import install as install_landmaster
+        install_landmaster(self)
         from wolfen_icons import replace_icons
         replace_icons(self)
         from medusa import install_medusa
@@ -652,7 +656,7 @@ class Builder:
         patch_radio_colors(self, out)
         for offset, (expected, replacement) in ROM_PATCHES.items():
             if struct.unpack_from('>I', out, offset)[0] != expected:
-                raise ValueError(f'Unexpected color instruction at {offset:x}')
+                raise ValueError(f'Unexpected flight instruction at {offset:x}')
             struct.pack_into('>I', out, offset, replacement)
         for stem, data in self.segments.items():
             start = (len(out) + 15) & ~15
@@ -783,7 +787,7 @@ class Builder:
                 raise ValueError('Wing joint does not sweep forward')
         for offset, (_, replacement) in ROM_PATCHES.items():
             if struct.unpack_from('>I', patched, offset)[0] != replacement:
-                raise ValueError('Browser flight color/position patch missing')
+                raise ValueError(f'Flight patch missing at {offset:x}')
         from crew_hud import verify as verify_crew_hud, restore_common
         verify_crew_hud(self, patched)
         from wolf_portraits import verify_portraits
@@ -856,6 +860,8 @@ def main():
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_text(__import__('json').dumps(reviewed.report(), indent=2) + '\n')
         if not args.no_intro_cards:
+            from landmaster_lasers_rom import patch_landmaster_lasers
+            rom = patch_landmaster_lasers(rom)
             from intro_cards_rom import patch as patch_intro_cards
             patch_intro_cards(rom)
         browser_page = ROOT / 'browser/index.html'

@@ -167,7 +167,10 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     lock = (build / 'build.lock').open('a')
     fcntl.flock(lock, fcntl.LOCK_EX)
-    source_paths = [Path(__file__).resolve(), *sorted(path for path in SOURCE.iterdir() if path.is_file())]
+    source_paths = [Path(__file__).resolve(),
+                    ROOT / 'tools/landmaster_assets.py', ROOT / 'tools/wolfen_detail_rom.py',
+                    ROOT / 'tools/landmaster_lasers_rom.py', ROOT / 'tools/n64/landmaster_lasers.bin',
+                    *sorted(path for path in SOURCE.iterdir() if path.is_file())]
     source_hashes = {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in source_paths}
     inc = original_headers(build)
     (build / 'tmp').mkdir(exist_ok=True)
@@ -360,6 +363,12 @@ gReverseProof = gOriginalCoopProof;
     preserved[row:row + 16] = source[row:row + 16]
     if preserved != source:
         raise ValueError('An original cartridge byte changed outside the loader, checksum or menu DMA row')
+    from landmaster_assets import patch_rom as patch_landmaster_assets
+    from landmaster_lasers_rom import patch_landmaster_lasers
+    from wolfen_detail_rom import patch as patch_wolfen_detail
+    rom = patch_landmaster_assets(rom, base)
+    rom = patch_landmaster_lasers(rom)
+    rom = patch_wolfen_detail(rom)
     for hook in hooks:
         if not RAM <= names[hook['target']] < names['OriginalCoop_End']:
             raise ValueError('Engine hook target is outside the resident module')
@@ -384,7 +393,7 @@ gReverseProof = gOriginalCoopProof;
         original_story=dict(menu_overlay_sha256=digest(original_menu), only_menu_entry_hooks=True,
                             setup_menu_address=0x8019F600, setup_menu_body_preserved=True,
                             setup_menu_end=0x8019F83C, setup_menu_sha256=digest(stock_menu[setup_start:setup_end]),
-                            source_bytes_preserved_outside_loader_crc_dma=True,
+                            source_bytes_preserved_before_vehicle_updates=True,
                             mission_overlays_unchanged=True, legacy_save_unhooked=True,
                             level_complete_unhooked=True, area6_corneria_and_ending_unhooked=True),
         pilot_preset=dict(rom_offset=module_rom + preset, ram_address=names['gCoopPilotPreset'],

@@ -182,7 +182,8 @@ def main():
                 raise ValueError("Unexpected original instructions: "+name)
             struct.pack_into(">II",rom,offset,jump(aero_loader,True),0)
             changes.append(dict(name=name,rom_offset=offset,original=original))
-        struct.pack_into(">II",rom,0x10,*calculate_crcs(rom))
+        from landmaster_lasers_rom import patch_landmaster_lasers
+        rom = patch_landmaster_lasers(rom)
         from intro_cards_rom import patch as patch_intro_cards
         patch_intro_cards(rom, reserved_end=destination+len(module))
         checked=verify(base,rom)

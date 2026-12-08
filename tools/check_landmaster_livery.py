@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Verify materials on the actual Story and Versus Landmaster meshes in both game formats."""
+import argparse
+from collections import Counter
+from pathlib import Path
+import struct
+import zipfile
+
+from build_wolfen import ROOT, commands, manifest
+from landmaster_assets import ARMOR, BLUE, segment
+
+
+def rgb(pixel):
+    return pixel >> 11, (pixel >> 6) & 31, (pixel >> 1) & 31
+
+
+def verify(clean, archive, rom):
+    for stem, roots in (('ast_landmaster', ('aLandmasterModelDL', 'aLandmasterCanonDL')),
+                        ('ast_versus', ('aVsLandmasterModelDL', 'aVsLandmasterCanonDL'))):
+        virtual, fields = manifest(stem)
+        stock = segment(clean, virtual)[3]
+        final = segment(rom, virtual)[3]
+        by_offset = {int(f['offset'], 16) & 0xFFFFFF: name for name, f in fields.items() if 'offset' in f}
+        textures = set()
+        for root in roots:
+            addr = int(fields[root]['offset'], 16) & 0xFFFFFF
+            display_list = commands(final, addr)
+            assert commands(stock, addr) == display_list, root
+            textures.update(by_offset[arg & 0xFFFFFF] for op, arg in display_list if op >> 24 == 0xFD)
+        paint = set(ARMOR[stem]) | {BLUE[stem]}
+        assert paint <= textures
+        for name in textures:
+            field = fields[name]
+            start = int(field['offset'], 16) & 0xFFFFFF
+            size = 2 * int(field['width']) * int(field['height'])
+            before, after = stock[start:start + size], final[start:start + size]
+            path = f'{stem}/{name}'
+            if name not in paint:
+                assert before == after, path
+                if path in archive.namelist():
+                    assert archive.read(path)[80:] == before, path
+                continue
+            asset = archive.read(path)
+            assert struct.unpack_from('<4I', asset, 64) == (2, int(field['width']), int(field['height']), size)
+            assert asset[80:] == after and after != before, path
+            old = struct.unpack(f'>{size // 2}H', before)
+            new = struct.unpack(f'>{size // 2}H', after)
+            assert all((a & 1) == (b & 1) for a, b in zip(old, new))
+            assert len(set(new)) > 4, path
+            dominant, _ = Counter(old).most_common(1)[0]
+            r, g, b = rgb(new[old.index(dominant)])
+            if name == BLUE[stem]:
+                assert r > max(g, b) * 2, path
+            else:
+                assert b >= r > g and sum((r, g, b)) < sum(rgb(dominant)), path
+            if name.endswith('3003680'):
+                assert all(a == b for a, b in zip(old, new) if rgb(a)[0] - rgb(a)[1] > 6), 'red insignia'
+            if name.endswith('3001680'):
+                assert all(a == b for a, b in zip(old, new) if rgb(a)[1] > rgb(a)[0]), 'cyan optic'
+        print(f'{stem}: painted {len(paint)} original textures shared by the hull and cannon; '
+              f'{len(textures) - len(paint)} other mesh textures retained')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--base', type=Path, default=ROOT / 'Star Fox 64 (U) (V1.1) [!].z64')
+    parser.add_argument('--rom', required=True, type=Path)
+    parser.add_argument('--mod', required=True, type=Path)
+    args = parser.parse_args()
+    with zipfile.ZipFile(args.mod) as archive:
+        verify(args.base.read_bytes(), archive, args.rom.read_bytes())

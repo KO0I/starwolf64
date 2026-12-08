@@ -85,8 +85,14 @@ def files(root, original_rom=None, reverse_rom=None):
                 raise ValueError('Rebuild the reverse ROM with pilot preset support')
         if campaign == 'original':
             target = patch_wolfen_exhaust(target)
+            from landmaster_assets import patch_rom as patch_landmaster_assets
+            from landmaster_lasers_rom import patch_landmaster_lasers
             from rom_roster import prepare_identity
             from rom_roster_models import install_models, model_banks
+            from wolfen_detail_rom import patch as patch_wolfen_detail
+            target = patch_landmaster_assets(target, source)
+            target = patch_landmaster_lasers(target)
+            target = patch_wolfen_detail(target)
             resources = browser_roster(root, source)
             target, slots = prepare_identity(target, resources, report)
             install_models(target, slots, model_banks(resources), report)

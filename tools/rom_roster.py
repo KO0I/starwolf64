@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from build_wolfen import TABLE, commands, manifest
 from comptool import calculate_crcs
 from crew_hud import MARK_TABLE_OFFSET
-from crew_portraits import decode_rgba16, encode_rgba16
+from roster_portraits import SURFACES
 from rom_roster_dialogue import install_dialogue
 from wolf_dialogue import RADIO_BASE
 from wolf_identity import CARDS
@@ -69,7 +69,8 @@ def prepare_identity(rom, resources, report=None):
     target = bytearray(rom)
     rows = list(struct.iter_unpack('>4I', rom[TABLE:TABLE + 64 * 16]))
     segments = {}
-    for stem in ('ast_common', 'ast_vs_menu', 'ast_map', 'ast_title', 'ast_text', 'ast_radio'):
+    for stem in ('ast_common', 'ast_vs_menu', 'ast_map', 'ast_title', 'ast_text', 'ast_radio',
+                 'ast_ending_expert', 'ast_option'):
         virtual, entries = manifest(stem)
         (start, end, compressed), = [row[1:] for row in rows if row[0] == virtual]
         if compressed or not 0x101000 <= start < end <= len(rom):
@@ -117,39 +118,33 @@ def prepare_identity(rom, resources, report=None):
         slots[slot].append(dict(offset=address, size=size, sources=sources))
 
     @lru_cache(None)
-    def portrait(name, hue, opened):
-        if name in DEFAULT and hue == 0:
-            offset = COMMON[DEFAULT.index(name)] + opened * FRAME
-            data = bytes(rom[at('ast_common', offset, FRAME):at('ast_common', offset, FRAME) + FRAME])
-        else:
-            resource = resources[f'roster/{name}/v{hue}/' + ('portrait-open' if opened else 'portrait')]
-            if len(resource) != 80 + FRAME or struct.unpack_from('<4I', resource, 64) != (2, 44, 44, FRAME):
-                raise ValueError('Invalid roster portrait for ' + name)
-            data = resource[80:]
-        if hue == 0 and name in ('wolf', 'pigma', 'leon', 'andrew'):
-            # Point at the immutable retail frame already present in the user's cartridge.
-            source = rom.find(data, 0x101000, 0xC00000)
+    def portrait(name, hue, kind):
+        resource = resources[f'roster/{name}/v{hue}/{kind}']
+        width, height = SURFACES[kind]
+        size = width * height * 2
+        if len(resource) != 80 + size or struct.unpack_from('<4I', resource, 64) != (2, width, height, size):
+            raise ValueError(f'Invalid {kind} texture for {name}')
+        pixels = resource[80:]
+        if hue == 0 and kind in ('portrait', 'portrait-open') and name in ('wolf', 'pigma', 'leon', 'andrew'):
+            # Keep stock frames as immutable copies from the player's own cartridge.
+            source = rom.find(pixels, 0x101000, 0xC00000)
             if source < 0:
                 raise ValueError(f'Expected original {name} radio frame in cartridge')
-            written[data] = source
-        return data
+            written[pixels] = source
+        return pixels
 
-    @lru_cache(None)
-    def panel(name, hue, width, height, opened=False):
-        if width == 92 and name == 'wolf' and not hue:
-            offset, size = (0x46CD0, 32 * 34 * 2) if opened else (0x44820, width * height * 2)
-            pos = at('ast_map', offset, size)
-            return bytes(rom[pos:pos + size])
-        face = decode_rgba16(portrait(name, hue, opened), 44, 44)
-        if width == 92:
-            # Map_Draw uses its small mouth tile at (47, 0). Put the mouth inside
-            # that tile and crop the matching pixels from the talking frame.
-            canvas = Image.new('RGBA', (width, height))
-            canvas.paste(face.resize((44, 44), Image.Resampling.LANCZOS), (34, 0))
-            face = canvas.crop((47, 0, 79, 34)) if opened else canvas
-        else:
-            face = face.resize((width, height), Image.Resampling.LANCZOS)
-        return encode_rgba16(face)
+    def group_portrait(slot, kind, segment, texture, image_width, x, y):
+        width, height = SURFACES[kind]
+        row_bytes, stride = width * 2, image_width * 2
+        if not 0 <= x <= image_width - width or y < 0:
+            raise ValueError(f'Invalid {kind} portrait coordinates')
+        offset = at(segment, texture + y * stride + x * 2, (height - 1) * stride + row_bytes)
+        # The base image keeps its authored four-pilot composition. Each party can
+        # restore it even after another selection has replaced the same rectangle.
+        original = b''.join(rom[row:row + row_bytes] for row in range(offset, offset + height * stride, stride))
+        sources = {name: [store(portrait(name, hue, kind)) for hue in range(4)] for name in PILOTS}
+        slots[slot].append(dict(offset=offset, size=row_bytes * height, rowBytes=row_bytes, stride=stride,
+                                sources=sources, defaultSource=store(original)))
 
     radio = segments['ast_radio'][0]
     if (rom[radio + 0x10CC:radio + 0x10D9] != b'WOLF\0PANTHER\0'
@@ -179,14 +174,23 @@ def prepare_identity(rom, resources, report=None):
     for slot in range(4):
         for stem, offset in [('ast_common', COMMON[slot]), ('ast_vs_menu', VERSUS[slot])] + (
                 [('ast_common', 0x6F20)] if slot == 0 else []):
-            for opened in (False, True):
-                record(slot, at(stem, offset + opened * FRAME, FRAME), FRAME,
-                       lambda name, hue: portrait(name, hue, opened))
+            for index, kind in enumerate(('portrait', 'portrait-open')):
+                record(slot, at(stem, offset + index * FRAME, FRAME), FRAME,
+                       lambda name, hue: portrait(name, hue, kind))
         if slot:
-            record(slot, at('ast_map', STATUS[slot], 1568), 1568, lambda name, hue: panel(name, hue, 28, 28))
+            record(slot, at('ast_map', STATUS[slot], 1568), 1568,
+                   lambda name, hue: portrait(name, hue, 'status'))
         else:
-            for offset, size, opened in ((0x44820, 92*51*2, False), (0x46CD0, 32*34*2, True)):
-                record(slot, at('ast_map', offset, size), size, lambda name, hue: panel(name, hue, 92, 51, opened))
+            for kind, offset in (('briefing', 0x44820), ('briefing-mouth', 0x46CD0)):
+                w, h = SURFACES[kind]
+                record(slot, at('ast_map', offset, w * h * 2), w * h * 2,
+                       lambda name, hue: portrait(name, hue, kind))
+
+        group_portrait(slot, 'prologue', 'ast_map', 0x3CC80, 96, slot * 24, 0)
+        group_portrait(slot, 'expert', 'ast_ending_expert', 0, 316, slot * 79, 80)
+        group_portrait(slot, 'invoice', 'ast_option', 0xE170, 188, (0, 16, 128, 144)[slot], 13)
+        if slot == 0:
+            group_portrait(slot, 'signature', 'ast_option', 0xE170, 188, 10, 31)
 
     for stem, offset, width, height, fmt, (caption,) in CARDS:
         name = caption.split()[0].lower()

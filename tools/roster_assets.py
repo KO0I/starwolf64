@@ -14,13 +14,13 @@ import zipfile
 import numpy as np
 from PIL import Image
 from build_wolfen import ROOT, crc64
-from crew_portraits import decode_rgba16, encode_rgba16
+from crew_portraits import SIZE as PORTRAIT_SIZE, load_frames
+from roster_portraits import PILOTS, PORTRAIT_FRAMES, hue_pixels, portrait_resources, tint_portrait
 from site_character_gfx import GLB, Compiler
 from site_character_kami import append_accessor
 from site_character_bodies import orthogonal, euler
-from pose_portraits import bounds, render
+from pose_portraits import bounds
 
-PILOTS = ('wolf', 'panther', 'krystal', 'kami', 'leon', 'andrew', 'pigma')
 BODY = {n: f'assets/extended_portraits/renders/{n}_body.glb' for n in PILOTS[:4]}
 BODY.update(leon='assets/characters/chameleon-pilot/body.glb', andrew='assets/characters/andrew/andrew.glb',
             pigma='assets/characters/pigma-eyes/title-body.glb')
@@ -29,26 +29,12 @@ BODY_HEIGHT = {name: 460 if name == 'leon' else 400 for name in PILOTS}
 HEAD = {n: f'assets/extended_portraits/renders/{n}_head.glb' for n in PILOTS[:4]}
 HEAD.update(leon='assets/characters/chameleon-pilot/head.glb', andrew='assets/characters/andrew/head.glb',
             pigma='assets/characters/pigma-eyes/head.glb')
-# Normal encounter radio frames selected by Radio_Draw in fox_radio.c.
-STAR_WOLF_PORTRAITS = {
-    'pigma': ('D_STAR_WOLF_F003C80', 'D_STAR_WOLF_F004BA0'),
-    'leon': ('D_STAR_WOLF_F007900', 'D_STAR_WOLF_F008820'),
-    'andrew': ('D_STAR_WOLF_F000000', 'D_STAR_WOLF_F000F20'),
-}
 FACE_LAYERS = {
     'andrew': {'Eye socket': 1, 'Eye ivory': 2, 'Pupil': 3},
     'pigma': {**{f'Pigma_goggle_frame_{side}': 1 for side in (-1, 1)},
               **{f'Pigma_yellow_eye_{side}': 2 for side in (-1, 1)},
               **{f'Pigma_eyelid_{side}': 3 for side in (-1, 1)}, 'Pigma_goggle_bridge': 3},
 }
-
-
-def hue_pixels(pixels, amount):
-    image = Image.fromarray(np.asarray(pixels, dtype=np.uint8), 'RGBA')
-    hsv = np.array(image.convert('RGB').convert('HSV'))
-    hsv[:, :, 0] = (hsv[:, :, 0].astype(int)+round(amount*256)) % 256
-    shifted = np.array(Image.fromarray(hsv, 'HSV').convert('RGB'))
-    return np.dstack([shifted, np.asarray(image)[:, :, 3]])
 
 
 def prepare(g):
@@ -118,8 +104,6 @@ def clip(g, kind):
     animations = g.doc.get('animations', [])
     if kind == 'run':
         return next((a for a in animations if a['name'] in ('Run', 'aFoxRunningAnim', 'aFalcoRunningAnim', 'aSlippyRunningAnim')), None)
-    if kind == 'talk':
-        return next((a for a in animations if a['name'] == 'Talk'), None)
     return next((a for a in animations if a['name'] in ('Idle', 'aFoxAnim', 'aFalcoAnim', 'aSlippyAnim')), None)
 
 
@@ -277,30 +261,8 @@ def compile_body(builder, g, prefix, variant, height):
     return {'limbs': len(bones), 'triangles': triangles, 'height': height}
 
 
-def star_wolf_portrait(base, pilot, variant, opening):
-    resource = base.read('ast_star_wolf/' + STAR_WOLF_PORTRAITS[pilot][opening])
-    if variant == 0:
-        return resource
-    face = decode_rgba16(resource[80:], 44, 44)
-    tinted = Image.fromarray(hue_pixels(face, variant / 4), 'RGBA')
-    return resource[:80] + encode_rgba16(tinted)
-
-
-def portrait(builder, g, opening):
-    posed = copy.deepcopy(g)
-    sample(posed, clip(posed, 'talk'), .32 if opening else 0)
-    low, high = bounds(posed)
-    center, half = (low+high)/2, (high-low)/2
-    half[:2] *= 1.12
-    rgba = np.asarray(render(posed, size=(44, 44), reference=(center-half, center+half)))
-    rgb = rgba[:, :, :3].astype(np.uint16)
-    data = (((rgb[:, :, 0] >> 3) << 11) | ((rgb[:, :, 1] >> 3) << 6) | ((rgb[:, :, 2] >> 3) << 1) | (rgba[:, :, 3] > 0)).astype('>u2').tobytes()
-    header = builder.base.read('ast_common/D_101AF98')[:64]
-    return header+struct.pack('<4I', 2, 44, 44, len(data))+data
-
-
 def build(base):
-    resources = {}
+    resources = portrait_resources(base)
     def gfx(path, stream):
         marker = [(0x33000000, 0xBEEFBEEF), (crc64(path) >> 32, crc64(path) & 0xffffffff)]
         resources[path] = base.read('ast_arwing/aAwBodyDL')[:64]+b'\x02'+b'\xff'*7+b''.join(struct.pack('<II', *c) for c in marker+stream)
@@ -336,12 +298,6 @@ def build(base):
             fit[:3, 3] = -((low+high)/2)*scale+np.array([0, -70, 0])
             meshes = [(i, fit@matrix) for i, matrix in h.world_matrices().items() if 'mesh' in h.doc['nodes'][i]]
             _, _, count = compiler.emit(h, ordered_meshes(h, meshes), prefix+'/head')
-            for opened in (False, True):
-                path = prefix + ('/portrait-open' if opened else '/portrait')
-                if name in STAR_WOLF_PORTRAITS:
-                    resources[path] = star_wolf_portrait(base, name, variant, opened)
-                else:
-                    resources[path] = portrait(builder, h, opened)
             report[f'{name}/v{variant}'] = {**rig, 'head_triangles': count, 'hue_degrees': variant*90,
                 'source_sha256': hashlib.sha256((ROOT/BODY[name]).read_bytes()).hexdigest(),
                 'head_source_sha256': hashlib.sha256((ROOT/HEAD[name]).read_bytes()).hexdigest()}
@@ -353,6 +309,7 @@ def build(base):
 def verify(resources):
     by_hash = {crc64(name): name for name in resources}
     report = json.loads(resources['roster/manifest.json'])
+    supplied = load_frames()
     for pilot in PILOTS:
         portraits = []
         for variant in range(4):
@@ -378,6 +335,13 @@ def verify(resources):
                 for j in range(joints):
                     key = struct.unpack_from('<6H', data, 72+j*12)
                     assert all(0 < key[a] <= frames and key[a+1]+key[a] <= sample_count for a in (0,2,4))
+            for frame, path in PORTRAIT_FRAMES:
+                resource = resources[prefix + '/' + path]
+                assert len(resource) == 80 + PORTRAIT_SIZE and struct.unpack_from('<4I', resource, 64) == (
+                    2, 44, 44, PORTRAIT_SIZE), f'{prefix}/{path}: invalid portrait format'
+                if (pilot, frame) in supplied:
+                    expected = tint_portrait(resource[:80] + supplied[pilot, frame], variant)
+                    assert resource == expected, f'{prefix}/{path}: expected supplied radio artwork with matching hue'
             portraits.append(hashlib.sha256(resources[prefix+'/portrait']).hexdigest())
             assert prefix+'/head' in resources
         assert len(set(portraits)) == 4, f'{pilot}: duplicate hue portraits'

@@ -492,7 +492,7 @@ void Object_Load(ObjectInit* objInit, f32 xMax, f32 xMin, f32 yMax, f32 yMin) {
         if ((objInit->id >= OBJ_ITEM_START) && (objInit->id < OBJ_ITEM_MAX)) {
             for (i = 0; i < ARRAY_COUNT(gItems); i++) {
                 if (gItems[i].obj.status == OBJ_FREE) {
-                    Item_Load(&gItems[i], objInit);
+                    Landmaster_LoadCourseItem(&gItems[i], objInit);
                     break;
                 }
             }
@@ -2304,8 +2304,9 @@ void ItemPickup_Update(Item* this) {
 }
 
 void ItemLasers_Update(ItemLasers* this) {
-    if (!gVersusMode && ((gPlayer[0].arwing.leftWingState <= WINGSTATE_BROKEN) ||
-                         (gPlayer[0].arwing.rightWingState <= WINGSTATE_BROKEN))) {
+    if (!gVersusMode && gPlayer[0].form != FORM_LANDMASTER &&
+        ((gPlayer[0].arwing.leftWingState <= WINGSTATE_BROKEN) ||
+         (gPlayer[0].arwing.rightWingState <= WINGSTATE_BROKEN))) {
         this->obj.id = OBJ_ITEM_WING_REPAIR;
         Object_SetInfo(&this->info, this->obj.id);
         this->timer_48 = 2000;

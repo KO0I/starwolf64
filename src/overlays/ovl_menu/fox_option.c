@@ -8,6 +8,7 @@
 #include "prevent_bss_reordering.h"
 #include "global.h"
 #include "fox_option.h"
+#include "crew_roster.h"
 #include "assets/ast_text.h"
 #include "assets/ast_font_3d.h"
 #include "assets/ast_option.h"
@@ -2820,9 +2821,16 @@ void Option_VS_HandicapSet_Draw(s32 PlayerIdx) {
     Lib_TextureRect_CI4(&gMasterDisp, aVsHandicapFrameTex, aVsHandicapFrameTLUT, 80, 71,
                         sVsHandicapFrameXpos[PlayerIdx], sVsHandicapFrameYpos[PlayerIdx], 1.0f, 1.0f);
 
-    Lib_TextureRect_CI8(&gMasterDisp, sVsCharNameTex[PlayerIdx], sVsCharNameTLUT[PlayerIdx], sCharNameWidth[PlayerIdx],
-                        sCharNameHeight[PlayerIdx], sVsHandicapFrameXpos[PlayerIdx] + sCharNameXoffsetPos[PlayerIdx],
-                        sVsHandicapFrameYpos[PlayerIdx] + sCharNameYoffsetPos, 1.0f, 1.0f);
+    int slot = CrewRoster_StatusSlot(PlayerIdx);
+    if (CrewRoster_Ready()) {
+        RCP_SetupDL(&gMasterDisp, SETUPDL_83_OPTIONAL);
+        Graphics_DisplaySmallText(sVsHandicapFrameXpos[PlayerIdx] + sCharNameXoffsetPos[PlayerIdx],
+                                  sVsHandicapFrameYpos[PlayerIdx] + sCharNameYoffsetPos, 1.0f, 1.0f, CrewRoster_Name(slot));
+    } else {
+        Lib_TextureRect_CI8(&gMasterDisp, sVsCharNameTex[PlayerIdx], sVsCharNameTLUT[PlayerIdx], sCharNameWidth[PlayerIdx],
+                            sCharNameHeight[PlayerIdx], sVsHandicapFrameXpos[PlayerIdx] + sCharNameXoffsetPos[PlayerIdx],
+                            sVsHandicapFrameYpos[PlayerIdx] + sCharNameYoffsetPos, 1.0f, 1.0f);
+    }
 
     RCP_SetupDL(&gMasterDisp, SETUPDL_83);
 
@@ -2860,7 +2868,8 @@ void Option_VS_HandicapSet_Draw(s32 PlayerIdx) {
 
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
 
-    Lib_TextureRect_RGBA16(&gMasterDisp, sVsPlayerFaceTex[PlayerIdx], 44, 44,
+    u16* portrait = CrewRoster_SlotPortrait(slot, CREW_PORTRAIT_CLOSED, sVsPlayerFaceTex[PlayerIdx]);
+    Lib_TextureRect_RGBA16(&gMasterDisp, portrait, 44, 44,
                            sVsHandicapFrameXpos[PlayerIdx] + sPlayerFaceXoffsetPos,
                            sVsHandicapFrameYpos[PlayerIdx] + sPlayerFaceYoffsetPos, 0.7f, 0.7f);
 
@@ -4599,6 +4608,14 @@ void Option_InvoiceDraw(void) {
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
 
     Lib_TextureRect_RGBA16(&gMasterDisp, D_OPT_800E170, 188, 60, D_menu_801AF3D0[3], D_menu_801AF3F0[3], 1.0f, 1.0f);
+    static const int faceOffsets[] = { 0, 16, 128, 144 };
+    if (CrewRoster_DrawGroup(CREW_PORTRAIT_INVOICE, D_menu_801AF3D0[3], D_menu_801AF3F0[3] + 13, 16, 16, faceOffsets)) {
+        u16* signature = CrewRoster_SlotPortrait(0, CREW_PORTRAIT_SIGNATURE, NULL);
+        if (signature != NULL) {
+            Lib_TextureRect_RGBA16(&gMasterDisp, signature, 150, 22, D_menu_801AF3D0[3] + 10,
+                                   D_menu_801AF3F0[3] + 31, 1.0f, 1.0f);
+        }
+    }
 
     gDPSetPrimColor(gMasterDisp++, 0, 0, 0, 0, 0, 255);
     Graphics_DisplayLargeNumber(D_menu_801AF3D0[6] - ((HUD_CountDigits(gTotalHits) - 1) * 13), D_menu_801AF3F0[6],

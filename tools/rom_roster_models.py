@@ -117,6 +117,7 @@ def install_models(target, slots, banks, report=None):
     if sha256(target[LOADER:LOADER+320]).hexdigest() != 'd131cff5c0d25ee0782f41b216d4064ecc58c478fef23eb4bcf8fb060774bb1a':
         raise ValueError('US 1.1 RMON allocation is occupied')
     ends = [src + row['size'] for rows in slots for row in rows for hues in row['sources'].values() for src in hues]
+    ends.extend(row['defaultSource'] + row['size'] for rows in slots for row in rows if 'defaultSource' in row)
     cursor = (max(len(target[:TEXT_ROM].rstrip(b'\0')), *ends) + 15) & ~15
     if len(target) < SELECTION + 32:
         target.extend(bytes(SELECTION + 32 - len(target)))

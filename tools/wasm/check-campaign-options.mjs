@@ -234,10 +234,13 @@ try {
     for(const [slot,rows] of manifest.romDownloads.original.rosterSlots.entries()){
       const pilot=selection.pilots[slot];
       const hue=selection.pilots.slice(0,slot).filter(key=>key===pilot).length;
-      for(const {offset,size,sources} of rows){
-        const source=sources[pilot][hue];
-        assert(bytes.subarray(offset,offset+size).equals(bytes.subarray(source,source+size)),
-          'Incorrect cartridge asset for '+pilot+' in slot '+slot+' at '+offset);
+      for(const {offset,size,sources,defaultSource,rowBytes=size,stride=rowBytes} of rows){
+        const defaultCrew=selection.pilots.join(',')==='wolf,panther,krystal,kami';
+        const source=defaultCrew&&defaultSource!==undefined?defaultSource:sources[pilot][hue];
+        for(let pos=source,dest=offset;pos<source+size;pos+=rowBytes,dest+=stride) {
+          assert(bytes.subarray(dest,dest+rowBytes).equals(bytes.subarray(pos,pos+rowBytes)),
+            'Incorrect cartridge asset for '+pilot+' in slot '+slot+' at '+dest);
+        }
       }
     }
   };
