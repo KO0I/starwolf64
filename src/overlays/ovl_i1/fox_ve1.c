@@ -4,6 +4,8 @@
  * Description: Level: Venom 1
  */
 
+#include "campaign.h"
+#include "venom_mission.h"
 #include "global.h"
 #include "assets/ast_ve1_boss.h"
 
@@ -309,6 +311,7 @@ void Venom1_BossTrigger4_Update(Ve1BossTrigger4* this) {
 }
 
 void Venom1_Ve1TempleEntrance_Update(Ve1TempleEntrance* this) {
+    if (VenomMission_IsEscape()) return;
     switch (this->state) {
         case 0:
             if (gPlayer[0].pos.z < this->obj.pos.z) {
@@ -2510,29 +2513,51 @@ void Venom1_Ve1Golemech_SetShadow(Ve1Golemech* this) {
 }
 
 void Venom1_80198414(void) {
-    s32 i;
+    if (Campaign_IsReverse()) {
+        HUD_SetMissionTeamStatus();
+        gLifeCount[0] += ((gTotalHits % 100) + gHitCount) / 100;
+        gTotalHits += gHitCount;
+        gLeveLClearStatus[LEVEL_VENOM_1] = Play_CheckMedalStatus(200) + 1;
+        gMissionStatus = MISSION_COMPLETE;
+        gNextGameState = GSTATE_MAP;
+        gLastGameState = GSTATE_PLAY;
+        gNextLevelPhase = 0;
+        gBgColor = 0;
+        Audio_FadeOutAll(10);
+    } else {
+        s32 i;
 
-    for (i = TEAM_ID_FALCO; i < ARRAY_COUNT(gTeamShields); i++) {
-        gPrevPlanetTeamShields[i] = gSavedTeamShields[i];
-        gPrevPlanetSavedTeamShields[i] = gSavedTeamShields[i];
-        gSavedTeamShields[i] = gTeamShields[i];
+        for (i = TEAM_ID_FALCO; i < ARRAY_COUNT(gTeamShields); i++) {
+            gPrevPlanetTeamShields[i] = gSavedTeamShields[i];
+            gPrevPlanetSavedTeamShields[i] = gSavedTeamShields[i];
+            gSavedTeamShields[i] = gTeamShields[i];
+        }
+        gBgColor = 0xFFFF; // 248, 248, 248
+        gNextGameState = GSTATE_PLAY;
+        gNextLevel = LEVEL_VENOM_2;
+        gNextLevelPhase = 2;
+        D_ctx_80177C94 = gGoldRingCount[0];
+        D_ctx_80177C9C = gPlayer[0].shields + 1;
+        D_ctx_80177CA4 = gHitCount;
+        D_ctx_80177CAC = gPlayer[0].arwing.rightWingState;
+        D_ctx_80177CB4 = gPlayer[0].arwing.leftWingState;
+        D_ctx_80177CBC = gRightWingHealth[0];
+        D_ctx_80177CC4 = gLeftWingHealth[0];
     }
-    gBgColor = 0xFFFF; // 248, 248, 248
-    gNextGameState = GSTATE_PLAY;
-    gNextLevel = LEVEL_VENOM_2;
-    gNextLevelPhase = 2;
-    D_ctx_80177C94 = gGoldRingCount[0];
-    D_ctx_80177C9C = gPlayer[0].shields + 1;
-    D_ctx_80177CA4 = gHitCount;
-    D_ctx_80177CAC = gPlayer[0].arwing.rightWingState;
-    D_ctx_80177CB4 = gPlayer[0].arwing.leftWingState;
-    D_ctx_80177CBC = gRightWingHealth[0];
-    D_ctx_80177CC4 = gLeftWingHealth[0];
     Audio_StopPlayerNoise(0);
     Audio_KillSfxBySource(gPlayer[0].sfxSource);
 }
 
 void Venom1_Ve1Golemech_Dying(Ve1Golemech* this) {
+    if (VenomMission_IsEscape()) {
+        this->obj.pos.z = gPlayer[0].pos.z;
+        if (this->timer_052 <= 0 && gPlayer[0].state == PLAYERSTATE_ACTIVE) {
+            Object_Kill(&this->obj, this->sfxSource);
+            gBossActive = gShowBossHealth = false;
+            AUDIO_PLAY_BGM(NA_BGM_STAGE_VE1);
+        }
+        return;
+    }
     this->obj.pos.z = gPlayer[0].pos.z;
     if ((this->timer_052 <= 0) && (gPlayer[0].state == PLAYERSTATE_ACTIVE)) {
         Venom1_80198414();

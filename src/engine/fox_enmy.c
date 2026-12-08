@@ -1,4 +1,5 @@
 #include "global.h"
+#include "venom_mission.h"
 #include "bolse_station.h"
 #include "finale.h"
 #include "assets/ast_corneria.h"
@@ -549,6 +550,7 @@ void func_enmy_80062568(void) {
 }
 
 void Object_LoadLevelObjects(void) {
+    if (VenomMission_IsEscape()) { VenomMission_LoadObjects(); return; }
     ObjectInit* objInit;
     f32 xMax;
     f32 xMin;

@@ -11,6 +11,7 @@ typedef struct {
 } MsgLookup;
 
 u16* Message_PtrFromId(u16 msgId);
+s32 Message_RawId(u16*);
 u16 Message_IdFromPtr(u16*);
 s32 Message_GetWidth(u16* msgPtr);
 s32 Message_GetCharCount(u16* msgPtr);

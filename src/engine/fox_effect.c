@@ -5,6 +5,7 @@
  */
 
 #include "global.h"
+#include "campaign_coop.h"
 #include "assets/ast_blue_marine.h"
 #include "assets/ast_arwing.h"
 #include "assets/ast_bg_space.h"
@@ -3005,6 +3006,8 @@ void Effect_Effect356_Update(Effect356* this) {
 }
 
 void Effect_Effect376_Update(Effect376* this) {
+    Coop_EnemyLaser((Effect*)this);
+    if (this->obj.status == OBJ_FREE) return;
     this->obj.rot.z += 8.0f;
     this->scale2 += 0.1f;
     // It seems they forgot that unk_4A is s16 and not a float...

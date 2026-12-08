@@ -10,7 +10,7 @@ export const pilots = [
 export const campaigns = [
   {id:'original',name:'Original campaign',runtime:'native',description:'Original missions and routes, with custom characters and ships.'},
   {id:'custom',name:'Custom forward campaign',runtime:'native',description:'The forward route with the Bolse station and Pigma finale.'},
-  {id:'reverse',name:'Reverse campaign',runtime:'emulator',description:'The Star Fox battle, then Venom 1 backward and the reverse route. Local co-op is under Versus.'},
+  {id:'reverse',name:'Reverse campaign',runtime:'native',description:'The Star Fox battle, then Venom 1 backward and the reverse route.'},
 ];
 export function campaignFor(id) {
   const campaign=campaigns.find(c=>c.id===id);
@@ -18,7 +18,8 @@ export function campaignFor(id) {
   return campaign;
 }
 export function availablePilots(campaign) {
-  return campaignFor(campaign).runtime==='emulator'?pilots.filter(p=>Number.isInteger(p.rom)):pilots;
+  campaignFor(campaign);
+  return pilots;
 }
 export function defaultSelection(campaign='custom') {
   campaignFor(campaign);
@@ -28,11 +29,16 @@ export function validateSelection(selection) {
   const allowed=availablePilots(selection?.campaign);
   if(!Array.isArray(selection.pilots)||selection.pilots.length!==4||selection.pilots.some(key=>!allowed.some(p=>p.key===key)))
     throw Error('Choose a supported character for each pilot.');
-  return {campaign:selection.campaign,pilots:[...selection.pilots]};
+  const players=selection.players??1;
+  if(!Number.isInteger(players)||players<1||players>4)throw Error('Choose one to four players.');
+  return {campaign:selection.campaign,pilots:[...selection.pilots],
+    ...(players>1?{players,keyboardLead:!!selection.keyboardLead}:{})};
 }
 export function nativeSettings(selection) {
   validateSelection(selection);
   return {gOriginalCampaign:Number(selection.campaign==='original'),
+    gReverseCampaign:Number(selection.campaign==='reverse'),gCampaignPlayers:selection.players??1,
+    gKeyboardLead:Number(!!selection.keyboardLead),
     ...Object.fromEntries(selection.pilots.map((key,slot)=>['gCrewSlot'+slot,pilots.find(p=>p.key===key).native]))};
 }
 export function selectionHues(selection,runtime=campaignFor(selection.campaign).runtime) {
