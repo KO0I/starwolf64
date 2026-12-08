@@ -14,8 +14,8 @@ On a 30 Hz timeline (hardware Count timing during the cartridge boot scene):
 | --- | --- |
 | 0–179 | Disclaimer (six seconds) |
 | 180–209 | ROMhack provided by: |
-| 210–239 | Heading and CHIP |
-| 240–269 | Heading, CHIP and CHIRP |
+| 210–216 | Heading and CHIP; the complete spoken cue starts |
+| 217–269 | Heading, CHIP and CHIRP; audio continues uninterrupted |
 | 270 | Continue into the existing title intro |
 
 Native and WASM compile `src/engine/intro_cards.inc` into the shared game loop.
@@ -57,15 +57,20 @@ physical N64 testing has not been performed.
 
 ## CHIP CHIRP audio
 
-The user's supplied clip is split at 0.230 seconds, in the silence between words.
+The user's complete 1.067375-second clip plays once from frame 210. Its original
+word spacing and ending are retained; revealing CHIRP does not restart the audio.
+The CHIRP label follows seven frames later, near the original 0.230-second split
+point, while the recording itself remains continuous.
 `tools/intro_audio.py` uses the existing `voice_blips_codec` N64 ADPCM encoder:
 32 kHz mono, 16 samples per 9-byte block, with its zero predictor book. The
-runtime stores compressed samples (12,600 bytes rather than 44,800 PCM bytes).
-WAV files are decoded previews; `source-audio.wav` preserves the extracted cue.
-CHIP starts at frame 210 and CHIRP at frame 240, without changing their pitch.
+runtime stores compressed samples (19,215 bytes rather than 68,312 PCM bytes).
+`cue.wav` is the decoded preview; `source-audio.wav` preserves the supplied cue.
+The credit remains on screen until frame 270, after the complete clip has ended.
 
 Run `python3 -B tools/intro_audio.py` before recompiling the ROM payload when
-changing the audio. Native/WASM mix each cue once into the normal output buffer.
+changing the audio. `python3 -B tools/check_intro_audio.py` verifies every source
+sample through the real mixer across visual transitions and repeat boots.
+Native/WASM mix the complete cue once into the normal output buffer.
 The cartridge temporarily hooks the verified US 1.1 audio submission call while
 the logo scene is resident, restores it before leaving, and retains normal save
 and gameplay audio handling. Instruction/data caches are maintained for hardware.

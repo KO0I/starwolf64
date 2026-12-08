@@ -9,7 +9,6 @@ static unsigned int sIntroAudioPosition;
 void IntroAudio_SetFrame(int frame) {
     if (frame == 0) __atomic_store_n(&sIntroAudioRequest, 0, __ATOMIC_RELEASE);
     if (frame >= INTRO_CHIP_FRAME && sIntroAudioLastFrame < INTRO_CHIP_FRAME) __atomic_store_n(&sIntroAudioRequest, 1, __ATOMIC_RELEASE);
-    if (frame >= INTRO_CHIRP_FRAME && sIntroAudioLastFrame < INTRO_CHIRP_FRAME) __atomic_store_n(&sIntroAudioRequest, 2, __ATOMIC_RELEASE);
     sIntroAudioLastFrame = frame;
 }
 
@@ -23,8 +22,8 @@ void IntroAudio_Mix(short* samples, unsigned int frames, int channels) {
         sIntroAudioPosition = 0;
     }
     if (!request) return;
-    adpcm = request == 1 ? sIntroChipAudio : sIntroChirpAudio;
-    count = request == 1 ? INTRO_CHIP_SAMPLES : INTRO_CHIRP_SAMPLES;
+    adpcm = sIntroCueAudio;
+    count = INTRO_CUE_SAMPLES;
     for (i = 0; i < frames && sIntroAudioPosition < count; i++, sIntroAudioPosition++) {
         /* The voice encoder uses a zero predictor book: each nibble is a scaled residual. */
         unsigned int block = (sIntroAudioPosition / 16) * 9;

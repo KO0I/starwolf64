@@ -12,9 +12,8 @@ SHARED = ('include/intro_cards.h', 'include/intro_card_textures.h', 'src/engine/
           'tools/n64/intro_cards.c', 'tools/n64/intro_cards.ld', 'tools/intro_cards_rom.py',
           'tools/build_intro_cards.py', 'assets/intro/disclaimer.png', 'assets/intro/credit.png',
           'src/engine/intro_audio.inc', 'include/intro_audio_data.h', 'tools/intro_audio.py',
-          'assets/intro/source-audio.wav', 'assets/intro/chip.wav', 'assets/intro/chirp.wav',
-          'assets/intro/chip.vadpcm', 'assets/intro/chirp.vadpcm',
-          'assets/intro/chip.audio.json', 'assets/intro/chirp.audio.json',
+          'assets/intro/source-audio.wav', 'assets/intro/cue.wav',
+          'assets/intro/cue.vadpcm', 'assets/intro/cue.audio.json',
           'assets/intro/rom-payload.bin', 'assets/intro/rom-payload.json', 'assets/intro/README.md')
 
 

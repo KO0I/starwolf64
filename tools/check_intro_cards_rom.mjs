@@ -74,7 +74,7 @@ try{
   for(let i=0;i<160;i++) {
     const state=await evaluate(`(()=>{const h=EJS_emulator.gameManager.Module.HEAPU8,b=findVoiceRam(h);if(b===null)return null;const v=new DataView(h.buffer,b);return {game:v.getInt32(0x177834,true),frame:v.getInt32(${frameAddress},true),audioHook:v.getUint32(0x1e0b0,true)};})()`);
     if(state?.game===105) {
-      const label=state.frame<180?'disclaimer':state.frame<210?'credit-heading':state.frame<240?'chip':'chip-chirp';
+      const label=state.frame<180?'disclaimer':state.frame<210?'credit-heading':state.frame<217?'chip':'chip-chirp';
       if(!seen.has(label)&&state.frame>3) {
         const shot=await call('Page.captureScreenshot',{format:'png'});
         await writeFile(join(output,label+'.png'),Buffer.from(shot.data,'base64'));
@@ -94,7 +94,7 @@ try{
     const blocks=await evaluate('introAudioBlocks');
     await writeFile(join(output,'audio-blocks.json'),JSON.stringify(blocks));
     const peak=(start,end)=>Math.max(0,...blocks.filter(b=>b.frame>=start&&b.frame<end).map(b=>b.samples.reduce((p,v)=>Math.max(p,Math.abs(v)),0)));
-    report.audio={before:peak(30,210),chip:peak(210,240),chirp:peak(240,270)};
+    report.audio={before:peak(30,210),chip:peak(210,217),chirp:peak(217,270)};
     if(report.audio.chip<.01||report.audio.chirp<.01)throw Error('Missing cue audio: '+JSON.stringify(report.audio));
     await writeFile(join(output,'verification.json'),JSON.stringify(report,null,2));
     console.log('PASS audio from emulator output buffers',report.audio);

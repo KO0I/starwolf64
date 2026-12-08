@@ -34,15 +34,15 @@ def main():
             game = subprocess.Popen([str(BUILD / 'Starship')], cwd=runtime, env=env, stdout=log, stderr=log,
                 preexec_fn=lambda: ctypes.CDLL(None).prctl(0x59616D61, ctypes.c_ulong(-1).value, 0, 0, 0))
             seen = set()
-            for _ in range(35):
-                time.sleep(.4)
+            for _ in range(200):
+                time.sleep(.08)
                 result = subprocess.check_output(['gdb', '--batch', '--quiet', '-iex', 'set print thread-events off',
                     '-iex', 'set debuginfod enabled off', '-p', str(game.pid),
                     '-ex', 'printf "STATE %d %d\\n", *(int*)&gGameState, *(int*)&sIntroCardFrame', '-ex', 'detach'], text=True)
                 line = next(x for x in result.splitlines() if x.startswith('STATE '))
                 state, frame = map(int, line.split()[1:])
                 if state == 105:
-                    label = 'disclaimer' if frame < 180 else 'credit-heading' if frame < 210 else 'chip' if frame < 240 else 'chip-chirp'
+                    label = 'disclaimer' if frame < 180 else 'credit-heading' if frame < 210 else 'chip' if frame < 217 else 'chip-chirp'
                     if label not in seen:
                         subprocess.run(['import', '-display', display, '-window', 'root', str(OUT / (label+'.png'))], check=True)
                         seen.add(label)
