@@ -26,9 +26,14 @@ std::shared_ptr<Ship::IResource> ResourceFactoryBinaryMessageV0::ReadResource(st
         msg->mMessage.push_back(reader->ReadUInt16());
     }
 
-    // An optional CRW1 trailer contains the selected slot's alternate dialogue.
+    // The first crew resource format shipped with seven pilots.
     const size_t offset = reader->GetBaseAddress();
-    if (bytes - offset < 4 || memcmp(file->Buffer->data() + offset, "CRW1", 4) != 0) {
+    if (bytes - offset < 4) {
+        return msg;
+    }
+    const auto marker = file->Buffer->data() + offset;
+    const bool legacy = memcmp(marker, "CRW1", 4) == 0;
+    if (!legacy && memcmp(marker, "CRW2", 4) != 0) {
         return msg;
     }
     if (bytes - offset < 6) {
@@ -39,7 +44,9 @@ std::shared_ptr<Ship::IResource> ResourceFactoryBinaryMessageV0::ReadResource(st
     if (msg->mCrewSlot >= CREW_ROSTER_SLOTS) {
         return nullptr;
     }
-    for (auto& line : msg->mCrewLines) {
+    const size_t pilots = legacy ? 7 : msg->mCrewLines.size();
+    for (size_t pilot = 0; pilot < pilots; ++pilot) {
+        auto& line = msg->mCrewLines[pilot];
         if (bytes - reader->GetBaseAddress() < sizeof(uint16_t)) {
             return nullptr;
         }

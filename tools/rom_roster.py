@@ -8,16 +8,15 @@ from PIL import Image, ImageDraw, ImageFont
 from build_wolfen import TABLE, commands, manifest
 from comptool import calculate_crcs
 from crew_hud import MARK_TABLE_OFFSET
-from roster_portraits import SURFACES
+from roster_portraits import PILOTS, SURFACES
 from rom_roster_dialogue import install_dialogue
 from wolf_dialogue import RADIO_BASE
 from wolf_identity import CARDS
 
 # Slot order is shared with CrewRoster_Portrait, the launcher, and the native mod.
 DEFAULT = ('wolf', 'panther', 'krystal', 'kami')
-PILOTS = DEFAULT + ('leon', 'andrew', 'pigma')
 COLORS = ((255, 30, 0), (255, 220, 0), (90, 90, 255), (0, 220, 160),
-          (154, 185, 88), (204, 147, 233), (239, 155, 101))
+          (154, 185, 88), (204, 147, 233), (239, 155, 101), (101, 181, 121), (230, 143, 185), (231, 128, 208))
 COMMON = (0x50E0, 0x32A0, 0xBAC0, 0xD900)
 VERSUS = (0x8EE0, 0x70A0, 0xAD20, 0xCB60)
 STATUS = (None, 0x32440, 0x32A60, 0x44180)

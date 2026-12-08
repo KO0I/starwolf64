@@ -6,6 +6,9 @@ export const pilots = [
   {key:'leon',name:'Leon',native:4,color:'#9ab958'},
   {key:'andrew',name:'Andrew',native:5,color:'#cc93e9'},
   {key:'pigma',name:'Pigma',native:6,color:'#ef9b65'},
+  {key:'bill',name:'Bill',native:7,color:'#65b579'},
+  {key:'katt',name:'Katt',native:8,color:'#e68fb9'},
+  {key:'vitzy',name:'Vitzy',native:9,color:'#e780d0'},
 ];
 export const campaigns = [
   {id:'original',name:'Original campaign',runtime:'native',description:'Original missions and routes, with custom characters and ships.'},

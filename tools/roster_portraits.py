@@ -5,10 +5,11 @@ import struct
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from allied_roster import ALLIES, RADIO, vitzy_frames
 from crew_portraits import decode_rgba16, encode_rgba16, load_frames
 
 
-PILOTS = ('wolf', 'panther', 'krystal', 'kami', 'leon', 'andrew', 'pigma')
+PILOTS = ('wolf', 'panther', 'krystal', 'kami', 'leon', 'andrew', 'pigma') + ALLIES
 # Each pair is the original normal encounter, then its talking frame in fox_radio.c.
 STAR_WOLF_PORTRAITS = {
     'wolf': ('D_STAR_WOLF_F00B580', 'D_STAR_WOLF_F00C4A0'),
@@ -73,6 +74,10 @@ def portrait_resources(base):
     for pilot in PILOTS:
         if pilot in STAR_WOLF_PORTRAITS:
             frames = [base.read('ast_star_wolf/' + path) for path in STAR_WOLF_PORTRAITS[pilot]]
+        elif pilot in RADIO:
+            frames = [base.read('ast_allies/' + path) for path in RADIO[pilot]]
+        elif pilot == 'vitzy':
+            frames = vitzy_frames(header)
         else:
             frames = [header + supplied[pilot, frame] for frame, _ in PORTRAIT_FRAMES]
         signature = invoice.crop((10, 31, 160, 53))

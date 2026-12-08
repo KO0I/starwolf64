@@ -45,7 +45,7 @@ static u16 sStationCaimanFood[] = {
 };
 
 /* You want a handout? Take THIS! */
-static u16 sStationPinkertonHandout[] = {
+static u16 sStationPinktonHandout[] = {
     MSGCHAR_Y, MSGCHAR_o, MSGCHAR_u, MSGCHAR_SPC, MSGCHAR_w, MSGCHAR_a, MSGCHAR_n, MSGCHAR_t,
     MSGCHAR_SPC, MSGCHAR_a, MSGCHAR_SPC, MSGCHAR_h, MSGCHAR_a, MSGCHAR_n, MSGCHAR_d, MSGCHAR_o,
     MSGCHAR_u, MSGCHAR_t, MSGCHAR_QST, MSGCHAR_NWL, MSGCHAR_T, MSGCHAR_a, MSGCHAR_k, MSGCHAR_e,
@@ -70,7 +70,7 @@ static u16 sStationCaimanComplyDie[] = {
 };
 
 /* You can’t win, you don’t have enough money! */
-static u16 sStationPinkertonMoney[] = {
+static u16 sStationPinktonMoney[] = {
     MSGCHAR_Y, MSGCHAR_o, MSGCHAR_u, MSGCHAR_SPC, MSGCHAR_c, MSGCHAR_a, MSGCHAR_n, MSGCHAR_APS,
     MSGCHAR_t, MSGCHAR_SPC, MSGCHAR_w, MSGCHAR_i, MSGCHAR_n, MSGCHAR_CMA, MSGCHAR_SPC, MSGCHAR_y,
     MSGCHAR_o, MSGCHAR_u, MSGCHAR_NWL, MSGCHAR_d, MSGCHAR_o, MSGCHAR_n, MSGCHAR_APS, MSGCHAR_t,
@@ -80,16 +80,16 @@ static u16 sStationPinkertonMoney[] = {
 };
 
 static const RadioCustomMessage sStationDialogue[] = {
-    { "PINKERTON", sStationWeaponsDemand, 0, Bolse_StationRadioProfile },
+    { "PINKTON", sStationWeaponsDemand, 0, Bolse_StationRadioProfile },
     { "RUCKER", sStationWeaponsDemand, 1, Bolse_StationRadioProfile },
     { "CAIMAN", sStationCaimanReply, 2, Bolse_StationRadioProfile },
     { "CAIMAN", sStationCaimanReplyEnd, 2, Bolse_StationRadioProfile },
     { "RUCKER", sStationRuckerSurrender, 1, Bolse_StationRadioProfile },
     { "CAIMAN", sStationCaimanFood, 2, Bolse_StationRadioProfile },
-    { "PINKERTON", sStationPinkertonHandout, 0, Bolse_StationRadioProfile },
+    { "PINKTON", sStationPinktonHandout, 0, Bolse_StationRadioProfile },
     { "RUCKER", sStationRuckerComply, 1, Bolse_StationRadioProfile },
     { "CAIMAN", sStationCaimanComplyDie, 2, Bolse_StationRadioProfile },
-    { "PINKERTON", sStationPinkertonMoney, 0, Bolse_StationRadioProfile },
+    { "PINKTON", sStationPinktonMoney, 0, Bolse_StationRadioProfile },
 };
 enum { BOLSE_STATION_RADIO_PAGE_FRAMES=180,
        BOLSE_STATION_RADIO_END=ARRAY_COUNT(sStationDialogue)*BOLSE_STATION_RADIO_PAGE_FRAMES };

@@ -3,10 +3,10 @@
 #include <stdio.h>
 
 static const char* sPilotNames[CREW_ROSTER_PILOTS] = {
-    "WOLF", "PANTHER", "KRYSTAL", "KAMI", "LEON", "ANDREW", "PIGMA"
+    "WOLF", "PANTHER", "KRYSTAL", "KAMI", "LEON", "ANDREW", "PIGMA", "BILL", "KATT", "VITZY"
 };
 static const char* sPilotPaths[CREW_ROSTER_PILOTS] = {
-    "wolf", "panther", "krystal", "kami", "leon", "andrew", "pigma"
+    "wolf", "panther", "krystal", "kami", "leon", "andrew", "pigma", "bill", "katt", "vitzy"
 };
 static const char* sSlotKeys[CREW_ROSTER_SLOTS] = {
     "gCrewSlot0", "gCrewSlot1", "gCrewSlot2", "gCrewSlot3"
@@ -85,9 +85,14 @@ bool CrewRoster_DrawGround(int slot, int frame, bool running, Matrix* transform,
     return CrewRoster_DrawRig(slot, frame, running, transform, CrewRoster_Muzzle, muzzle);
 }
 
-Gfx* CrewRoster_Head(int face) {
+int CrewRoster_FaceSlot(int face) {
     static const int slots[] = { 0, 1, 3, 2 };
-    return face >= 0 && face < 4 ? CrewRoster_Resource(slots[face], "head", true) : NULL;
+    return face >= FACE_FOX && face <= FACE_PEPPY ? slots[face - FACE_FOX] : -1;
+}
+
+Gfx* CrewRoster_Head(int face) {
+    int slot = CrewRoster_FaceSlot(face + FACE_FOX);
+    return slot >= 0 ? CrewRoster_Resource(slot, "head", true) : NULL;
 }
 
 int CrewRoster_StatusSlot(int index) {

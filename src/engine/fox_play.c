@@ -1,5 +1,6 @@
 #include "prevent_bss_reordering.h"
 #include "global.h"
+#include "crew_pilots.h"
 #include "finale.h"
 #include "lock_on.h"
 #include "fox_map.h"
@@ -3022,7 +3023,11 @@ void Play_Init(void) {
 }
 
 bool Player_IsVitzy(s32 playerNum) {
-    return !gVersusMode && gExpertMode && (playerNum == 0);
+    if (playerNum < 0 || playerNum >= CREW_ROSTER_SLOTS) {
+        return false;
+    }
+    int pilot = CrewRoster_Pilot(playerNum);
+    return pilot == CREW_PILOT_VITZY || (!gVersusMode && gExpertMode && playerNum == 0 && pilot < CREW_PILOT_BILL);
 }
 
 void Player_SetupArwingShot(Player* player, PlayerShot* shot, f32 arg2, f32 arg3, PlayerShotId shotId, f32 speed) {

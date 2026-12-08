@@ -13,6 +13,7 @@ import zipfile
 
 import numpy as np
 from PIL import Image
+from allied_roster import ALLIES, models as allied_models
 from build_wolfen import ROOT, crc64
 from crew_portraits import SIZE as PORTRAIT_SIZE, load_frames
 from roster_portraits import PILOTS, PORTRAIT_FRAMES, hue_pixels, portrait_resources, tint_portrait
@@ -261,6 +262,12 @@ def compile_body(builder, g, prefix, variant, height):
     return {'limbs': len(bones), 'triangles': triangles, 'height': height}
 
 
+def model_sources(name, resources):
+    if name in ALLIES:
+        return allied_models(name, resources[f'roster/{name}/v0/portrait'])
+    return (ROOT/BODY[name]).read_bytes(), (ROOT/HEAD[name]).read_bytes()
+
+
 def build(base):
     resources = portrait_resources(base)
     def gfx(path, stream):
@@ -269,8 +276,9 @@ def build(base):
     builder = SimpleNamespace(base=base, resources=resources, segments={'ast_title': bytearray()}, gfx=gfx)
     report = {}
     for name in PILOTS:
-        body = prepare(GLB((ROOT/BODY[name]).read_bytes()))
-        head = prepare(GLB((ROOT/HEAD[name]).read_bytes()))
+        body_bytes, head_bytes = model_sources(name, resources)
+        body = prepare(GLB(body_bytes))
+        head = prepare(GLB(head_bytes))
         prepare_face_layers(body, name)
         prepare_face_layers(head, name)
         if name == 'leon':
@@ -299,8 +307,8 @@ def build(base):
             meshes = [(i, fit@matrix) for i, matrix in h.world_matrices().items() if 'mesh' in h.doc['nodes'][i]]
             _, _, count = compiler.emit(h, ordered_meshes(h, meshes), prefix+'/head')
             report[f'{name}/v{variant}'] = {**rig, 'head_triangles': count, 'hue_degrees': variant*90,
-                'source_sha256': hashlib.sha256((ROOT/BODY[name]).read_bytes()).hexdigest(),
-                'head_source_sha256': hashlib.sha256((ROOT/HEAD[name]).read_bytes()).hexdigest()}
+                'source_sha256': hashlib.sha256(body_bytes).hexdigest(),
+                'head_source_sha256': hashlib.sha256(head_bytes).hexdigest()}
         print('Compiled roster pilot:', name, flush=True)
     resources['roster/manifest.json'] = json.dumps(report, sort_keys=True, indent=2).encode()
     return resources, report
@@ -311,12 +319,13 @@ def verify(resources):
     report = json.loads(resources['roster/manifest.json'])
     supplied = load_frames()
     for pilot in PILOTS:
+        body_bytes, head_bytes = model_sources(pilot, resources)
         portraits = []
         for variant in range(4):
             prefix = f'roster/{pilot}/v{variant}'
             record = report[f'{pilot}/v{variant}']
-            assert record.get('source_sha256') == hashlib.sha256((ROOT/BODY[pilot]).read_bytes()).hexdigest(), f'{pilot}: stale body assets; rebuild the roster archive'
-            assert record.get('head_source_sha256') == hashlib.sha256((ROOT/HEAD[pilot]).read_bytes()).hexdigest(), f'{pilot}: stale head assets; rebuild the roster archive'
+            assert record.get('source_sha256') == hashlib.sha256(body_bytes).hexdigest(), f'{pilot}: stale body assets; rebuild the roster archive'
+            assert record.get('head_source_sha256') == hashlib.sha256(head_bytes).hexdigest(), f'{pilot}: stale head assets; rebuild the roster archive'
             skeleton = resources[prefix+'/skeleton']
             limbs = struct.unpack_from('<I', skeleton, 64)[0]
             assert limbs == report[f'{pilot}/v{variant}']['limbs'] and limbs < 49

@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {pilots} from './web/campaigns.mjs';
 
 export async function checkCrewRoster({call,value,sleep,output}) {
   const assert=(condition,message)=>{if(!condition)throw Error(message)};
@@ -53,11 +54,11 @@ export async function checkCrewRoster({call,value,sleep,output}) {
     state=await wait(s=>s.selected===[2,3,0,1][position]);
     const slot=state.selected;
     visited.push(slot);
-    for(let change=0;change<7;change++) {
-      const expected=(state.pilots[slot]+1)%7;
+    for(let change=0;change<pilots.length;change++) {
+      const expected=(state.pilots[slot]+1)%pilots.length;
       await pulse(0x0800);
       state=await wait(s=>s.pilots[slot]===expected);
-      if(position===0&&expected>=4)await picture('roster-'+['wolf','panther','krystal','kami','leon','andrew','pigma'][expected]);
+      if(position===0&&expected>=4)await picture('roster-'+pilots[expected].key);
     }
   }
   assert(state.pilots.join(',')===original,'A full pilot cycle did not restore the original roster');
@@ -66,7 +67,7 @@ export async function checkCrewRoster({call,value,sleep,output}) {
     state=await wait(s=>s.selected===[2,3,0,1][position]);
     const slot=state.selected;
     while(state.pilots[slot]!==4) {
-      const expected=(state.pilots[slot]+1)%7;
+      const expected=(state.pilots[slot]+1)%pilots.length;
       await pulse(0x0800);
       state=await wait(s=>s.pilots[slot]===expected);
     }
@@ -94,6 +95,6 @@ export async function checkCrewRoster({call,value,sleep,output}) {
   await call('Runtime.evaluate',{expression:"document.getElementById('launch').click()",userGesture:true});
   state=await wait(s=>s.ready&&s.pilots.every(p=>p===4));
   assert(state.hues.join(',')==='0,1,2,3','Reload lost duplicate hue assignments');
-  console.log('PASS: all seven pilots in all four slots, selector arrow, cycling, duplicates and B');
+  console.log('PASS: all ten pilots in all four slots, selector arrow, cycling, duplicates and B');
   return {visited,allPilotsEverySlot:true,duplicates:state,persistenceVerified:true};
 }

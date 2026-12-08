@@ -8,11 +8,23 @@ import struct
 
 def browser_roster(root, rom):
     """Reconstruct just the crew resources from the same verified recipe used during Play."""
-    from build_wolfen import TABLE, manifest, mio0
+    from build_wolfen import TABLE, crc64, manifest, mio0
     from wasm.mod_recipe import apply
     directory = root / 'assets/wasm/mod'
     recipe = json.loads((directory / 'recipe.json').read_text())
-    entries = [e for e in recipe['entries'] if e['path'].startswith('roster/')]
+    literals = (directory / 'literals.dat').read_bytes()
+    # The private Vitzy hull is one flattened display list. Load its actual texture
+    # and vertex dependencies, including the separate authored cockpit module.
+    hull = 'ships/vitzy_fighter/HullDL'
+    program = apply(recipe, literals, {}, b'', paths={hull})[hull]
+    hashes = {crc64(e['path']): e['path'] for e in recipe['entries']}
+    ship_paths = {hull}
+    stream = iter(struct.iter_unpack('<II', program[88:]))
+    for op, arg in stream:
+        if op >> 24 in (0x20, 0x32):
+            hi, lo = next(stream)
+            ship_paths.add(hashes[hi << 32 | lo])
+    entries = [e for e in recipe['entries'] if e['path'].startswith('roster/') or e['path'] in ship_paths]
     base = {}
     segments = {}
     rows = {v: (s, e, compressed) for v, s, e, compressed in
@@ -37,7 +49,7 @@ def browser_roster(root, rom):
         # Torch's O2R texture header. The recipe verifies both the base and final resource hashes.
         header = struct.pack('<5I44x4I', 0, 0x4F544558, 0, 0xDEADBEEF, 0xDEADBEEF, 2, width, height, size)
         base[name] = header + data[offset:offset+size]
-    return apply(recipe, (directory / 'literals.dat').read_bytes(), base, b'',
+    return apply(recipe, literals, base, b'',
                  paths={e['path'] for e in entries})
 
 
@@ -95,7 +107,7 @@ def files(root, original_rom=None, reverse_rom=None):
             target = patch_wolfen_detail(target)
             resources = browser_roster(root, source)
             target, slots = prepare_identity(target, resources, report)
-            install_models(target, slots, model_banks(resources), report)
+            install_models(target, slots, model_banks(resources, source), report)
             modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)
         patch_path = f'rom/{campaign}.patch.json'
         patch = create_patch(source, target)

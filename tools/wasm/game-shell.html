@@ -466,7 +466,7 @@ let saveKey='starwolf64.wasm.save.v1';
 let campaignSettings=null;
 window.STARSHIP_INSTALL_SELECTION=settings=>{
   if(started||!settings||![0,1].includes(settings.gOriginalCampaign)||
-     [0,1,2,3].some(slot=>!Number.isInteger(settings['gCrewSlot'+slot])||settings['gCrewSlot'+slot]<0||settings['gCrewSlot'+slot]>=7))
+     [0,1,2,3].some(slot=>!Number.isInteger(settings['gCrewSlot'+slot])||settings['gCrewSlot'+slot]<0||settings['gCrewSlot'+slot]>=10))
     throw Error('Invalid campaign or pilot choices.');
   campaignSettings={...settings};
   saveKey=settings.gOriginalCampaign?'starwolf64.wasm.save.original.v1':'starwolf64.wasm.save.v1';
