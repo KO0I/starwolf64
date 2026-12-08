@@ -25,11 +25,11 @@ const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 const parse=bytes=>JSON.parse(bytes.toString('utf8'));
 const pilots={wolf:0,panther:1,krystal:2,kami:3,leon:4,andrew:5,pigma:6,bill:7,katt:8,vitzy:9};
-const romPilots={wolf:0,krystal:1,kami:2,panther:3};
+const romPilots={wolf:0,krystal:1,kami:2,panther:3,bill:4,katt:5,vitzy:6};
 const selections={
   original:{campaign:'original',pilots:['vitzy','katt','bill','wolf']},
   custom:{campaign:'custom',pilots:['bill','bill','bill','bill']},
-  reverse:{campaign:'reverse',pilots:['panther','panther','wolf','kami']},
+  reverse:{campaign:'reverse',pilots:['bill','katt','vitzy','bill']},
 };
 const expectedSettings=selection=>({gOriginalCampaign:Number(selection.campaign==='original'),
   ...Object.fromEntries(selection.pilots.map((pilot,slot)=>['gCrewSlot'+slot,pilots[pilot]]))});
@@ -230,12 +230,12 @@ try {
     report.prepared[campaign]={selection:metadata.selection,archives:metadata.archives,rom:metadata.rom,directory,files:files.size};
     await choose('#download-format','rom');
   };
-  const checkOriginalRoster=(bytes,selection)=>{
-    for(const [slot,rows] of manifest.romDownloads.original.rosterSlots.entries()){
+  const checkCartridgeRoster=(bytes,selection)=>{
+    for(const [slot,rows] of manifest.romDownloads[selection.campaign].rosterSlots.entries()){
       const pilot=selection.pilots[slot];
       const hue=selection.pilots.slice(0,slot).filter(key=>key===pilot).length;
       for(const {offset,size,sources,defaultSource,rowBytes=size,stride=rowBytes} of rows){
-        const defaultCrew=selection.pilots.join(',')==='wolf,panther,krystal,kami';
+        const defaultCrew=selection.pilots.join(',')===(selection.campaign==='reverse'?'wolf,krystal,kami,panther':'wolf,panther,krystal,kami');
         const source=defaultCrew&&defaultSource!==undefined?defaultSource:sources[pilot][hue];
         for(let pos=source,dest=offset;pos<source+size;pos+=rowBytes,dest+=stride) {
           assert(bytes.subarray(dest,dest+rowBytes).equals(bytes.subarray(pos,pos+rowBytes)),
@@ -247,6 +247,7 @@ try {
   const checkReverseBytes=bytes=>{
     assert.equal(bytes.length,reversePatch.target.size,'Reverse target size');
     assert.equal(bytes.readUInt32BE(0),0x80371240,'Reverse ROM byte order');
+    for(const label of ['PINKTON %d\0','PINKTON\0'])assert(bytes.includes(Buffer.from(label)),'Reverse Bolse name is missing');
     assert(reverseDescriptor.rom_offset+12<=bytes.length,'Reverse descriptor extent');
     assert.equal(bytes.readUInt32BE(reverseDescriptor.rom_offset),0x4350494c,'Reverse pilot descriptor signature');
     assert.equal(bytes.readUInt32BE(reverseDescriptor.rom_offset+4),1,'Reverse pilot descriptor version');
@@ -273,7 +274,7 @@ try {
   await lineup(selections.original,true);
   assert.equal((await ui()).romDisabled,false,'Selected story crew should be downloadable');
   const storyRom=await download('#download','main-game','.z64');
-  checkOriginalRoster(storyRom,selections.original);
+  checkCartridgeRoster(storyRom,selections.original);
   await screenshot('original-selected');await preparedCopy('original');
   const modFiles=unzip(await download('#download-mod','mod-pack','.zip'));
   assert(modFiles.has('mods/starwolf64.o2r')&&modFiles.has('README.txt')&&modFiles.has('pilot-preset.json'));
@@ -306,7 +307,7 @@ try {
     const customized=await download('#download','original-rom-pilots','.z64');
     const offset=manifest.romDownloads.original.pilotPreset.rom_offset+8;
     assert.deepEqual([...customized.subarray(offset,offset+4)],[0,0,2,3]);
-    checkOriginalRoster(customized,{pilots:['wolf','wolf','kami','panther']});
+    checkCartridgeRoster(customized,{campaign:'original',pilots:['wolf','wolf','kami','panther']});
     assert(!customized.equals(originalBytes),'Custom lineup returned the default cartridge');
   }
   await choose('#campaign','custom',true);await lineup(selections.custom,true);
@@ -317,7 +318,7 @@ try {
   const cartridgeOptions=await value(`[...document.querySelectorAll('#pilots select')].map(select=>[...select.options].map(option=>option.value))`);
   for(const choices of cartridgeOptions)assert.deepEqual([...choices].sort(),Object.keys(romPilots).sort());
   await lineup(selections.reverse,true);assert.equal((await ui()).romDisabled,false);
-  const reverseBytes=await download('#download','reverse-rom','.z64');checkReverseBytes(reverseBytes);
+  const reverseBytes=await download('#download','reverse-rom','.z64');checkReverseBytes(reverseBytes);checkCartridgeRoster(reverseBytes,selections.reverse);
   const reverseHash=sha256(reverseBytes);report.reverse={targetSize:reverseBytes.length,sha256:reverseHash,pilotPreset:reverseDescriptor,handoff:await reverseHandoff(reverseHash)};
   await screenshot('reverse-selected');await preparedCopy('reverse');
   for(const campaign of ['original','custom','reverse']) {

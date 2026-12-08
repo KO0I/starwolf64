@@ -12,7 +12,7 @@ The launch screen offers **Original campaign**, **Custom forward campaign**, and
 
 In Original and Custom forward, press **Start** during a mission intro to begin play, including on your first visit to the mission. The Pigma finale starts its battle when you skip its intro.
 
-Choose four pilots before Play. The native browser campaigns offer Wolf, Panther, Krystal, Kami, Leon, Andrew, Pigma, Bill, Katt and Vitzy. Bill and Katt fly their original fighters, and Vitzy flies her custom Bill-derived fighter. Pilot 1 is the playable character and the remaining slots are the single-player crew. Reverse co-op offers its four cartridge pilots in any order; choose 2–4 players under Versus. Repeated pilots get distinct hues. Story dialogue retains its existing roles.
+Choose four pilots before Play. The native browser campaigns offer Wolf, Panther, Krystal, Kami, Leon, Andrew, Pigma, Bill, Katt and Vitzy. Bill and Katt fly their original fighters, and Vitzy flies her custom Bill-derived fighter. Pilot 1 is the playable character and the remaining slots are the single-player crew. Story dialogue uses the selected crew names. Reverse co-op offers Wolf, Krystal, Kami, Panther, Bill, Katt and Vitzy in any order. Choose 2–4 players under Versus. Repeated pilots get distinct hues.
 
 New visits start with **Original campaign** and **ROM (.z64)** selected. Saved campaign choices are retained. Choose a download format, then use **Download**; the in-game download button uses the same choice:
 
