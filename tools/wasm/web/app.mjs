@@ -3,12 +3,33 @@ import {zipStored} from './zip.mjs';
 import {renderSoundEffects} from './sfx-playlist.mjs';
 import {prepareRom} from './rom-patch.mjs';
 import {pilots,campaignFor,availablePilots,defaultSelection,validateSelection,nativeSettings,selectionHues,applyPilotPreset} from './campaigns.mjs';
+import {offlineSnapshot,removeOffline,restoreOffline,saveOffline,serviceWorkerPath} from './offline.mjs';
 const $=id=>document.getElementById(id);
 const base=new URL('./',location.href);
 let manifest,archives,frame,worker,preparedMode=false;
 let sourceRom,preparedRom,preparedCampaign,selection=defaultSelection('original'),downloadFormat='rom',loading=false,exporting=false,playerGeneration=0;
 try {selection=validateSelection(JSON.parse(localStorage.getItem('starwolf-campaign-setup')));} catch {}
 const patches=new Map();
+let savedOffline=null, offlineWorking=false;
+const workers=location.protocol!=='file:' && navigator.serviceWorker;
+const workerUrl=new URL(serviceWorkerPath,base).href;
+const offlineSupported=!!workers && 'caches' in window;
+const workerControlsPage=()=>workers?.controller?.scriptURL===workerUrl;
+
+function offlineMessage(message) {
+  $('offline-status').textContent=message;
+  $('offline-status').hidden=!message;
+}
+if (offlineSupported) {
+  workers.addEventListener('controllerchange',()=>{
+    if (!workerControlsPage()) return;
+    if (!crossOriginIsolated) location.reload();
+    else syncActions();
+  });
+  workers.register(workerUrl,{type:'module'}).catch(()=>{
+    if (!workerControlsPage() && !preparedMode) offlineMessage('Offline storage is unavailable in this browser session.');
+  });
+}
 function saveSelection() {
   try {localStorage.setItem('starwolf-campaign-setup',JSON.stringify(selection));} catch {}
 }
@@ -32,7 +53,7 @@ function canDownloadRom() {
   return selection.campaign!=='original'||originalRoster();
 }
 function syncActions() {
-  const busy=loading||exporting||sfxWorking;
+  const busy=loading||exporting||sfxWorking||offlineWorking;
   const ready=!!archives&&!!frame&&!busy;
   const downloadReady=ready&&(downloadFormat==='pc'||canDownloadRom());
   const label=exporting?'Building download…':downloadFormat==='rom'?'ROM (.z64)':'Browser Edition Download (.zip)';
@@ -43,6 +64,9 @@ function syncActions() {
   $('sound-effects').disabled=!archives||busy;
   $('rom').disabled=busy||preparedMode||!manifest;
   $('campaign').disabled=busy||preparedMode;
+  $('save-offline').hidden=!offlineSupported||preparedMode;
+  $('save-offline').disabled=busy||!workerControlsPage()||(!savedOffline&&!sourceRom);
+  $('save-offline').textContent=savedOffline?'Remove offline copy':'Save for offline';
   document.querySelectorAll('#pilots select').forEach(input=>{input.disabled=busy;});
   $('download-format-note').textContent=downloadFormat==='pc'?'Runs locally in your browser with the included Python 3 launcher.':
     selection.campaign==='custom'&&!manifest?.romDownloads?.custom?'The custom forward campaign currently uses the browser engine. Choose Browser Edition Download to export it.':
@@ -169,11 +193,33 @@ $('play').addEventListener('click',()=>{
   if(!frame||!archives) return;
   $('setup').hidden=true;$('toolbar').hidden=false;$('game-host').hidden=false;
   document.body.classList.add('playing');
-  if(selection.campaign==='reverse')frame.contentWindow.STARSHIP_START();
+  frame.focus({preventScroll:true});
+  if(selection.campaign==='reverse')frame.contentWindow.STARSHIP_START(!!savedOffline?.emulator);
   else frame.contentWindow.document.getElementById('launch').click();
   status('playing','Game running');
 });
 $('change-rom').addEventListener('click',()=>location.reload());
+$('save-offline').addEventListener('click',async()=>{
+  const removing=!!savedOffline;
+  offlineWorking=true;syncActions();
+  try {
+    if (removing) {
+      await removeOffline(base);
+      savedOffline=null;
+      offlineMessage('Offline copy removed.');
+    } else {
+      navigator.storage?.persist?.().catch(()=>{});
+      savedOffline=await saveOffline(base,manifest,{rom:sourceRom,archives},offlineMessage);
+      offlineMessage('Saved on this device. Reopen this page to play offline.');
+    }
+  } catch (error) {
+    offlineMessage(removing?'Offline copy could not be removed.':
+      error.name==='QuotaExceededError'?'There is not enough browser storage for the offline copy.':
+      'Offline copy could not be saved. Try again while connected.');
+  } finally {
+    offlineWorking=false;syncActions();
+  }
+});
 async function download() {
   syncPlayedRoster();
   if(!archives||!frame||loading||exporting||sfxWorking||(downloadFormat==='rom'&&!canDownloadRom()))return;
@@ -299,6 +345,24 @@ try {
       renderSelection();
       archives=await Promise.all(prepared.archives.map(async a=>({...a,bytes:await fetchVerified(base,a.path,a)})));
       await readyPlayer();
-    } else {renderSelection();status('selecting','Choose your ROM to prepare the game.');$('rom').disabled=false;}
+    } else {
+      if (offlineSupported) savedOffline=await offlineSnapshot(base).catch(()=>null);
+      if (savedOffline) {
+        status('preparing','Checking the game saved on this device');
+        try {
+          const cached=await restoreOffline(savedOffline,manifest);
+          if (cached) {
+            archives=cached.archives;sourceRom=cached.rom;
+            offlineMessage('Saved on this device. Reopen this page to play offline.');
+            renderSelection();await readyPlayer();
+          } else offlineMessage('The saved copy belongs to an earlier build.');
+        } catch (error) {
+          archives=sourceRom=null;
+          loading=false;
+          offlineMessage(error.message);
+        }
+      }
+      if (!archives) {renderSelection();status('selecting','Choose your ROM to prepare the game.');}
+    }
   }
 } catch(error) {fail(error);}

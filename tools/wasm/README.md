@@ -197,9 +197,10 @@ A and B, C buttons, the D-pad, L, R, Z and Start. Touch controls support multipl
 fingers. Keyboard controls remain available. Fullscreen expands the flight deck;
 the developer log stays collapsed unless opened or a launch error occurs.
 
-The browser submits one atomic controller state to the game worker. Virtual buttons
-merge with physical input. For each stick axis, the larger input takes precedence.
-Pointer cancellation, focus loss, page hiding and rotation release virtual input.
+The browser submits one atomic controller state to the game worker. The focused
+game canvas reads standard gamepads and consumes gameplay keyboard events. Touch
+and physical buttons can be held together. The touch stick takes precedence while
+held. Pointer cancellation, focus loss, page hiding, and rotation release input.
 
 Run the touch check against the private preview:
 

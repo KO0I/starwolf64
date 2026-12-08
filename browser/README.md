@@ -106,7 +106,15 @@ See [character integration](../assets/characters/INTEGRATION.md), [the WASM buil
 
 ## Play and save
 
-The N64 controller supports a proportional stick, A, B, Start, L, R, Z, a D-pad, and four C buttons. Keyboard controls and standard gamepads also work. Touch gestures and Enable sound resume suspended browser audio. Fullscreen expands the flight deck.
+The N64 controller supports a proportional stick, A, B, Start, L, R, Z, a D-pad, and four C buttons. Keyboard controls and standard gamepads also work. In the Original and Custom browser campaigns, tap the game screen and press a gamepad button. **Controller captured** confirms the game has focus and can read the controller. Android handles system shortcuts such as Home. Touch gestures and **Enable sound** resume suspended audio.
+
+### Play offline on this device
+
+1. While connected, select your ROM and wait for preparation to finish.
+2. Select **Save for offline** and wait for **Saved on this device**.
+3. Reopen the same address in the same browser profile and select **Play**. You can switch between the campaigns available when you saved the copy.
+
+The offline copy includes the prepared game and the installed campaign players, including Reverse when the site offers it. Select **Remove offline copy** to free its browser storage. Clearing the site's browser data also removes the offline copy.
 
 Game saves persist in this browser for the site's address. The WASM player keeps a separate save from the legacy emulator. Choosing another ROM after reloading does not clear the WASM save. The runtime accepts a 512-byte native Starship save through its developer file picker. Browser storage restrictions can prevent persistence; the player reports that failure.
 
@@ -115,6 +123,12 @@ Select **Browser Edition Download (.zip)** to download your prepared assets and 
 WebGL 2, SharedArrayBuffer, and cross-origin isolation are required. Local preview supplies isolation headers. Static HTTPS hosting uses the included service worker and can reload once on first visit. Chromium gameplay and mobile viewport checks are automated. Actual iPhone Safari behavior and complete campaign play still require device testing.
 
 ## Verify the browser build
+
+Run the offline check against an exported site with the Original and Reverse ROM options.
+
+```sh
+node tools/wasm/check-offline-play.mjs --site build/wasm/site --rom '/path/to/base.z64'
+```
 
 ```sh
 python3 tools/test_6dof_flight.py -v

@@ -20,7 +20,7 @@
   .brand {font-size:17px;font-weight:900;letter-spacing:.16em;}
   .brand small {display:block;font-size:9px;font-weight:400;letter-spacing:.22em;color:#aaa9b8;margin-top:5px;}
   .toolbar {display:flex;align-items:center;gap:12px;}
-  #game-state {margin:0;color:#b5b3c5;font-size:12px;max-width:240px;}
+  #game-state, #controller-status {margin:0;color:#b5b3c5;font-size:12px;max-width:240px;}
   .utility {background:#292a35;border:1px solid #494956;border-radius:8px;padding:9px 12px;font-size:12px;}
   .playfield {display:grid;grid-template-columns:144px minmax(0,1fr) 156px;gap:16px;align-items:center;}
   #screen {position:relative;justify-self:center;width:min(100%,calc((100dvh - 146px) * 4 / 3));aspect-ratio:4/3;border:2px solid #454652;border-radius:12px;background:#000;box-shadow:0 16px 45px #0009;overflow:hidden;}
@@ -65,7 +65,8 @@
   #status {white-space:pre-wrap;overflow:auto;max-height:230px;background:#0b0c11;border:1px solid #383744;border-radius:8px;padding:12px;font:11px/1.5 monospace;color:#a2bbad;}
   #console:fullscreen {max-width:none;background:#14151b;overflow:auto;}
   @media (max-width:700px) and (orientation:portrait) {
-    header {align-items:flex-start;margin-bottom:14px;}.toolbar {flex-wrap:wrap;justify-content:flex-end;gap:8px;}#game-state {max-width:160px;font-size:11px;}
+    header {align-items:flex-start;margin-bottom:14px;}.toolbar {flex-wrap:wrap;justify-content:flex-end;gap:8px;}
+    #game-state, #controller-status {max-width:160px;font-size:11px;}
     .playfield {grid-template-columns:1fr 1fr;gap:18px 10px;}
     #screen {grid-column:1/-1;grid-row:1;width:100%;}
     .grip {grid-row:2;gap:12px;}.left-grip {grid-column:1;}.right-grip {grid-column:2;}
@@ -257,7 +258,11 @@ body.club-player {
 <main id="console">
   <header>
     <div class="brand">STARWOLF64</div>
-    <div class="toolbar"><p id="game-state" role="status">Loading runtime…</p><button class="utility" id="sound" type="button" disabled>Enable sound</button><button class="utility" id="fullscreen" type="button">Fullscreen</button></div>
+    <div class="toolbar">
+      <div><p id="game-state" role="status">Loading runtime…</p><p id="controller-status" role="status" hidden></p></div>
+      <button class="utility" id="sound" type="button" disabled>Enable sound</button>
+      <button class="utility" id="fullscreen" type="button">Fullscreen</button>
+    </div>
   </header>
   <div class="playfield">
     <section class="grip left-grip" aria-label="Steering and left triggers">
@@ -315,9 +320,21 @@ const launch = document.getElementById('launch');
 const padButtons = [...document.querySelectorAll('[data-button]')];
 const stick = document.getElementById('stick');
 const knob = document.getElementById('stick-knob');
+const canvas = document.getElementById('canvas');
+const controllerStatus = document.getElementById('controller-status');
 let runtimeReady = false, started = false, preloaded = false, controlsReady = false;
 let stickPointer = null, stickX = 0, stickY = 0;
 const heldButtons = new Map();
+const heldKeys = new Set();
+const keyButtons = {KeyX:0x8000,KeyC:0x4000,KeyZ:0x2000,Space:0x1000,Enter:0x1000,
+  KeyT:0x0800,KeyG:0x0400,KeyF:0x0200,KeyH:0x0100,KeyE:0x0020,KeyR:0x0010,
+  ArrowUp:0x0008,ArrowDown:0x0004,ArrowLeft:0x0002,ArrowRight:0x0001};
+const stickKeys = new Set(['KeyA','KeyD','KeyW','KeyS']);
+const padButtonsByIndex = [0x8000,0x0004,0x4000,0x0002,0x2000,0x0010,0x0004,0x0002,
+  0x0020,0x1000,0,0,0x0800,0x0400,0x0200,0x0100];
+const arrowToDpad = {ArrowUp:0x0800,ArrowDown:0x0400,ArrowLeft:0x0200,ArrowRight:0x0100};
+let gamepadButtons = 0, gamepadX = 0, gamepadY = 0, standardPadConnected = false;
+let lastPadState;
 const logLines = [];
 function addLog(value) {
   logLines.push(String(value));
@@ -391,19 +408,95 @@ function checkReady() {
   launch.disabled = started || !runtimeReady || !(preloaded || selected);
 }
 function publishPad() {
-  let buttons = 0;
+  let buttons = gamepadButtons;
   for (const button of heldButtons.values()) buttons |= Number(button.dataset.button);
-  if (typeof Module._Wasm_SetControllerState === 'function') Module._Wasm_SetControllerState(buttons,stickX,stickY);
-  for (const button of padButtons) button.classList.toggle('held',[...heldButtons.values()].includes(button));
+  for (const key of heldKeys) {
+    if (gamepadNavigationKey(key)) continue;
+    buttons |= keyButtons[key] || 0;
+  }
+  const keyboardX = (Number(heldKeys.has('KeyD')) - Number(heldKeys.has('KeyA'))) * 85;
+  const keyboardY = (Number(heldKeys.has('KeyW')) - Number(heldKeys.has('KeyS'))) * 85;
+  const x = stickPointer!==null ? stickX : keyboardX || gamepadX;
+  const y = stickPointer!==null ? stickY : keyboardY || gamepadY;
+  const state = buttons + (x & 255) * 0x10000 + (y & 255) * 0x1000000;
+  if (state === lastPadState || typeof Module._Wasm_SetControllerState !== 'function') return;
+  lastPadState = state;
+  Module._Wasm_SetControllerState(buttons,x,y);
+  for (const button of padButtons) button.classList.toggle('held',!!(buttons & Number(button.dataset.button)));
 }
 function releaseControls() {
-  heldButtons.clear();stickPointer=null;stickX=stickY=0;
+  heldButtons.clear();heldKeys.clear();stickPointer=null;stickX=stickY=0;
+  gamepadButtons=gamepadX=gamepadY=0;
+  lastPadState=undefined;
   knob.style.transform='';publishPad();
+}
+function captureActive() {
+  return controlsReady && !document.hidden && document.hasFocus() && document.activeElement===canvas;
+}
+function gamepadNavigationKey(code) {
+  return standardPadConnected && (code==='Enter' ||
+    (code==='Space' && (gamepadButtons & 0x9000)) || (gamepadButtons & (arrowToDpad[code] || 0)));
+}
+function onGameKey(event) {
+  if (!captureActive() || event.altKey || event.ctrlKey || event.metaKey) return;
+  const fallback = event.key===' ' ? 'Space' : /^[a-z]$/i.test(event.key) ? 'Key'+event.key.toUpperCase() : event.key;
+  const isGameKey = code=>Object.hasOwn(keyButtons,code) || stickKeys.has(code);
+  const code = isGameKey(event.code) ? event.code : fallback;
+  if (!isGameKey(code)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  sampleGamepad();
+  if (event.type==='keydown') {
+    if (!event.repeat) unlockAudio();
+    if (!gamepadNavigationKey(code)) heldKeys.add(code);
+  } else heldKeys.delete(code);
+  publishPad();
+}
+for (const type of ['keydown','keyup']) window.addEventListener(type,onGameKey,{capture:true});
+document.getElementById('screen').addEventListener('pointerdown',()=>{
+  if (controlsReady) {
+    canvas.focus({preventScroll:true});
+    unlockAudio();
+  }
+});
+canvas.addEventListener('blur',releaseControls);
+function sampleGamepad() {
+  let pads;
+  try {pads=Array.from(navigator.getGamepads?.() || []).filter(pad=>pad?.connected);} catch {pads=[];}
+  const pad=pads.find(pad=>pad.mapping==='standard');
+  const active=captureActive();
+  standardPadConnected=!!pad;
+  gamepadButtons=gamepadX=gamepadY=0;
+  if (pad && active) {
+    for (const [index,button] of padButtonsByIndex.entries()) {
+      if (pad.buttons[index]?.pressed || pad.buttons[index]?.value>=0.5) gamepadButtons|=button;
+    }
+    const axis=index=>Math.max(-1,Math.min(1,pad.axes[index] || 0));
+    gamepadX=Math.round(axis(0)*85);gamepadY=Math.round(-axis(1)*85);
+    const cx=axis(2),cy=axis(3);
+    if (cx>0.5) gamepadButtons|=0x0001;
+    if (cx< -0.5) gamepadButtons|=0x0002;
+    if (cy>0.5) gamepadButtons|=0x0004;
+    if (cy< -0.5) gamepadButtons|=0x0008;
+  }
+  const message=pad ? (active?'Controller captured':'Tap the game screen to capture the controller') :
+    pads.length ? 'Controller detected without a standard gamepad layout' : '';
+  if (controllerStatus.textContent!==message) {
+    controllerStatus.textContent=message;
+    controllerStatus.hidden=!message;
+  }
+}
+function pollGamepad() {
+  if (!controlsReady) return;
+  sampleGamepad();
+  publishPad();
+  requestAnimationFrame(pollGamepad);
 }
 function enableControls(enabled) {
   controlsReady=enabled;
   for (const button of padButtons) button.disabled=!enabled;
-  if (!enabled) releaseControls();
+  if (enabled) requestAnimationFrame(pollGamepad);
+  else {releaseControls();controllerStatus.hidden=true;}
 }
 for (const button of padButtons) {
   button.addEventListener('pointerdown',event=>{

@@ -41,7 +41,9 @@ def export(build, output, *, domain=None, original_rom=None, reverse_rom=None):
         from refresh_mod import verify_sources
     verify_sources(ROOT)
     sources = {}
-    for name in ("index.html", "app.mjs", "prepare-worker.mjs", "files.mjs", "zip.mjs", "sfx-playlist.mjs", "sfx-audio.mjs", "campaigns.mjs", "emulator-player.html"):
+    for name in ("index.html", "app.mjs", "prepare-worker.mjs", "files.mjs", "zip.mjs",
+                 "sfx-playlist.mjs", "sfx-audio.mjs", "campaigns.mjs", "emulator-player.html",
+                 "emulator-files.mjs", "game-serviceworker.mjs", "offline.mjs"):
         sources[name] = ROOT / "tools/wasm/web" / name
     for name in ("rom-file.mjs", "rom-patch.mjs", "coi-serviceworker.js", "emulator-startup.mjs"):
         sources[name] = ROOT / "browser" / name

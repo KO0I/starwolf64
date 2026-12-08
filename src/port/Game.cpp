@@ -71,11 +71,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE void Wasm_SetControllerState(int buttons, int st
 
 extern "C" void Wasm_ReadController(OSContPad* pad) {
     const uint32_t packed = browserControllerState.load(std::memory_order_relaxed);
-    const auto x = static_cast<int8_t>(packed >> 16);
-    const auto y = static_cast<int8_t>(packed >> 24);
-    pad->button |= packed & 0xFFFFu;
-    if (std::abs(x) > std::abs(pad->stick_x)) pad->stick_x = x;
-    if (std::abs(y) > std::abs(pad->stick_y)) pad->stick_y = y;
+    pad->button = packed & 0xFFFFu;
+    pad->stick_x = static_cast<int8_t>(packed >> 16);
+    pad->stick_y = static_cast<int8_t>(packed >> 24);
 }
 
 static unsigned int browserFrames = 0;
