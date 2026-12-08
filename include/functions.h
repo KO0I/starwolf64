@@ -40,6 +40,8 @@ void PlayerShot_Initialize(PlayerShot*);
 void PlayerShot_SpawnEffect344(f32, f32, f32, f32, f32, f32, f32, f32, f32, s32, s32);
 void PlayerShot_UpdateAll(void);
 void PlayerShot_DrawAll(void);
+void Landmaster_DrawLaser(PlayerShot* shot);
+void Landmaster_LoadCourseItem(Item* item, ObjectInit* init);
 
 // fox_bg
 void Background_DrawStarfield(void);

@@ -12,6 +12,7 @@ HARNESS = r'''#include "src/engine/fox_roster.c"
 #include <stdio.h>
 #include <stdlib.h>
 static int values[4], saves;
+static bool missResource;
 static char requested[128];
 OSContPad gControllerPress[4];
 #define pads gControllerPress
@@ -26,7 +27,7 @@ int32_t CVarGetInteger(const char* key, int32_t fallback) {
 }
 void CVarSetInteger(const char* key, int32_t value) { values[key[9]-'0'] = value; }
 void CVarSave(void) { saves++; }
-void* ResourceGetDataByName(const char* name) { snprintf(requested,sizeof(requested),"%s",name);return (void*)1; }
+void* ResourceGetDataByName(const char* name) { snprintf(requested,sizeof(requested),"%s",name);return missResource ? NULL : (void*)1; }
 #define CHECK(x) do { if (!(x)) {fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);return 1;} } while(0)
 int main(void) {
     for(int i=0;i<4;i++) values[i]=i;
@@ -63,24 +64,32 @@ int main(void) {
         {RCID_PEPPY,RCID_PEPPY_RED,-1},
         {RCID_SLIPPY,RCID_SLIPPY_RED,-1}
     };
-    static const char* canonical[4][2] = {
-        {"ast_common/aFoxPortraitTex","ast_common/D_1006000"},
-        {"ast_common/aFalcoPortraitTex","ast_common/D_10041C0"},
-        {"ast_common/aPeppyPortraitTex","ast_common/D_100C9E0"},
-        {"ast_common/aSlippyPortraitTex","ast_common/D_100E820"}
-    };
-    // Every original pilot retains supplied artwork in every slot, including red/Expert IDs.
-    for(int pilot=0;pilot<4;pilot++) for(int slot=0;slot<4;slot++) {
-        for(int i=0;i<4;i++)values[i]=4;
+    static const char* pilots[] = {"wolf", "panther", "krystal", "kami", "leon", "andrew", "pigma"};
+    static const int panelSlots[] = {0, 2, 3, 1};
+    static const char* frames[] = {"portrait", "portrait-open", "status", "briefing", "briefing-mouth", "prologue", "expert", "invoice", "signature"};
+    char expected[128];
+    for(int pilot=0;pilot<7;pilot++) for(int slot=0;slot<4;slot++) {
+        for(int i=0;i<4;i++) values[i]=(pilot+1)%7;
         values[slot]=pilot;
-        for(int id=0;id<3;id++) if(radioIds[slot][id]>=0) {
-            CrewRoster_Portrait(radioIds[slot][id]);CHECK(!strcmp(requested,canonical[pilot][0]));
-            CrewRoster_Portrait(radioIds[slot][id]+1);CHECK(!strcmp(requested,canonical[pilot][1]));
+        CHECK(CrewRoster_StatusSlot(slot)==panelSlots[slot]);
+        for(int frame=0;frame<ARRAY_COUNT(frames);frame++) {
+            snprintf(expected,sizeof(expected),"roster/%s/v0/%s",pilots[pilot],frames[frame]);
+            CrewRoster_SlotPortrait(slot,frame,NULL);
+            CHECK(!strcmp(requested,expected));
+            if(frame>1) continue;
+            for(int id=0;id<3;id++) if(radioIds[slot][id]>=0) {
+                CrewRoster_Portrait(radioIds[slot][id]+frame);
+                CHECK(!strcmp(requested,expected));
+            }
         }
     }
+    u16 fallback;
+    missResource=true;
+    CHECK(CrewRoster_SlotPortrait(0,CREW_PORTRAIT_STATUS,&fallback)==&fallback);
+    missResource=false;
     // Repeated pilots keep their established alternate hue resources.
     for(int i=0;i<4;i++)values[i]=2;
-    CrewRoster_Portrait(RCID_FOX);CHECK(!strcmp(requested,canonical[2][0]));
+    CrewRoster_Portrait(RCID_FOX);CHECK(!strcmp(requested,"roster/krystal/v0/portrait"));
     CrewRoster_Portrait(RCID_FALCO+1);CHECK(!strcmp(requested,"roster/krystal/v1/portrait-open"));
     for(int i=0;i<4;i++)values[i]=4;
     CrewRoster_Head(2);CHECK(!strcmp(requested,"roster/leon/v3/head"));

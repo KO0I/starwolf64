@@ -11,5 +11,20 @@ bool CrewRoster_Draw(int slot, int frame, bool running, Matrix* transform);
 bool CrewRoster_DrawGround(int slot, int frame, bool running, Matrix* transform, Vec3f* muzzle);
 Gfx* CrewRoster_Head(int face);
 u16* CrewRoster_Portrait(int character);
+// Status panels and versus screens list Fox, Peppy, Slippy, Falco.
+int CrewRoster_StatusSlot(int index);
+typedef enum {
+    CREW_PORTRAIT_CLOSED,
+    CREW_PORTRAIT_TALKING,
+    CREW_PORTRAIT_STATUS,
+    CREW_PORTRAIT_BRIEFING,
+    CREW_PORTRAIT_BRIEFING_MOUTH,
+    CREW_PORTRAIT_PROLOGUE,
+    CREW_PORTRAIT_EXPERT,
+    CREW_PORTRAIT_INVOICE,
+    CREW_PORTRAIT_SIGNATURE,
+} CrewPortraitFrame;
+u16* CrewRoster_SlotPortrait(int slot, CrewPortraitFrame frame, u16* fallback);
+bool CrewRoster_DrawGroup(CrewPortraitFrame frame, f32 x, f32 y, int width, int height, const int offsets[CREW_ROSTER_SLOTS]);
 
 #endif

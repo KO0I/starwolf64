@@ -8,6 +8,7 @@
 #include "global.h"
 #include "finale.h"
 #include "fox_map.h"
+#include "crew_roster.h"
 #include "fox_option.h"
 #include "sf64save.h"
 #include "prevent_bss_reordering.h"
@@ -2177,14 +2178,21 @@ void Map_Prologue_Update(void) {
     }
 }
 
-void Map_Prologue_Draw(void) {
-    s32 i;
-    static f32 sPrologueTextFadeTexUpperYpos = 71.0f;
-    static f32 sPrologueTextFadeTexBottomYpos = 205.0f;
+static void Map_DrawProloguePicture(int index) {
     static u8* sPrologueTextures[] = {
         aMapPrologue1Tex, aMapPrologue2Tex, aMapPrologue3Tex, aMapPrologue4Tex,
         aMapPrologue5Tex, aMapPrologue6Tex, aMapPrologue7Tex,
     };
+    static const int offsets[] = { 0, 24, 48, 72 };
+    if (index == 6 && CrewRoster_DrawGroup(CREW_PORTRAIT_PROLOGUE, 109.0f, 24.0f, 24, 52, offsets)) {
+        return;
+    }
+    Lib_TextureRect_RGBA16(&gMasterDisp, sPrologueTextures[index], 96, 52, 109.0f, 24.0f, 1.0f, 1.0f);
+}
+
+void Map_Prologue_Draw(void) {
+    static f32 sPrologueTextFadeTexUpperYpos = 71.0f;
+    static f32 sPrologueTextFadeTexBottomYpos = 205.0f;
 
     Map_PrologueArwing_Draw();
 
@@ -2220,13 +2228,13 @@ void Map_Prologue_Draw(void) {
     RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, sPrologueCurrentTexAlpha);
 
-    Lib_TextureRect_RGBA16(&gMasterDisp, sPrologueTextures[sPrologueTexIdx], 96, 52, 109.0f, 24.0f, 1.0f, 1.0f);
+    Map_DrawProloguePicture(sPrologueTexIdx);
 
     // Next Prologue texture
     if ((sPrologueNextTexAlpha != 0) && ((sPrologueTexIdx + 1) < 7)) {
         gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, sPrologueNextTexAlpha);
 
-        Lib_TextureRect_RGBA16(&gMasterDisp, sPrologueTextures[sPrologueTexIdx + 1], 96, 52, 109.0f, 24.0f, 1.0f, 1.0f);
+        Map_DrawProloguePicture(sPrologueTexIdx + 1);
 
         if (sPrologueNextTexAlpha == 255) {
             sPrologueNextTexAlpha = 0;
@@ -6145,10 +6153,12 @@ void Map_BriefingRadio_Draw(s32 arg0) {
                 xPos = 205.0f;
                 yPos = 77.0f;
 
-                Lib_TextureRect_RGBA16(&gMasterDisp, D_MAP_6044820, 92, 51, xPos, yPos, 1.0f, 1.0f);
+                u16* pilot = CrewRoster_SlotPortrait(0, CREW_PORTRAIT_BRIEFING, D_MAP_6044820);
+                Lib_TextureRect_RGBA16(&gMasterDisp, pilot, 92, 51, xPos, yPos, 1.0f, 1.0f);
 
                 if (arg0 == 21) {
-                    Lib_TextureRect_RGBA16(&gMasterDisp, D_MAP_6046CD0, 32, 34, xPos + 47.0, yPos, 1.0f, 1.0f);
+                    u16* mouth = CrewRoster_SlotPortrait(0, CREW_PORTRAIT_BRIEFING_MOUTH, D_MAP_6046CD0);
+                    Lib_TextureRect_RGBA16(&gMasterDisp, mouth, 32, 34, xPos + 47.0, yPos, 1.0f, 1.0f);
                 }
 
                 for (i = 0; i < 3; i++) {
@@ -6178,8 +6188,9 @@ void Map_BriefingRadio_Draw(s32 arg0) {
 
                     RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
                     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, alpha[i]);
-                    Lib_TextureRect_RGBA16(&gMasterDisp, sRadioCharacterFaces[i], 28, 28, sTeamStatusPos[i], 131.0f,
-                                           1.0f, 1.0f);
+                    u16* face = CrewRoster_SlotPortrait(CrewRoster_StatusSlot(i + 1), CREW_PORTRAIT_STATUS,
+                                                        sRadioCharacterFaces[i]);
+                    Lib_TextureRect_RGBA16(&gMasterDisp, face, 28, 28, sTeamStatusPos[i], 131.0f, 1.0f, 1.0f);
 
                     if ((gSavedTeamShields[3 - i] < 0) && (gSavedTeamShields[3 - i] != -2)) {
                         Map_TeamDownWrench_Draw(i, sTeamStatusAlpha);

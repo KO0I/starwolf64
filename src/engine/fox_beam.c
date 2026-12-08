@@ -2,7 +2,6 @@
 #include "lock_on.h"
 #include "bolse_station.h"
 #include "assets/vitzy_fighter.h"
-#include "assets/ast_landmaster.h"
 #include "assets/ast_aquas.h"
 #include "assets/ast_great_fox.h"
 #include "assets/ast_versus.h"
@@ -672,7 +671,7 @@ void PlayerShot_ApplyDamageToActor(PlayerShot* shot, Actor* actor, s32 hitIndex)
     actor->dmgPart = hitIndex - 1;
     actor->timer_0C2 = 2;
     actor->damage = 10;
-    if ((shot->sourceId < 4) && (gPlayer[shot->sourceId].form != FORM_LANDMASTER)) {
+    if ((u32) shot->sourceId < ARRAY_COUNT(gLaserStrength)) {
         switch (gLaserStrength[shot->sourceId]) {
             case LASERS_TWIN:
                 actor->damage = 12;
@@ -1394,55 +1393,7 @@ void PlayerShot_DrawShot(PlayerShot* shot) {
                 }
                 break;
             case PLAYERSHOT_TANK:
-                gSPClearGeometryMode(gMasterDisp++, G_CULL_BACK);
-                RCP_SetupDL_40();
-                if (gVersusMode) {
-                    gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 255);
-                    gDPSetEnvColor(gMasterDisp++, D_800C9C00[shot->sourceId], D_800C9C04[shot->sourceId],
-                                   D_800C9C08[shot->sourceId], 255);
-                    RCP_SetupDL(&gMasterDisp, SETUPDL_49);
-                    if (gLaserStrength[shot->sourceId] != LASERS_SINGLE) {
-                        Matrix_RotateZ(gGfxMatrix, gGameFrameCount * 48.0f * M_DTOR, MTXF_APPLY);
-                        Matrix_Push(&gGfxMatrix);
-                        Matrix_Translate(gGfxMatrix, 0.f, 50.0f, 0.0f, MTXF_APPLY);
-                        Matrix_RotateZ(gGfxMatrix, gGameFrameCount * 70.0f * M_DTOR, MTXF_APPLY);
-                        Matrix_Scale(gGfxMatrix, 2.0f, 2.0f, 2.0f, MTXF_APPLY);
-                        Matrix_SetGfxMtx(&gMasterDisp);
-                        gSPDisplayList(gMasterDisp++, D_versus_301AD60);
-                        Matrix_Pop(&gGfxMatrix);
-                        Matrix_Translate(gGfxMatrix, 0.0f, -50.0f, 0.0f, MTXF_APPLY);
-                        Matrix_RotateZ(gGfxMatrix, gGameFrameCount * 70.0f * M_DTOR, MTXF_APPLY);
-                        Matrix_Scale(gGfxMatrix, 2.0f, 2.0f, 2.0f, MTXF_APPLY);
-                        Matrix_SetGfxMtx(&gMasterDisp);
-                        gSPDisplayList(gMasterDisp++, D_versus_301AD60);
-                    } else {
-                        if (((gGameFrameCount % 2) == 0)) {
-                            var_fv1 = M_PI;
-                        } else {
-                            var_fv1 = 0.0f;
-                        }
-                        Matrix_RotateY(gGfxMatrix, var_fv1, MTXF_APPLY);
-                        Matrix_RotateZ(gGfxMatrix, 30.0f * M_DTOR, MTXF_APPLY);
-                        Matrix_Scale(gGfxMatrix, 2.0f, 2.0f, 2.0f, MTXF_APPLY);
-                        Matrix_SetGfxMtx(&gMasterDisp);
-                        gSPDisplayList(gMasterDisp++, D_versus_301AD60);
-                    }
-                } else {
-                    if (((gGameFrameCount % 2) == 0)) {
-                        var_fv1 = M_PI;
-                    } else {
-                        var_fv1 = 0.0f;
-                    }
-                    Matrix_RotateY(gGfxMatrix, var_fv1, MTXF_APPLY);
-                    Matrix_RotateZ(gGfxMatrix, 30.0f * M_DTOR, MTXF_APPLY);
-                    Matrix_Scale(gGfxMatrix, 1.0f, 0.65f, 1.0f, MTXF_APPLY);
-                    Matrix_SetGfxMtx(&gMasterDisp);
-                    RCP_SetupDL_68();
-                    gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 255);
-                    gDPSetEnvColor(gMasterDisp++, 0, 255, 0, 0);
-                    gSPClearGeometryMode(gMasterDisp++, G_CULL_BACK);
-                    gSPDisplayList(gMasterDisp++, D_landmaster_3006940);
-                }
+                Landmaster_DrawLaser(shot);
                 break;
             case PLAYERSHOT_ON_FOOT:
             case PLAYERSHOT_7:

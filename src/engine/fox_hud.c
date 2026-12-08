@@ -1037,11 +1037,17 @@ void HUD_TeammateStatus_Draw(void) {
     y[2][2] = y[1][2];
 
     for (j = 0; j < 3; j++) {
+        int slot = CrewRoster_StatusSlot(j + 1);
         HUD_MsgWindowBg_Draw2(x[j][0] - 6.0f, y[j][1] - 1.0f, 2.4f, 0.7f);
 
         RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
         gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
-        Lib_TextureRect_IA8(&gMasterDisp, sText[j], sTextWidth[j], sTextHeght[j], x[j][1], y[j][1], 1.0f, 1.0f);
+        if (CrewRoster_Ready()) {
+            RCP_SetupDL(&gMasterDisp, SETUPDL_83_OPTIONAL);
+            Graphics_DisplaySmallText(x[j][1], y[j][1], 1.0f, 1.0f, CrewRoster_Name(slot));
+        } else {
+            Lib_TextureRect_IA8(&gMasterDisp, sText[j], sTextWidth[j], sTextHeght[j], x[j][1], y[j][1], 1.0f, 1.0f);
+        }
 
         RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
         shield = gTeamShields[3 - j];
@@ -1052,7 +1058,8 @@ void HUD_TeammateStatus_Draw(void) {
             gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
         }
 
-        Lib_TextureRect_RGBA16(&gMasterDisp, sPortraitTex[j + 1], 44, 44, x[j][0], y[j][0], 1.0f, 1.0f);
+        u16* portrait = CrewRoster_SlotPortrait(slot, CREW_PORTRAIT_CLOSED, sPortraitTex[j + 1]);
+        Lib_TextureRect_RGBA16(&gMasterDisp, portrait, 44, 44, x[j][0], y[j][0], 1.0f, 1.0f);
 
         HUD_TeamShields_Draw(x[j][2], y[j][2], shield);
     }
@@ -2842,9 +2849,8 @@ void HUD_VsModePortraitTex_Draw(f32 xPos, f32 yPos, f32 scale, s32 idx) {
         aSlippyPortraitTex,
         aFalcoPortraitTex,
     };
-    s32 i;
-
-    Lib_TextureRect_RGBA16(&gMasterDisp, sVsModeFaceDL[idx], 44, 44, xPos, yPos, scale, scale);
+    u16* portrait = CrewRoster_SlotPortrait(CrewRoster_StatusSlot(idx), CREW_PORTRAIT_CLOSED, sVsModeFaceDL[idx]);
+    Lib_TextureRect_RGBA16(&gMasterDisp, portrait, 44, 44, xPos, yPos, scale, scale);
 }
 
 void HUD_EdgeArrows_Draw(s32 idx, bool arg1) {

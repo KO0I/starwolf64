@@ -1,4 +1,5 @@
 #include "global.h"
+#include "crew_roster.h"
 #include "finale.h"
 #include "assets/ast_arwing.h"
 #include "assets/ast_ending_expert.h"
@@ -154,7 +155,9 @@ void Ending_8018D638(u32 arg0, AssetInfo* asset) {
         if (gVenomHardClear == 0) {
             Lib_TextureRect_RGBA16(&gMasterDisp, gEndingNormalReward, 316, 240, 0.0f, 0.0f, 1.0f, 1.0f);
         } else {
+            static const int offsets[] = { 0, 79, 158, 237 };
             Lib_TextureRect_RGBA16(&gMasterDisp, gEndingExpertReward, 316, 240, 0.0f, 0.0f, 1.0f, 1.0f);
+            CrewRoster_DrawGroup(CREW_PORTRAIT_EXPERT, 0.0f, 80.0f, 79, 160, offsets);
         }
     } else {
         D_ending_80192E70 = 7200;
