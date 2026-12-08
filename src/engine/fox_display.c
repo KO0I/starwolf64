@@ -401,7 +401,7 @@ void Display_LandmasterThrusters(Player* player) {
         gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 150);
     } else {
         gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 192);
-        gDPSetEnvColor(gMasterDisp++, 255, 0, 0, 192);
+        gDPSetEnvColor(gMasterDisp++, 0, 255, 0, 192);
         RCP_SetupDL(&gMasterDisp, SETUPDL_67);
     }
 
@@ -973,8 +973,9 @@ void Display_LandmasterEngineGlow_Draw(Player* player) {
         Matrix_Scale(gGfxMatrix, 0.9f * 0.9f, 0.9f * 0.63f, 1.0f, MTXF_APPLY);
     }
     Matrix_SetGfxMtx(&gMasterDisp);
-    Display_DrawEngineGlow((player->form == FORM_ARWING) &&
-                           (Player_IsVitzy(player->num) || (gLevelType == LEVELTYPE_SPACE)) ? EG_PINK : EG_GREEN);
+    bool pinkGlow = (player->form == FORM_LANDMASTER) ||
+                    ((player->form == FORM_ARWING) && (Player_IsVitzy(player->num) || (gLevelType == LEVELTYPE_SPACE)));
+    Display_DrawEngineGlow(pinkGlow ? EG_PINK : EG_GREEN);
     Matrix_Pop(&gGfxMatrix);
 
     FrameInterpolation_RecordCloseChild();

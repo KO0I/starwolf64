@@ -1,7 +1,7 @@
 {
   "codec": "N64 ADPCM",
   "rate": 32000,
-  "frames": 15040,
+  "frames": 34156,
   "order": 2,
   "predictors": 1,
   "book": [

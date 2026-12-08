@@ -19,8 +19,9 @@ FLIGHT_GLOW = (
     ' 3c080600 ac480000 3c080102 35084ac0 ac480004 24420008 ac827e64'
     ' 8fbf0014 03e00008 27bd0018'
     ' ff0000ff 0000ffff 00ff00ff ff4000ff ff50c0ff'
-    # 0x800546FC. A player Arwing can turn pink. Player zero also flies Vitzy in Expert.
-    ' 8c8901cc 15200019 8c8901c4 1000000d 3c088017'
+    # 0x800546FC. The call supplies form in t1. Non-Arwing forms jump to the
+    # final color test: form 1 (Landmaster) selects pink, other forms green.
+    ' 2d2a0002 15200015 8c8901c4 1000000d 3c088017'
     # 0x80054710. The shared actor draw routine saves its caller at sp+36.
     # James always flies Vitzy. Team Arwings and the event teammate share the
     # space test. Only face 1 uses Vitzy on an Expert planet.
@@ -53,6 +54,30 @@ def menu_start(rom):
     raise ValueError('Expected the unpacked US 1.1 menu overlay for Wolfen exhaust')
 
 
+def apply_changes(target, changes):
+    for offset, expected, words in changes:
+        replacement = bytes.fromhex(words)
+        original = target[offset:offset + len(replacement)]
+        if original == replacement:
+            continue
+        allowed = expected if isinstance(expected, tuple) else (expected,)
+        actual = sha256(original).hexdigest() if isinstance(allowed[0], str) else original
+        if actual not in allowed:
+            raise ValueError(f'Unexpected Wolfen exhaust instructions at ROM offset {offset:#x}')
+        target[offset:offset + len(replacement)] = replacement
+
+
+def patch_player_glow(target):
+    # Stock and previously exported ROMs may carry different versions of the shared renderer.
+    apply_changes(target, (
+        (0x5525C, ('cd1f50f06067d500f42cec339694ccf9f8d42075d4cc433a92fcacca73e27e66',
+                   '8e690e73ce1796a91890d99e7f3cf8a660adf79478272fd7c5a40394baacc5f5',
+                   '58339e6db79b4a34d809df6c01ec525e796a43d8a3a4a9cab3abbc31f44e8607'), FLIGHT_GLOW),
+        (0x554EC, (bytes.fromhex('3c048017 0c015197 24040002'), bytes.fromhex('8fa40028 0c0151bf 00000000')),
+         '8fa40028 0c0151bf 8c8901cc'),
+    ))
+
+
 def patch(rom):
     """Apply the exhaust fix without changing the input ROM or relocating its assets."""
     menu = menu_start(rom)
@@ -63,9 +88,6 @@ def patch(rom):
             raise ValueError(f'Unexpected Wolfen actor call at ROM offset {offset:#x}')
 
     changes = (
-        (0x5525C, ('cd1f50f06067d500f42cec339694ccf9f8d42075d4cc433a92fcacca73e27e66',
-                   '8e690e73ce1796a91890d99e7f3cf8a660adf79478272fd7c5a40394baacc5f5'), FLIGHT_GLOW),
-        (0x554EC, bytes.fromhex('3c048017 0c015197 24040002'), '8fa40028 0c0151bf 00000000'),
         (0x5BBAC, (bytes.fromhex('3c048017 0c015197 24040002'), bytes.fromhex('8fa40060 0c0151cf 00000000')),
          '3c0a8005 0c0151c4 8fa40060'),
         *((offset, bytes.fromhex('0c016c7a'), '0c0151dc') for offset in (0x36308, 0x36350, 0x363D0, 0x363E0)),
@@ -78,15 +100,7 @@ def patch(rom):
         (0x5BA60, bytes.fromhex('44060000'), '3c06c160'),  # Actor flight Y=-14.
     )
     target = bytearray(rom)
-    for offset, expected, words in changes:
-        replacement = bytes.fromhex(words)
-        original = rom[offset:offset + len(replacement)]
-        if original == replacement:
-            continue
-        allowed = expected if isinstance(expected, tuple) else (expected,)
-        actual = sha256(original).hexdigest() if isinstance(allowed[0], str) else original
-        if actual not in allowed:
-            raise ValueError(f'Unexpected Wolfen exhaust instructions at ROM offset {offset:#x}')
-        target[offset:offset + len(replacement)] = replacement
+    patch_player_glow(target)
+    apply_changes(target, changes)
     struct.pack_into('>II', target, 0x10, *calculate_crcs(target))
     return target

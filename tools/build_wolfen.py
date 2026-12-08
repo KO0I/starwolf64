@@ -654,6 +654,8 @@ class Builder:
         out = bytearray(self.rom)
         from radio_colors_rom import patch_rom as patch_radio_colors
         patch_radio_colors(self, out)
+        from landmaster_jets import patch_jet_colors
+        patch_jet_colors(out)
         for offset, (expected, replacement) in ROM_PATCHES.items():
             if struct.unpack_from('>I', out, offset)[0] != expected:
                 raise ValueError(f'Unexpected flight instruction at {offset:x}')

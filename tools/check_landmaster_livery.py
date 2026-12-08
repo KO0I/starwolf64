@@ -20,6 +20,22 @@ def verify(clean, archive, rom):
         virtual, fields = manifest(stem)
         stock = segment(clean, virtual)[3]
         final = segment(rom, virtual)[3]
+        if stem == 'ast_landmaster':
+            # Both lives counters use this CI4 image and its eight-entry palette.
+            icon = int(fields['aLandmasterLifeIconTex']['offset'], 16) & 0xFFFFFF
+            palette = int(fields['aLandmasterLifeIconTLUT']['offset'], 16) & 0xFFFFFF
+            assert final[icon:icon + 128] == stock[icon:icon + 128]
+            old = struct.unpack_from('>8H', stock, palette)
+            new = struct.unpack_from('>8H', final, palette)
+            assert archive.read(f'{stem}/aLandmasterLifeIconTLUT')[80:] == struct.pack('>8H', *new)
+            for i, (before, after) in enumerate(zip(old, new)):
+                if i in (4, 5, 6):
+                    r, g, b = rgb(before)
+                    assert b > max(r, g) and rgb(after) == (b, g, r)
+                    assert before & 1 == after & 1
+                else:
+                    assert before == after
+            print('Red Landmaster life icon verified in cartridge and browser assets')
         by_offset = {int(f['offset'], 16) & 0xFFFFFF: name for name, f in fields.items() if 'offset' in f}
         textures = set()
         for root in roots:
@@ -54,7 +70,10 @@ def verify(clean, archive, rom):
             else:
                 assert b >= r > g and sum((r, g, b)) < sum(rgb(dominant)), path
             if name.endswith('3003680'):
-                assert all(a == b for a, b in zip(old, new) if rgb(a)[0] - rgb(a)[1] > 6), 'red insignia'
+                assert any(rgb(p)[0] - rgb(p)[1] > 6 for p in old), 'missing stock decal'
+                assert all(rgb(p)[0] - rgb(p)[1] <= 6 for p in new), 'red insignia remains'
+                for row in (23, 24):
+                    assert all(new[row * 64 + x] == new[row * 64 + 6] for x in range(16, 45)), 'panel seam interrupted'
             if name.endswith('3001680'):
                 assert all(a == b for a, b in zip(old, new) if rgb(a)[1] > rgb(a)[0]), 'cyan optic'
         print(f'{stem}: painted {len(paint)} original textures shared by the hull and cannon; '

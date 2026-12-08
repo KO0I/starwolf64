@@ -97,3 +97,33 @@ for level, z, z2, x, y in [(12, 4320., -1500, -100, 50), (11, 39754.8984375, 100
         else:
             assert read(laser, 'B')[0] == 0
         print(f'PASS level {level}, tier {tier}, {count} bolts, env {color:08x}, actor damage {damage}')
+
+# Execute each retail effect at its draw entry. Check the actual RDP commands, jet count,
+# draw destinations and transformed side positions. The Versus jet has color baked into its sprite.
+write(0x801778A0, 'I', 0)  # camera owner
+write(0x80161418, '16f', *(int(i % 5 == 0) for i in range(16)))
+def effect_commands(entry):
+    write(0x80137E64, 'I', display)
+    write(0x80137E5C, 'I', matrices)
+    execute(entry, a0=player)
+    size = word(0x80137E64) - display
+    assert 0 < size <= 0x400
+    return list(struct.iter_unpack('>II', bytes(inferior.read_memory(display, size))))
+
+for versus in (0, 1):
+    write(0x801778E8, 'I', versus)
+    write(player + 0x194, 'f', 4.0)  # maximum boost glow on ignition
+    boost = effect_commands(0x8005478C)
+    assert (0xFB000000, 0xFF50C0FF) in boost and (0x06000000, 0x01024AC0) in boost, boost
+    jets = 0x0301B6E0 if versus else 0x030066B0
+    for right, left in ((0, 1), (1, 0), (1, 1)):
+        write(player + 0x16C, '2f', right, left)
+        commands = effect_commands(0x80052D48)
+        assert commands.count((0x06000000, jets)) == right + left
+        assert [read(matrices + i * 64 + 24, 'h')[0] for i in range(right + left)] == (
+            ([20] if right else []) + ([-20] if left else []))
+        if not versus:
+            assert (0xFB000000, 0x00FF00C0) in commands
+        else:
+            assert (0xFA000000, 0xFFFFFF96) in commands
+    print(f'PASS {"Versus" if versus else "Story"} pink boost, individual green left and right lift jets and both together')
