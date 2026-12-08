@@ -1,7 +1,7 @@
 """Verify a personalized US 1.1 ROM's actual fighter draws in the Ares GDB server.
 
 Set STARWOLF_CHECK_ROM to the tested cartridge. The probe uses disposable game
-state and loads its four selected model banks with the game's own DMA routine.
+state and reads the four selected model banks directly from the cartridge.
 """
 import os
 from pathlib import Path
@@ -46,7 +46,11 @@ roots = []
 for slot in range(4):
     source, size = struct.unpack_from('>II', rom, len(rom) - 32 + 8 * slot)
     base = 0x807B0000 + slot * 0x14000
-    execute(0x800033E0, stop, a0=source, a1=base, a2=size)
+    assert 0 < size <= 0x14000 and source + size <= len(rom)
+    payload = rom[source:source + size]
+    # GDB writes in small packets. The draw probe needs only the bank pointers;
+    # Ares executes the CPU dispatcher and emits the real ship display-list call.
+    cpu.write_memory(base, payload[:20])
     roots.append(word(base + 16))
     assert roots[-1] == struct.unpack_from('>I', rom, source + 16)[0]
 

@@ -59,6 +59,26 @@ def color_for(pilot, hue):
     return bytes(round(255 * value) for value in colorsys.hsv_to_rgb((h + hue / 4) % 1, s, v))
 
 
+def install_namecards(rom, defaults, segment, record):
+    """Personalize the bitmap labels used by mission status, title and Versus."""
+    for stem, offset, width, height, fmt, (caption,) in CARDS:
+        name = caption.split()[0].lower()
+        if name not in defaults:
+            continue
+        colors = None
+        if fmt == 'CI8':
+            _, entries = manifest(stem)
+            field = next(entry for entry in entries.values() if
+                         int(entry.get('offset', '0'), 16) & 0xffffff == offset)
+            palette_at = segment(stem) + (int(field['tlut'], 16) & 0xffffff)
+            palette = struct.unpack_from('>18H', rom, palette_at)
+            opaque = [i for i, color in enumerate(palette) if color & 1]
+            colors = (next(i for i, color in enumerate(palette) if not color & 1),
+                      max(opaque, key=lambda i: sum((palette[i] >> s) & 31 for s in (11, 6, 1))))
+        record(defaults.index(name), segment(stem) + offset, width * height,
+               lambda pilot, hue: texture_text(pilot.upper(), width, height, colors))
+
+
 def prepare_identity(rom, resources, report=None):
     """Return the base image and per-slot ROM-to-ROM copy ranges for personalization.
 
@@ -191,19 +211,7 @@ def prepare_identity(rom, resources, report=None):
         if slot == 0:
             group_portrait(slot, 'signature', 'ast_option', 0xE170, 188, 10, 31)
 
-    for stem, offset, width, height, fmt, (caption,) in CARDS:
-        name = caption.split()[0].lower()
-        if name not in DEFAULT:
-            continue
-        colors = None
-        if fmt == 'CI8':
-            tlut = int(segments[stem][2][offset]['tlut'], 16) & 0xFFFFFF
-            palette = struct.unpack_from('>18H', rom, at(stem, tlut, 36))
-            opaque = [i for i, c in enumerate(palette) if c & 1]
-            colors = (next(i for i, c in enumerate(palette) if not c & 1),
-                      max(opaque, key=lambda i: sum((palette[i] >> s) & 31 for s in (11, 6, 1))))
-        record(DEFAULT.index(name), at(stem, offset, width*height), width*height,
-               lambda pilot, hue: texture_text(pilot.upper(), width, height, colors))
+    install_namecards(rom, DEFAULT, lambda stem: segments[stem][0], record)
 
     for slot, entry in enumerate(MARK_SLOT):
         pointer, = struct.unpack_from('>I', rom, MARK_TABLE_OFFSET + entry * 4)
