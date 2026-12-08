@@ -24,7 +24,7 @@ def word(address):
 
 
 def execute(start, end, **registers):
-    for name, value in dict(sp=stack, ra=stop, **registers).items():
+    for name, value in ({'sp': stack, 'ra': stop} | registers).items():
         if value >= 0x80000000:
             value |= 0xFFFFFFFF00000000
         gdb.execute(f'set ${name} = {value:#x}')

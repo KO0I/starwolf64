@@ -44,9 +44,16 @@ def vitzy_frames(header):
     frames = []
     for scale in (poses[0], poses[np.argmax(np.linalg.norm(poses - poses[0], axis=1))]):
         head.doc['nodes'][jaw['target']['node']]['scale'] = scale.tolist()
-        portrait = render(head, yaw=-8, size=(148,148), reference=bbox)
-        background = Image.new('RGBA', (44,44), (37, 19, 45, 255))
-        background.alpha_composite(portrait.resize((42,42), Image.Resampling.LANCZOS), (1,1))
+        portrait = render(head, yaw=-8, size=(220,220), reference=bbox)
+        # The model atlas already uses display-space colors. Undo the preview
+        # renderer's display transfer so the HUD retains Vitzy's magenta fur.
+        rgba = np.array(portrait)
+        rgba[:, :, :3] = np.rint(255 * (rgba[:, :, :3] / 255) ** 2).astype(np.uint8)
+        face = Image.fromarray(rgba).crop((52, 62, 169, 179))
+        background = Image.new('RGBA', (44,44), (147, 61, 131, 255))
+        for y in range(1, 43):
+            background.paste((30 + y // 3, 20 + y // 5, 39 + y // 3, 255), (1, y, 43, y + 1))
+        background.alpha_composite(face.resize((42,42), Image.Resampling.LANCZOS), (1,1))
         frames.append(header + encode_rgba16(background))
     return frames
 

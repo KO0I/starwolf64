@@ -24,11 +24,14 @@ function syncPlayedRoster() {
 function originalRoster() {
   return selection.pilots.every((key,i)=>key===defaultSelection('original').pilots[i]);
 }
+function legacyCartridgePilot(pilot) {
+  return Number.isInteger(pilot?.rom)&&pilot.rom<4;
+}
 function canDownloadRom() {
   const choice=manifest?.romDownloads?.[selection.campaign];
   if(!choice||!(sourceRom||preparedCampaign===selection.campaign&&preparedRom))return false;
   if(choice.rosterSlots)return true;
-  if(choice.pilotPreset)return selection.pilots.every(key=>Number.isInteger(pilots.find(p=>p.key===key)?.rom));
+  if(choice.pilotPreset)return selection.pilots.every(key=>legacyCartridgePilot(pilots.find(p=>p.key===key)));
   return selection.campaign!=='original'||originalRoster();
 }
 function syncActions() {
@@ -46,7 +49,7 @@ function syncActions() {
   document.querySelectorAll('#pilots select').forEach(input=>{input.disabled=busy;});
   $('download-format-note').textContent=downloadFormat==='pc'?'Runs locally in your browser with the included Python 3 launcher.':
     selection.campaign==='custom'&&!manifest?.romDownloads?.custom?'The custom forward campaign currently uses the browser engine. Choose Browser Edition Download to export it.':
-    selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&manifest?.romDownloads?.original?.pilotPreset&&selection.pilots.some(key=>!Number.isInteger(pilots.find(p=>p.key===key)?.rom))?'The Original ROM supports Wolf, Panther, Krystal and Kami. Choose Browser Edition Download for the full roster.':
+    selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&manifest?.romDownloads?.original?.pilotPreset&&selection.pilots.some(key=>!legacyCartridgePilot(pilots.find(p=>p.key===key)))?'The Original ROM supports Wolf, Panther, Krystal and Kami. Choose Browser Edition Download for the full roster.':
     selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&!manifest?.romDownloads?.original?.pilotPreset&&!originalRoster()?'The Original ROM has a fixed Wolf, Panther, Krystal and Kami crew. Use the browser game for your selected lineup.':
     !manifest?.romDownloads?.[selection.campaign]?'This site build does not include this ROM download.':
     !(sourceRom||preparedCampaign===selection.campaign&&preparedRom)?(preparedMode?'This browser copy has no cartridge ROM. Return to the browser builder and prepare your base ROM to create one.':'Choose a supported ROM to prepare this download.'):
@@ -59,8 +62,8 @@ function renderSelection() {
   $('campaign').value=selection.campaign;
   $('campaign-description').textContent=campaignFor(selection.campaign).description;
   const choice=manifest?.romDownloads?.[selection.campaign];
-  const legacyPreset=downloadFormat==='rom'&&choice?.pilotPreset&&selection.pilots.every(key=>Number.isInteger(pilots.find(p=>p.key===key)?.rom));
-  const romColors=!choice?.rosterSlots&&(selection.campaign==='reverse'||legacyPreset);
+  const legacyPreset=downloadFormat==='rom'&&choice?.pilotPreset&&selection.pilots.every(key=>legacyCartridgePilot(pilots.find(p=>p.key===key)));
+  const romColors=selection.campaign==='reverse'||(!choice?.rosterSlots&&legacyPreset);
   const hues=selectionHues(selection,romColors?'emulator':'native');
   $('pilots').replaceChildren(...selection.pilots.map((key,slot)=>{
     const label=document.createElement('label');label.textContent='Pilot '+(slot+1);
@@ -74,7 +77,7 @@ function renderSelection() {
     const duplicate=selection.pilots.slice(0,slot).includes(key);
     note.append(chip,duplicate?'Distinct duplicate hue':'Character color');label.append(input,note);return label;
   }));
-  $('pilot-note').textContent=selection.campaign==='reverse'?'Co-op supports these four cartridge pilots in any order, including duplicates. Choose 2–4 players under Versus. Story dialogue keeps its original roles.':
+  $('pilot-note').textContent=selection.campaign==='reverse'?'Select a pilot and ship for each co-op player. Duplicate pilots get distinct HUD colors. Choose 2–4 players under Versus. Story dialogue keeps its original roles.':
     'Pilot 1 is your character. The other three slots choose your single-player crew. Duplicate pilots receive distinct hues.'+(romColors?' Color swatches show the ROM palette; duplicate colors differ in the browser edition.':'');
   syncActions();
 }

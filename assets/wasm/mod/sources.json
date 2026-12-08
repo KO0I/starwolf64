@@ -2908,7 +2908,7 @@
   "assets/wolfen/starwolf-title.prompt.txt": "e564eb993bdf5652a9b211cbed28dd43238fa45daf62d252ba467aea9cb3a4a8",
   "assets/wolfen/wolf-eyepatch-strap.png": "9d81ae5a676b581d97559dc0865ae05d1f32418025541ce3d9278be6fda29eb3",
   "assets/wolfen/wolf-eyepatch-strap.prompt.txt": "2b6c3a391b1d18d1a2fa9f5359cef75a2edc5e21549e1eae267c95d01d991b10",
-  "tools/allied_roster.py": "dc3fba875669f0b2176455eeb5bdb97ca49f863d49dc81823d9feb7c61c960bd",
+  "tools/allied_roster.py": "a36f5532f0954789fa4c25ec8db4549e74f4a115e560cecfda579f7c170cd7dc",
   "tools/audio_catalog.py": "fbe4af85cb1dda34782c9c97da472b61c1fd68e85cdd9ccec00788ba4376f40d",
   "tools/browser_roster_dialogue.py": "48b31788c2a9fc702cbc2d61b47e56755b5f0cf217863400190c17452e560307",
   "tools/build_original_coop_rom.py": "0c9b3470595bd8e35c0d67a8122b5d94e44ba50252feec990a8f89d3d044d352",

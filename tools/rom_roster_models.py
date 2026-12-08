@@ -137,12 +137,12 @@ class Model:
         return self.data
 
 
-def model_banks(resources, source):
+def model_banks(resources, source, pilots=PILOTS):
     virtual, fields = manifest('ast_allies')
     allies = segment(source, virtual)[3], fields
     names = {crc64(name): name for name in resources}
     return [{(pilot, hue): Model(resources, names, slot).build(pilot, hue, allies)
-             for pilot in PILOTS for hue in range(slot + 1)} for slot in range(4)]
+             for pilot in pilots for hue in range(slot + 1)} for slot in range(4)]
 
 
 def install_ship_renderer(target):
@@ -165,14 +165,15 @@ def install_ship_renderer(target):
         struct.pack_into('>II', target, offset, 0x08000000 | ((start + entry - 0xC00) >> 2), 0)
 
 
-def install_models(target, slots, banks, report=None):
+def install_models(target, slots, banks, report=None, *, pilots=PILOTS, defaults=DEFAULT, reverse=False):
     # A cached co-op build can predate the current cockpit head position.
     for offset, (original, fitted) in COCKPIT_HEAD_PATCHES.items():
         word, = struct.unpack_from('>I', target, offset)
         if word >> 16 != original >> 16:
             raise ValueError(f'Unexpected pilot mount instruction at {offset:#x}')
         struct.pack_into('>I', target, offset, fitted)
-    if report and report['campaign_ram'] + report['campaign_image_bytes'] > TEXT_RAM:
+    reserved = MODEL_RAM | 0x80000000 if reverse else TEXT_RAM
+    if report and report['campaign_ram'] + report['campaign_image_bytes'] > reserved:
         raise ValueError('Cartridge campaign overlaps roster memory')
     if target[HOOK:HOOK+8] != bytes.fromhex('0c0162e0 01873023'):
         raise ValueError('Unexpected US 1.1 scene overlay loader')
@@ -180,14 +181,14 @@ def install_models(target, slots, banks, report=None):
         raise ValueError('US 1.1 RMON allocation is occupied')
     ends = [src + row['size'] for rows in slots for row in rows for hues in row['sources'].values() for src in hues]
     ends.extend(row['defaultSource'] + row['size'] for rows in slots for row in rows if 'defaultSource' in row)
-    cursor = (max(len(target[:TEXT_ROM].rstrip(b'\0')), *ends) + 15) & ~15
+    cursor = (max([len(target[:TEXT_ROM].rstrip(b'\0')), *ends]) + 15) & ~15
     if len(target) < SELECTION + 32:
         target.extend(bytes(SELECTION + 32 - len(target)))
     if cursor > TEXT_ROM or any(target[SELECTION:]):
         raise ValueError('Cartridge model selection table is occupied')
     for slot, bank in enumerate(banks):
         sources = {}
-        for pilot in PILOTS:
+        for pilot in pilots:
             variants = []
             for hue in range(slot + 1):
                 model = bank[pilot, hue]
@@ -200,19 +201,21 @@ def install_models(target, slots, banks, report=None):
                 cursor = end + 16
             sources[pilot] = variants
         offset = SELECTION + 8 * slot
-        source = sources[DEFAULT[slot]][0]
+        source = sources[defaults[slot]][0]
         target[offset:offset+8] = target[source:source+8]
         slots[slot].append(dict(offset=offset, size=8, sources=sources))
     install_ship_renderer(target)
-    loader = (ROOT/'tools/n64/roster_loader.bin').read_bytes()
+    loader_name = 'roster_reverse_loader.bin' if reverse else 'roster_loader.bin'
+    loader = (ROOT / 'tools/n64' / loader_name).read_bytes()
     if not 0 < len(loader) <= 320:
         raise ValueError('Invalid cartridge roster loader size')
-    # Pass the canonical pointer to the original message / voice lookup, while
-    # the resolver can set gRadioMsg to a longer selected caption.
-    lookup = 0xC3490
-    if target[lookup:lookup+8] != bytes.fromhex('3c028018 24425cbc'):
-        raise ValueError('Unexpected US 1.1 reverse message lookup')
-    struct.pack_into('>II', target, lookup, 0x08000000 | ((LOADER + 0x110 - 0xC00) >> 2), 0x3C028018)
+    if not reverse:
+        # Pass the canonical pointer to the original message / voice lookup, while
+        # the resolver can set gRadioMsg to a longer selected caption.
+        lookup = 0xC3490
+        if target[lookup:lookup+8] != bytes.fromhex('3c028018 24425cbc'):
+            raise ValueError('Unexpected US 1.1 reverse message lookup')
+        struct.pack_into('>II', target, lookup, 0x08000000 | ((LOADER + 0x110 - 0xC00) >> 2), 0x3C028018)
     target[LOADER:LOADER+len(loader)] = loader
     struct.pack_into('>I', target, HOOK, 0x0C000000 | (LOADER - 0xC00) >> 2)
     struct.pack_into('>II', target, 0x10, *calculate_crcs(target))
