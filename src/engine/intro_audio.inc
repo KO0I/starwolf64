@@ -1,20 +1,43 @@
 #include "intro_cards.h"
 #include "intro_audio_data.h"
 
+/* The game thread publishes requests to the audio thread. */
+#ifdef _MSC_VER
+#include <intrin.h>
+static long sIntroAudioRequest;
+
+static void IntroAudio_StoreRequest(int request) {
+    _InterlockedExchange(&sIntroAudioRequest, request);
+}
+
+static int IntroAudio_LoadRequest(void) {
+    return (int) _InterlockedCompareExchange(&sIntroAudioRequest, 0, 0);
+}
+#else
 static int sIntroAudioRequest;
+
+static void IntroAudio_StoreRequest(int request) {
+    __atomic_store_n(&sIntroAudioRequest, request, __ATOMIC_RELEASE);
+}
+
+static int IntroAudio_LoadRequest(void) {
+    return __atomic_load_n(&sIntroAudioRequest, __ATOMIC_ACQUIRE);
+}
+#endif
+
 static int sIntroAudioLastFrame = -1;
 static int sIntroAudioPlaying;
 static unsigned int sIntroAudioPosition;
 
 void IntroAudio_SetFrame(int frame) {
-    if (frame == 0) __atomic_store_n(&sIntroAudioRequest, 0, __ATOMIC_RELEASE);
-    if (frame >= INTRO_CHIP_FRAME && sIntroAudioLastFrame < INTRO_CHIP_FRAME) __atomic_store_n(&sIntroAudioRequest, 1, __ATOMIC_RELEASE);
-    if (frame >= INTRO_CHIRP_FRAME && sIntroAudioLastFrame < INTRO_CHIRP_FRAME) __atomic_store_n(&sIntroAudioRequest, 2, __ATOMIC_RELEASE);
+    if (frame == 0) IntroAudio_StoreRequest(0);
+    if (frame >= INTRO_CHIP_FRAME && sIntroAudioLastFrame < INTRO_CHIP_FRAME) IntroAudio_StoreRequest(1);
+    if (frame >= INTRO_CHIRP_FRAME && sIntroAudioLastFrame < INTRO_CHIRP_FRAME) IntroAudio_StoreRequest(2);
     sIntroAudioLastFrame = frame;
 }
 
 void IntroAudio_Mix(short* samples, unsigned int frames, int channels) {
-    int request = __atomic_load_n(&sIntroAudioRequest, __ATOMIC_ACQUIRE);
+    int request = IntroAudio_LoadRequest();
     const unsigned char* adpcm;
     unsigned int count, i;
     int channel;
