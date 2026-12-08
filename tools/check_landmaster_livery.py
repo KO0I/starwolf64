@@ -20,6 +20,22 @@ def verify(clean, archive, rom):
         virtual, fields = manifest(stem)
         stock = segment(clean, virtual)[3]
         final = segment(rom, virtual)[3]
+        if stem == 'ast_landmaster':
+            # Both lives counters use this CI4 image and its eight-entry palette.
+            icon = int(fields['aLandmasterLifeIconTex']['offset'], 16) & 0xFFFFFF
+            palette = int(fields['aLandmasterLifeIconTLUT']['offset'], 16) & 0xFFFFFF
+            assert final[icon:icon + 128] == stock[icon:icon + 128]
+            old = struct.unpack_from('>8H', stock, palette)
+            new = struct.unpack_from('>8H', final, palette)
+            assert archive.read(f'{stem}/aLandmasterLifeIconTLUT')[80:] == struct.pack('>8H', *new)
+            for i, (before, after) in enumerate(zip(old, new)):
+                if i in (4, 5, 6):
+                    r, g, b = rgb(before)
+                    assert b > max(r, g) and rgb(after) == (b, g, r)
+                    assert before & 1 == after & 1
+                else:
+                    assert before == after
+            print('Red Landmaster life icon verified in cartridge and browser assets')
         by_offset = {int(f['offset'], 16) & 0xFFFFFF: name for name, f in fields.items() if 'offset' in f}
         textures = set()
         for root in roots:

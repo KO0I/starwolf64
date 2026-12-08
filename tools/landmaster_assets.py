@@ -3,7 +3,7 @@ import struct
 
 from build_wolfen import TABLE, manifest, mio0
 from comptool import calculate_crcs
-from landmaster_jets import VERSUS_SPRITE, green_sprite, patch_story_jet
+from landmaster_jets import VERSUS_SPRITE, green_sprite, patch_jet_colors
 
 # Only the hull, hatches and turret plates are painted. The two models have
 # separate UV maps; the Versus fighter replacements no longer use these plates.
@@ -14,6 +14,7 @@ ARMOR = {
 }
 BLUE = {'ast_landmaster': 'D_landmaster_30054A8', 'ast_versus': 'D_versus_300E880'}
 INSIGNIA_PANEL = 'D_landmaster_3003680'
+LIFE_PALETTE = 'aLandmasterLifeIconTLUT'
 
 
 def remove_insignia(payload):
@@ -53,6 +54,15 @@ def paint(payload, blue):
     return bytes(out)
 
 
+def red_life_palette(data):
+    palette = list(struct.unpack('>8H', data))
+    for i, pixel in enumerate(palette):
+        red, green, blue = pixel >> 11, (pixel >> 6) & 31, (pixel >> 1) & 31
+        if blue > max(red, green):
+            palette[i] = (blue << 11) | (green << 6) | (red << 1) | (pixel & 1)
+    return struct.pack('>8H', *palette)
+
+
 def native_resources(read):
     assets = {}
     for stem, armor in ARMOR.items():
@@ -63,9 +73,10 @@ def native_resources(read):
             if name == INSIGNIA_PANEL:
                 pixels = remove_insignia(pixels)
             assets[path] = original[:80] + paint(pixels, name == BLUE[stem])
-    path = f'ast_versus/{VERSUS_SPRITE}'
-    original = read(path)
-    assets[path] = original[:80] + green_sprite(original[80:])
+    for path, recolor in ((f'ast_landmaster/{LIFE_PALETTE}', red_life_palette),
+                          (f'ast_versus/{VERSUS_SPRITE}', green_sprite)):
+        original = read(path)
+        assets[path] = original[:80] + recolor(original[80:])
     return assets
 
 
@@ -95,7 +106,7 @@ def segment(rom, virtual):
 def patch_rom(rom, source):
     """Update cached campaign ROMs as well as freshly built ones, before adding the roster banks."""
     target = bytearray(rom)
-    patch_story_jet(target)
+    patch_jet_colors(target)
     for stem, armor in ARMOR.items():
         virtual, fields = manifest(stem)
         _, _, _, stock = segment(source, virtual)
@@ -115,17 +126,21 @@ def patch_rom(rom, source):
                 raise ValueError(f'Unexpected Landmaster texture at {stem}/{name}')
             data[offset:end] = updated
             changed = True
-        if stem == 'ast_versus':
-            sprite = fields[VERSUS_SPRITE]
-            offset = int(sprite['offset'], 16) & 0xFFFFFF
-            end = offset + 2 * int(sprite['width']) * int(sprite['height'])
-            original = stock[offset:end]
-            updated = green_sprite(original)
-            if data[offset:end] != updated:
-                if data[offset:end] != original:
-                    raise ValueError('Unexpected Versus Landmaster lift jet sprite')
-                data[offset:end] = updated
-                changed = True
+        if stem == 'ast_landmaster':
+            name, recolor = LIFE_PALETTE, red_life_palette
+            size = 2 * int(fields[name]['colors'])
+        else:
+            name, recolor = VERSUS_SPRITE, green_sprite
+            size = 2 * int(fields[name]['width']) * int(fields[name]['height'])
+        offset = int(fields[name]['offset'], 16) & 0xFFFFFF
+        end = offset + size
+        original = stock[offset:end]
+        updated = recolor(original)
+        if data[offset:end] != updated:
+            if data[offset:end] != original:
+                raise ValueError(f'Unexpected Landmaster asset at {stem}/{name}')
+            data[offset:end] = updated
+            changed = True
         if not changed:
             continue
         if compressed:
