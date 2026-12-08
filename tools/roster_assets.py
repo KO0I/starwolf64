@@ -14,6 +14,7 @@ import zipfile
 import numpy as np
 from PIL import Image
 from build_wolfen import ROOT, crc64
+from crew_portraits import decode_rgba16, encode_rgba16
 from site_character_gfx import GLB, Compiler
 from site_character_kami import append_accessor
 from site_character_bodies import orthogonal, euler
@@ -28,6 +29,12 @@ BODY_HEIGHT = {name: 460 if name == 'leon' else 400 for name in PILOTS}
 HEAD = {n: f'assets/extended_portraits/renders/{n}_head.glb' for n in PILOTS[:4]}
 HEAD.update(leon='assets/characters/chameleon-pilot/head.glb', andrew='assets/characters/andrew/head.glb',
             pigma='assets/characters/pigma-eyes/head.glb')
+# Normal encounter radio frames selected by Radio_Draw in fox_radio.c.
+STAR_WOLF_PORTRAITS = {
+    'pigma': ('D_STAR_WOLF_F003C80', 'D_STAR_WOLF_F004BA0'),
+    'leon': ('D_STAR_WOLF_F007900', 'D_STAR_WOLF_F008820'),
+    'andrew': ('D_STAR_WOLF_F000000', 'D_STAR_WOLF_F000F20'),
+}
 FACE_LAYERS = {
     'andrew': {'Eye socket': 1, 'Eye ivory': 2, 'Pupil': 3},
     'pigma': {**{f'Pigma_goggle_frame_{side}': 1 for side in (-1, 1)},
@@ -270,7 +277,16 @@ def compile_body(builder, g, prefix, variant, height):
     return {'limbs': len(bones), 'triangles': triangles, 'height': height}
 
 
-def portrait(builder, g, prefix, opening):
+def star_wolf_portrait(base, pilot, variant, opening):
+    resource = base.read('ast_star_wolf/' + STAR_WOLF_PORTRAITS[pilot][opening])
+    if variant == 0:
+        return resource
+    face = decode_rgba16(resource[80:], 44, 44)
+    tinted = Image.fromarray(hue_pixels(face, variant / 4), 'RGBA')
+    return resource[:80] + encode_rgba16(tinted)
+
+
+def portrait(builder, g, opening):
     posed = copy.deepcopy(g)
     sample(posed, clip(posed, 'talk'), .32 if opening else 0)
     low, high = bounds(posed)
@@ -280,7 +296,7 @@ def portrait(builder, g, prefix, opening):
     rgb = rgba[:, :, :3].astype(np.uint16)
     data = (((rgb[:, :, 0] >> 3) << 11) | ((rgb[:, :, 1] >> 3) << 6) | ((rgb[:, :, 2] >> 3) << 1) | (rgba[:, :, 3] > 0)).astype('>u2').tobytes()
     header = builder.base.read('ast_common/D_101AF98')[:64]
-    builder.resources[prefix+('/portrait-open' if opening else '/portrait')] = header+struct.pack('<4I', 2, 44, 44, len(data))+data
+    return header+struct.pack('<4I', 2, 44, 44, len(data))+data
 
 
 def build(base):
@@ -321,7 +337,11 @@ def build(base):
             meshes = [(i, fit@matrix) for i, matrix in h.world_matrices().items() if 'mesh' in h.doc['nodes'][i]]
             _, _, count = compiler.emit(h, ordered_meshes(h, meshes), prefix+'/head')
             for opened in (False, True):
-                portrait(builder, h, prefix, opened)
+                path = prefix + ('/portrait-open' if opened else '/portrait')
+                if name in STAR_WOLF_PORTRAITS:
+                    resources[path] = star_wolf_portrait(base, name, variant, opened)
+                else:
+                    resources[path] = portrait(builder, h, opened)
             report[f'{name}/v{variant}'] = {**rig, 'head_triangles': count, 'hue_degrees': variant*90,
                 'source_sha256': hashlib.sha256((ROOT/BODY[name]).read_bytes()).hexdigest(),
                 'head_source_sha256': hashlib.sha256((ROOT/HEAD[name]).read_bytes()).hexdigest()}

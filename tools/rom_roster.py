@@ -120,18 +120,18 @@ def prepare_identity(rom, resources, report=None):
         if name in DEFAULT and hue == 0:
             offset = COMMON[DEFAULT.index(name)] + opened * FRAME
             data = bytes(rom[at('ast_common', offset, FRAME):at('ast_common', offset, FRAME) + FRAME])
-            if name == 'wolf':
-                # The stock Wolf radio frames already occur in the user's base ROM.
-                # Reference those immutable bytes so the public delta needn't carry them.
-                source = rom.find(data, 0x101000, 0xC00000)
-                if source < 0:
-                    raise ValueError('Expected original Wolf radio frames in cartridge')
-                written[data] = source
-            return data
-        resource = resources[f'roster/{name}/v{hue}/' + ('portrait-open' if opened else 'portrait')]
-        if len(resource) != 80 + FRAME or struct.unpack_from('<4I', resource, 64) != (2, 44, 44, FRAME):
-            raise ValueError('Invalid roster portrait for ' + name)
-        return resource[80:]
+        else:
+            resource = resources[f'roster/{name}/v{hue}/' + ('portrait-open' if opened else 'portrait')]
+            if len(resource) != 80 + FRAME or struct.unpack_from('<4I', resource, 64) != (2, 44, 44, FRAME):
+                raise ValueError('Invalid roster portrait for ' + name)
+            data = resource[80:]
+        if hue == 0 and name in ('wolf', 'pigma', 'leon', 'andrew'):
+            # Point at the immutable retail frame already present in the user's cartridge.
+            source = rom.find(data, 0x101000, 0xC00000)
+            if source < 0:
+                raise ValueError(f'Expected original {name} radio frame in cartridge')
+            written[data] = source
+        return data
 
     @lru_cache(None)
     def panel(name, hue, width, height, opened=False):
