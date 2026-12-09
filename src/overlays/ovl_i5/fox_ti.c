@@ -7,6 +7,7 @@
 #include "campaign.h"
 #include "global.h"
 #include "reverse_titania.h"
+#include "crew_roster.h"
 #include "assets/ast_bg_planet.h"
 #include "assets/ast_titania.h"
 #include "assets/ast_7_ti_1.h"
@@ -2514,6 +2515,13 @@ Vec3f D_i5_801B8D30 = { 47.0f, 0.0f, 0.0f };
 Vec3f D_i5_801B8D3C = { 158.0f, 4.0f, 0.0f };
 Vec3f D_i5_801B8D48 = { 0.0f, 0.0f, 60.0f };
 
+static void Titania_DrawCapturedShip(void) {
+    int slot = CrewRoster_FaceSlot(FACE_SLIPPY);
+    if (!CrewRoster_DrawShip(slot)) {
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_ENMY_PLANET_40018A0));
+    }
+}
+
 void Titania_8019002C(s32 limbIndex, Vec3f* rot, void* thisx) {
     TiGoras* this = (TiGoras*) thisx;
     s32 i;
@@ -2555,7 +2563,7 @@ void Titania_8019002C(s32 limbIndex, Vec3f* rot, void* thisx) {
         Matrix_RotateX(gGfxMatrix, -(M_DTOR * 90.0f), MTXF_APPLY);
         Matrix_RotateZ(gGfxMatrix, -(M_DTOR * 90.0f), MTXF_APPLY);
         Matrix_SetGfxMtx(&gMasterDisp);
-        gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
+        Titania_DrawCapturedShip();
         Matrix_Translate(gGfxMatrix, 0.0f, 0.0f, -47.0f, MTXF_APPLY);
         Matrix_GetYRPAngles(gGfxMatrix, &sp64);
         Matrix_RotateZ(gGfxMatrix, -sp64.z * M_DTOR, MTXF_APPLY);
@@ -3118,7 +3126,7 @@ void Titania_80191AE8(s32 limbIndex, Vec3f* rot, void* thisx) {
                 Matrix_RotateX(gGfxMatrix, -(M_DTOR * 90.0f), MTXF_APPLY);
                 Matrix_RotateZ(gGfxMatrix, -(M_DTOR * 90.0f), MTXF_APPLY);
                 Matrix_SetGfxMtx(&gMasterDisp);
-                gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
+                Titania_DrawCapturedShip();
                 Matrix_Translate(gGfxMatrix, 0.0f, 0.0f, -47.0f, MTXF_APPLY);
                 Matrix_GetYRPAngles(gGfxMatrix, &sp78);
                 Matrix_RotateZ(gGfxMatrix, -sp78.z * M_DTOR, MTXF_APPLY);

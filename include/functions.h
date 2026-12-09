@@ -91,6 +91,7 @@ void Cutscene_DrawGreatFox(void);
 
 // fox_display
 void Display_ArwingWings(ArwingInfo*);
+void Display_ArwingWingsForSlot(ArwingInfo*, int slot);
 void Display_DrawEngineGlow(EngineGlowColor);
 void Display_SetupPlayerSfxPos(Player*);
 void Display_Update(void);
@@ -102,6 +103,7 @@ void Object_ApplyWaterDistortion(void);
 void AndJamesTrigger_Draw(Actor*);
 
 // fox_edisplay
+void Actor_SetOptionalTeamFace(Actor* actor, s32 face);
 void Graphics_SetScaleMtx(f32);
 void Sprite168_Draw(Sprite*);
 void MeteoBall_Draw(Actor*);

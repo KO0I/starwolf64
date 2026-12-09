@@ -100,7 +100,9 @@ def files(root, original_rom=None, reverse_rom=None):
             from build_bolse_dialogue import patch_reverse_pinkton
             from reverse_roster_identity import expand_descriptor
             from reverse_roster_ships import prepare_reverse_roster
+            from landmaster_assets import patch_rom as patch_landmaster_assets
             target = patch_reverse_pinkton(target)
+            target = patch_landmaster_assets(target, source, hull_only=True)
             resources = browser_roster(root, source)
             target, slots = prepare_reverse_roster(target, source, resources, report)
             descriptor = expand_descriptor(descriptor)

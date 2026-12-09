@@ -279,6 +279,7 @@ typedef struct Actor {
     /* 0x01C */ ObjectInfo info;
     /* 0x040 */ s32 index;
     /* 0x044 */ u8 itemDrop;
+    /* 0x045 */ u8 crewFace; // Cutscene ship owner, even when its cockpit head is hidden.
     /* 0x046 */ s16 work_046;
     /* 0x048 */ s16 work_048;
     /* 0x04A */ s16 work_04A;

@@ -28,7 +28,7 @@ Roster_LoadOverlay:
      nop
     lui     $a0, 0x01ff             /* Selected text bank in ROM */
     lui     $a1, 0x807a
-    jal     0x800033e0              /* Lib_DmaRead */
+    jal     0x8002dbe0              /* LoadDialogueAndPaint */
      ori    $a2, $zero, 0x8000
     lui     $t0, 0x8003
     lui     $t1, 0xa07a             /* Execute fresh DMA'd code through KSEG1. */

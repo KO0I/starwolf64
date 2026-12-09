@@ -8,11 +8,12 @@ from types import SimpleNamespace
 import numpy as np
 
 from allied_roster import VITZY
-from build_wolfen import ROOT, END, COCKPIT_DROP, cartridge_crc, commands, crc64, manifest, inverse
+from build_wolfen import ROOT, END, cartridge_crc, commands, crc64, manifest, inverse
 from package_site_characters import DEFAULT, verify as verify_package
 from site_character_krystal import focus_eyes as focus_krystal_eyes
 from site_character_forehead import flatten_jewelry
-from site_character_gfx import GLB, Compiler
+from site_character_gfx import GLB, Compiler, roster_head_fit
+from vitzy_cockpit import MOUNT, add_sill, glass_fit
 from site_character_bodies import Bodies
 from site_character_edits import apply_budget, triangle_count
 from site_character_storage import Storage
@@ -142,7 +143,8 @@ class SiteCharacters:
             if name == 'wolf':
                 bounds = wolf_fit_bounds
                 low, high = wolf_fit_bounds
-            fit = head_fit(low, high, center, multiplier=1.1 if name == 'panther' else 1.0)
+            fit = (roster_head_fit(low, high) if name == 'vitzy' else
+                   head_fit(low, high, center, multiplier=1.1 if name == 'panther' else 1.0))
             scale = fit[0, 0]
             crew_head = name in ('wolf', 'panther', 'krystal', 'kami')
             head_height = (bounds[1][1] - bounds[0][1]) * scale
@@ -190,15 +192,17 @@ class SiteCharacters:
         fighter = b.vitzy_fighter
         glb = self.read('cockpits/vitzy/bill.glb')
         world = glb.world_matrices()
-        # Bill's cockpit module attaches to the hull at its authored seat position.
-        mount = np.eye(4)
-        mount[:3, :3] /= 70.925
-        mount[:3, 3] = [0, 7.4 - COCKPIT_DROP, -16.5]
+        # Recess the frame and shorten its posts to clear the closed glass.
+        mount = np.diag([1/70.925, .6/70.925, 1/70.925, 1.])
+        mount[:3, 3] = [0., MOUNT['SEAT_Y'] - 3.25, MOUNT['SEAT_Z']]
+        glass = glass_fit()
+        sill = add_sill(glb, fighter, glass)
         body_inverse = np.array(inverse(fighter.matrices[0x9B60]))
         module = [(i, body_inverse @ mount @ fit @ world[i]) for i, n in enumerate(glb.doc['nodes'])
                   if n.get('name') == 'Bill_Wolfen_cockpit_module']
         if len(module) != 1:
             raise ValueError('Missing reviewed Bill cockpit module')
+        module.append((sill, body_inverse))
         private = SimpleNamespace(base=b.base, resources=b.resources, gfx=b.gfx, segments={'ast_arwing': bytearray()})
         self.cockpit_compiler = Compiler(private, 'ast_arwing', 'characters/vitzy/cockpit')
         _, cockpit, triangles = self.cockpit_compiler.emit(glb, module, 'characters/vitzy/CockpitDL', vertex_limit=fighter.wing_roots.start)
@@ -207,27 +211,26 @@ class SiteCharacters:
         b.gfx('ships/vitzy_fighter/BodyDL', hull[:-1] + cockpit)
         full_module = [(i, mount @ fit @ world[i]) for i, n in enumerate(glb.doc['nodes'])
                        if n.get('name') == 'Bill_Wolfen_cockpit_module']
+        full_module.append((sill, np.eye(4)))
         _, full_cockpit, _ = self.cockpit_compiler.emit(glb, full_module, 'characters/vitzy/CockpitFullDL')
         full_sources = [fighter.hull(np.eye(4).tolist(), side) for side in ('body', 'left', 'right')]
         _, full_hull = fighter.emit(full_sources, 'reviewed_full_hull')
         b.gfx('ships/vitzy_fighter/HullDL', full_hull[:-1] + full_cockpit)
-        # Retail's four glass triangles span the wider Arwing. Fit their front lip
-        # and shoulders around the Bill cockpit frame in ship coordinates.
-        glass_fit = np.diag([.875, .625, .4375, 1.])
-        glass_fit[:3, 3] = [0., 10., -20.]
-        hinge_fit = glass_fit.copy()
-        hinge_fit[:3, 3] -= [0., 17.2 - COCKPIT_DROP, -25.8]
-        for name, transform in (('CanopyDL', hinge_fit), ('CanopyFullDL', glass_fit)):
-            _, glass = fighter.emit([('ast_arwing', 0x194E0, transform.tolist(), lambda *_: True)], name + '_fitted')
+        hinge_fit = glass.copy()
+        hinge_fit[:3, 3] = 0.
+        for name, source, transform in (('CanopyDL', 0x194E0, hinge_fit),
+                                        ('ReflectionDL', 0x183D0, hinge_fit),
+                                        ('CanopyFullDL', 0x194E0, glass)):
+            _, display = fighter.emit([('ast_arwing', source, transform.tolist(), lambda *_: True)], name + '_fitted')
             if name == 'CanopyFullDL':
                 # The animated hinge receives its material from Display_ArwingWings.
                 # The standalone hull and cartridge draw this after the opaque pilot.
                 setup = commands(b.rom, 0xD4AA0)  # US 1.1 gRcpSetupDLs[SETUPDL_46]
                 if len(setup) != 9 or setup[6] != (0xB900031D, 0x0C1849D8):
                     raise ValueError('Unexpected Arwing translucent canopy material')
-                glass = (setup[:-1] + [(0xB6000000, 0x2000)] +
-                         glass[:-1] + [(0xB7000000, 0x2000), END])
-            b.gfx('ships/vitzy_fighter/' + name, glass)
+                display = (setup[:-1] + [(0xB6000000, 0x2000)] +
+                           display[:-1] + [(0xB7000000, 0x2000), END])
+            b.gfx('ships/vitzy_fighter/' + name, display)
         for path, resource in fighter.resources.items():
             b.resources.setdefault(path, resource)
         self.cockpit_triangles = triangles

@@ -141,6 +141,8 @@ typedef struct PlayerShot {
 typedef struct ArwingInfo {
     /* 0x00 */ u8 rightWingState;
     /* 0x01 */ u8 leftWingState;
+    /* 0x02 */ s8 crewSlot;
+    /* 0x03 */ u8 vehicleHue;
     /* 0x04 */ f32 upperRightFlapYrot;
     /* 0x08 */ f32 bottomRightFlapYrot;
     /* 0x0C */ f32 upperLeftFlapYrot;

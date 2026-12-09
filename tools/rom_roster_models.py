@@ -6,9 +6,12 @@ from xml.etree import ElementTree
 
 from build_wolfen import COCKPIT_HEAD_PATCHES, commands, crc64, manifest
 from landmaster_assets import segment
+from vitzy_cockpit import MOUNT
 from comptool import calculate_crcs
 from rom_roster import DEFAULT, PILOTS
 from rom_roster_dialogue import TEXT_ROM, TEXT_RAM
+from vehicle_accents import tint_texture
+from vehicle_accents_rom import ACCENT_ROM, TABLES, install_vehicle_accents, patch_formations
 
 ROOT = Path(__file__).resolve().parents[1]
 # Above the Original and Reverse campaign modules. Four independent DMA destinations.
@@ -21,10 +24,11 @@ LOADER = 0x2EE00
 
 class Model:
     def __init__(self, resources, names, slot):
+        self.hue = 0
         self.resources = resources
         self.names = names
         self.base = MODEL_RAM + slot * STRIDE
-        self.data = bytearray(20)  # run, idle, skeleton, head, optional associated ship
+        self.data = bytearray(24)  # run, idle, skeleton, head, associated ship, accent table
         self.addresses = {}
 
     def put(self, data):
@@ -42,7 +46,7 @@ class Model:
         data = self.resources[name]
         kind = data[4:8]
         if kind == b'XETO':
-            raw = data[80:]
+            raw = tint_texture(name, data[80:], self.hue)
         elif kind == b'XTVO':
             raw = b''.join(struct.pack('>hhhHhh4B', *v) for v in struct.iter_unpack('<hhhHhh4B', data[68:]))
         elif kind == b'BMIL':
@@ -104,7 +108,10 @@ class Model:
                         raise ValueError(f'Unexpected {name} texture format at {offset:#x}')
                     size = int(texture['width']) * int(texture['height']) * 2
                 if (offset, size) not in copied:
-                    copied[offset, size] = self.put(data[offset:offset + size])
+                    raw = data[offset:offset + size]
+                    if op >> 24 == 0xFD:
+                        raw = tint_texture('ast_allies/' + texture['symbol'], raw, self.hue)
+                    copied[offset, size] = self.put(raw)
                 arg = copied[offset, size]
             elif op >> 24 == 0x06:
                 raise ValueError(f'Unexpected nested display list in {name}')
@@ -120,7 +127,7 @@ class Model:
             # Match the native pilot mount. N64 matrices store
             # all signed integer halves first, then their fractional halves.
             scale = 1.0 / 70.925
-            values = [scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, scale, 0, 0, 3.4, -16.5, 1]
+            values = [scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, scale, 0, 0, MOUNT['SEAT_Y'], MOUNT['SEAT_Z'], 1]
             fixed = [round(v * 65536) for v in values]
             matrix = self.put(struct.pack('>32H', *(v >> 16 & 65535 for v in fixed), *(v & 65535 for v in fixed)))
             return self.put(struct.pack('>14I', 0x06000000, hull, 0x01040040, matrix,
@@ -129,10 +136,11 @@ class Model:
         return 0
 
     def build(self, pilot, hue, allies):
+        self.hue = hue
         path = f'roster/{pilot}'
         variant = f'{path}/v{hue}'
         roots = [self.resource(key) for key in (path+'/run', path+'/idle', variant+'/skeleton', variant+'/head')]
-        struct.pack_into('>5I', self.data, 0, *roots, self.ship(pilot, roots[3], allies))
+        struct.pack_into('>6I', self.data, 0, *roots, self.ship(pilot, roots[3], allies), TABLES[hue])
         self.data.extend(bytes(-len(self.data) % 16))
         if len(self.data) > STRIDE:
             raise ValueError(f'{pilot} needs {len(self.data)} bytes in a {STRIDE}-byte model slot')
@@ -161,6 +169,7 @@ def install_ship_renderer(target):
         (0x5BF88, 0x10, '27bdffb8 afbf0014'),  # ActorTeamArwing_Draw
         (0x761EC, 0x20, '3c0e8017 91ce7c98'),  # EVID_TEAMMATE's direct draw
         (0x54A1C, 0x30, '90e2049c 24030002'),  # Competitive Versus fighter
+        (0x53484, 0x250, '27bdff98 afb10020'),  # Player's Story or co-op Landmaster
     ):
         if target[offset:offset + 8] != bytes.fromhex(original):
             raise ValueError(f'Unexpected US 1.1 crew ship draw instructions at {offset:#x}')
@@ -188,6 +197,7 @@ def install_models(target, slots, banks, report=None, *, pilots=PILOTS, defaults
         target.extend(bytes(SELECTION + 32 - len(target)))
     if cursor > TEXT_ROM or any(target[SELECTION:]):
         raise ValueError('Cartridge model selection table is occupied')
+    cursor = patch_formations(target, cursor)
     for slot, bank in enumerate(banks):
         sources = {}
         for pilot in pilots:
@@ -195,7 +205,7 @@ def install_models(target, slots, banks, report=None, *, pilots=PILOTS, defaults
             for hue in range(slot + 1):
                 model = bank[pilot, hue]
                 end = cursor + len(model)
-                if end + 16 > TEXT_ROM:
+                if end + 16 > ACCENT_ROM:
                     raise ValueError('Roster models exceed cartridge storage')
                 target[cursor:end] = model
                 target[end:end+8] = struct.pack('>II', cursor, len(model))
@@ -207,6 +217,7 @@ def install_models(target, slots, banks, report=None, *, pilots=PILOTS, defaults
         target[offset:offset+8] = target[source:source+8]
         slots[slot].append(dict(offset=offset, size=8, sources=sources))
     install_ship_renderer(target)
+    install_vehicle_accents(target, report)
     loader_name = 'roster_reverse_loader.bin' if reverse else 'roster_loader.bin'
     loader = (ROOT / 'tools/n64' / loader_name).read_bytes()
     if not 0 < len(loader) <= 320:

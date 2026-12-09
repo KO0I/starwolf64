@@ -3,6 +3,7 @@
 #include "global.h"
 #include "crew_pilots.h"
 #include "campaign_coop.h"
+#include "crew_roster.h"
 #include "finale.h"
 #include "lock_on.h"
 #include "venom_mission.h"
@@ -3027,7 +3028,7 @@ bool Player_IsVitzy(s32 playerNum) {
     if (playerNum < 0 || playerNum >= CREW_ROSTER_SLOTS) {
         return false;
     }
-    int pilot = CrewRoster_Pilot(playerNum);
+    int pilot = CrewRoster_Pilot(CrewRoster_PlayerSlot(playerNum));
     return pilot == CREW_PILOT_VITZY || (!gVersusMode && gExpertMode && playerNum == 0 && pilot < CREW_PILOT_BILL);
 }
 

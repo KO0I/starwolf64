@@ -103,10 +103,11 @@ def segment(rom, virtual):
     raise ValueError('Missing Landmaster DMA segment')
 
 
-def patch_rom(rom, source):
+def patch_rom(rom, source, *, hull_only=False):
     """Update cached campaign ROMs as well as freshly built ones, before adding the roster banks."""
     target = bytearray(rom)
-    patch_jet_colors(target)
+    if not hull_only:
+        patch_jet_colors(target)
     for stem, armor in ARMOR.items():
         virtual, fields = manifest(stem)
         _, _, _, stock = segment(source, virtual)
@@ -126,21 +127,22 @@ def patch_rom(rom, source):
                 raise ValueError(f'Unexpected Landmaster texture at {stem}/{name}')
             data[offset:end] = updated
             changed = True
-        if stem == 'ast_landmaster':
-            name, recolor = LIFE_PALETTE, red_life_palette
-            size = 2 * int(fields[name]['colors'])
-        else:
-            name, recolor = VERSUS_SPRITE, green_sprite
-            size = 2 * int(fields[name]['width']) * int(fields[name]['height'])
-        offset = int(fields[name]['offset'], 16) & 0xFFFFFF
-        end = offset + size
-        original = stock[offset:end]
-        updated = recolor(original)
-        if data[offset:end] != updated:
-            if data[offset:end] != original:
-                raise ValueError(f'Unexpected Landmaster asset at {stem}/{name}')
-            data[offset:end] = updated
-            changed = True
+        if not hull_only:
+            if stem == 'ast_landmaster':
+                name, recolor = LIFE_PALETTE, red_life_palette
+                size = 2 * int(fields[name]['colors'])
+            else:
+                name, recolor = VERSUS_SPRITE, green_sprite
+                size = 2 * int(fields[name]['width']) * int(fields[name]['height'])
+            offset = int(fields[name]['offset'], 16) & 0xFFFFFF
+            end = offset + size
+            original = stock[offset:end]
+            updated = recolor(original)
+            if data[offset:end] != updated:
+                if data[offset:end] != original:
+                    raise ValueError(f'Unexpected Landmaster asset at {stem}/{name}')
+                data[offset:end] = updated
+                changed = True
         if not changed:
             continue
         if compressed:

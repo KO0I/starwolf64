@@ -19,11 +19,27 @@ int CrewRoster_Pilot(int slot) {
 
 int CrewRoster_Hue(int slot) {
     int hue = 0;
+    if (slot <= 0 || slot >= CREW_ROSTER_SLOTS) {
+        return 0;
+    }
     int pilot = CrewRoster_Pilot(slot);
     for (int i = 0; i < slot; i++) {
         hue += CrewRoster_Pilot(i) == pilot;
     }
     return hue;
+}
+
+Gfx* CrewRoster_VehicleDL(int slot, const char* asset) {
+    int hue = CrewRoster_Hue(slot);
+    if (hue != 0) {
+        char path[96];
+        snprintf(path, sizeof(path), "vehicles/v%d/%s", hue, asset + sizeof("__OTR__") - 1);
+        Gfx* painted = ResourceGetDataByName(path);
+        if (painted != NULL) {
+            return painted;
+        }
+    }
+    return (Gfx*) asset;
 }
 
 const char* CrewRoster_Name(int slot) {
@@ -98,6 +114,10 @@ Gfx* CrewRoster_Head(int face) {
 int CrewRoster_StatusSlot(int index) {
     static const int slots[] = { 0, 2, 3, 1 };
     return slots[index];
+}
+
+int CrewRoster_PlayerSlot(int playerNum) {
+    return gVersusMode ? CrewRoster_StatusSlot(playerNum) : playerNum;
 }
 
 u16* CrewRoster_SlotPortrait(int slot, CrewPortraitFrame frame, u16* fallback) {

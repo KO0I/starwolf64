@@ -6346,6 +6346,8 @@ f32 D_i5_801BA7F8[5] = { 600.0f, 200.0f, 400.0f, 2000.0f, 1200.0f };
 f32 D_i5_801BA80C[5] = { 500.0f, 600.0f, 200.0f, 4500.0f, 2300.0f };
 f32 D_i5_801BA820[5] = { 90.0f, -90.0f, 25.0f, 0.0f, 225.0f };
 
+static const u8 sMacbethEndingCrew[] = { FACE_SLIPPY, FACE_PEPPY, FACE_FALCO };
+
 void Macbeth_801AF27C(ActorCutscene* this, s32 arg1) {
     Player* player = &gPlayer[0];
 
@@ -6369,6 +6371,7 @@ void Macbeth_801AF27C(ActorCutscene* this, s32 arg1) {
     Object_SetInfo(&this->info, this->obj.id);
 
     if (arg1 < 3) {
+        this->crewFace = sMacbethEndingCrew[arg1];
         this->iwork[11] = 1;
         this->drawShadow = true;
         this->fwork[3] = D_i5_801BA820[arg1];
@@ -7486,6 +7489,7 @@ void Macbeth_LevelComplete1_TeamSetup(Actor* this, s32 teamIndex) {
     Object_SetInfo(&this->info, this->obj.id);
 
     if (teamIndex < 3) {
+        this->crewFace = sMacbethEndingCrew[teamIndex];
         this->iwork[11] = 1;
         this->drawShadow = true;
         this->fwork[3] = D_i5_801BA8F0[teamIndex];

@@ -27,6 +27,7 @@ void Titania_80187530(ActorCutscene* this) {
 
 void Titania_801875D0(ActorCutscene* this, s32 arg1) {
     Actor_Initialize(this);
+    this->crewFace = arg1 == 0 ? FACE_FALCO : FACE_PEPPY;
     this->obj.status = OBJ_INIT;
     this->obj.id = OBJ_ACTOR_CUTSCENE;
 
@@ -275,6 +276,8 @@ void Titania_80188108(Actor* this, s32 index) {
     Object_SetInfo(&this->info, this->obj.id);
 
     if (index < 3) {
+        static const u8 rescueCrew[] = { FACE_SLIPPY, FACE_FALCO, FACE_PEPPY };
+        this->crewFace = rescueCrew[index];
         this->iwork[11] = 1;
         this->drawShadow = true;
         this->fwork[3] = D_i5_801B7348[index];

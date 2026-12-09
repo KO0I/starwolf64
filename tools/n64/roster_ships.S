@@ -39,12 +39,25 @@ wingsFace:
 
 resolveActor:
     lh      $t1, 2($a0)
-    li      $t2, 197                /* OBJ_ACTOR_ALLRANGE: AI360_FOX through AI360_PEPPY */
-    beq     $t1, $t2, teamNumber
+    addiu   $t2, $t1, -197          /* ALLRANGE (197) and TEAM_BOSS (198) use aiType */
+    sltiu   $t2, $t2, 2
+    bnez    $t2, teamNumber
      lh     $t0, 0xe4($a0)
+    li      $t2, 203                /* Sector X rescue fighter */
+    beql    $t1, $t2, teamNumber
+     li     $t0, 2                  /* AI360_SLIPPY */
     li      $t2, 200                /* OBJ_ACTOR_EVENT */
-    bne     $t1, $t2, faceNumber
+    beq     $t1, $t2, eventRole
      lw     $t0, 0x88($a0)          /* Cutscene TEAM_FACE */
+    li      $t2, 195                /* OBJ_ACTOR_CUTSCENE */
+    bne     $t1, $t2, faceNumber
+     nop
+    lbu     $t1, 0x45($a0)          /* owner even when the cockpit face is hidden */
+    bnezl   $t1, faceNumber
+     move   $t0, $t1
+    b       faceNumber
+     nop
+eventRole:
     lw      $t1, 0x80($a0)          /* Event team ID; zero is an unassigned event actor */
     addiu   $t2, $t1, -1
     sltiu   $t2, $t2, 3
@@ -62,17 +75,28 @@ teamNumber:
     xori    $t1, $t1, 1
     xor     $t0, $t0, $t1
 resolveSlot:
+    li      $t4, 0x8002dcc0         /* original display-list table */
+    move    $t3, $zero
     sltiu   $t1, $t0, 4
-    beqz    $t1, fallback
+    beqz    $t1, selectPaint
      lui    $t2, 0x8003
-    lw      $t1, -0x1cc4($t2)       /* Set after the 8 MiB roster is loaded */
-    beqz    $t1, fallback
+    lw      $t1, -0x1cc4($t2)
+    beqz    $t1, selectPaint
      sll    $t1, $t0, 16
     sll     $t2, $t0, 14
     addu    $t1, $t1, $t2
     lui     $t2, 0x807b
     addu    $t1, $t1, $t2
-    lw      $t3, 16($t1)            /* Model base + slot * 0x14000 + ship word */
+    lw      $t3, 16($t1)
+    lw      $t4, 20($t1)
+selectPaint:
+    move    $t9, $ra
+    jal     0x8002dac0
+     nop
+    move    $ra, $t9
+    li      $t0, 4
+    beq     $t7, $t0, stockTank
+     nop
     beqz    $t3, fallback
      nop
     addiu   $sp, $sp, -32
@@ -127,6 +151,7 @@ fallback:
     j       0x80053e24
      li     $v1, 2
 stockEvent:
+    lui     $t2, 0x0600
     lui     $t6, 0x8017
     j       0x800755f4
      lbu    $t6, 0x7c98($t6)
@@ -138,3 +163,13 @@ stockWings:
     addiu   $sp, $sp, -464
     j       0x80053660
      sw     $ra, 44($sp)
+
+stockTank:
+    addiu   $sp, $sp, -104
+    j       0x8005288c
+     sw     $s1, 32($sp)
+.org 0x250
+tank:
+    lw      $t0, 0x1c4($a0)
+    b       resolveSlot
+     li     $t7, 4

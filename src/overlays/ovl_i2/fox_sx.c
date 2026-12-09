@@ -1455,6 +1455,7 @@ void SectorX_CsCommander_Setup(ActorCutscene* this, s32 index) {
 
 void SectorX_LevelStart_SetupTeam(ActorCutscene* this, s32 teamIdx) {
     Actor_Initialize(this);
+    this->crewFace = FACE_FALCO + teamIdx;
     this->obj.status = OBJ_ACTIVE;
     this->obj.id = OBJ_ACTOR_CUTSCENE;
 
@@ -1715,7 +1716,7 @@ void SectorX_LevelComplete_SetupTeam(ActorCutscene* this, s32 teamIdx) {
     } else {
         this->obj.rot.z = D_i2_80195770[teamIdx];
         this->iwork[11] = 1;
-        this->iwork[TEAM_FACE] = sSxTeamFaces[teamIdx];
+        this->crewFace = this->iwork[TEAM_FACE] = sSxTeamFaces[teamIdx];
         AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
     }
 }
