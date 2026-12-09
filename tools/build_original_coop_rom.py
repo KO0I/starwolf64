@@ -365,19 +365,13 @@ gReverseProof = gOriginalCoopProof;
     preserved[row:row + 16] = source[row:row + 16]
     if preserved != source:
         raise ValueError('An original cartridge byte changed outside the loader, checksum or menu DMA row')
-    from landmaster_assets import patch_rom as patch_landmaster_assets
-    from landmaster_lasers_rom import patch_landmaster_lasers
-    from wolfen_detail_rom import patch as patch_wolfen_detail
-    rom = patch_landmaster_assets(rom, base)
-    rom = patch_landmaster_lasers(rom)
-    rom = patch_wolfen_detail(rom)
     for hook in hooks:
         if not RAM <= names[hook['target']] < names['OriginalCoop_End']:
             raise ValueError('Engine hook target is outside the resident module')
     if source_hashes != {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in source_paths}:
         raise ValueError('Original co-op sources changed during compilation; rebuild stable sources')
     preset = names['gCoopPilotPreset'] - RAM
-    if image[preset:preset + 12] != bytes.fromhex('4350494c0000000100030102'):
+    if image[preset:preset + 12] != b'CPIL\0\0\0\1' + bytes(range(4)):
         raise ValueError('Unexpected pilot preset descriptor')
     report = dict(
         format='starwolf64-original-coop-n64-v1', rom_sha256=digest(rom), input_sha256=digest(source),
@@ -399,13 +393,17 @@ gReverseProof = gOriginalCoopProof;
                             mission_overlays_unchanged=True, legacy_save_unhooked=True,
                             level_complete_unhooked=True, area6_corneria_and_ending_unhooked=True),
         pilot_preset=dict(rom_offset=module_rom + preset, ram_address=names['gCoopPilotPreset'],
-                          magic='CPIL', version=1, bytes=12, ids=[0, 3, 1, 2],
+                          magic='CPIL', version=1, bytes=12, ids=list(range(4)),
                           names=['WOLF', 'KRYSTAL', 'KAMI', 'PANTHER']),
         campaign=dict(name='original', main_story=dict(menu='main-game'),
                       local_coop=dict(menu='versus', entry='CO-OP CAMPAIGN', players=[2, 3, 4], split_screen=True),
                       boot_mission='corneria', n64_route_graph='vanilla', multilock=True),
         source_files_sha256=source_hashes, headers_commit=HEADERS, symbols_commit=SYMBOLS,
     )
+    from wasm.downloads import prepare_original_cartridge
+    rom, report['roster_slots'] = prepare_original_cartridge(ROOT, rom, base, report)
+    report.update(rom_sha256=digest(rom), file_bytes=len(rom),
+                  module_sha256=digest(rom[module_rom:module_rom + len(image)]))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.original-coop-', dir=args.output.parent) as temporary:
         staged = Path(temporary) / 'candidate.z64'

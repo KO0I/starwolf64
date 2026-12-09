@@ -13,8 +13,9 @@ from rom_roster_dialogue import install_dialogue
 from wolf_dialogue import RADIO_BASE
 from wolf_identity import CARDS
 
-# Slot order is shared with CrewRoster_Portrait, the launcher, and the native mod.
-DEFAULT = ('wolf', 'panther', 'krystal', 'kami')
+DEFAULT = ('wolf', 'krystal', 'kami', 'panther')
+# These names identify the four roles in the original art and scripted captions.
+AUTHORED_CREW = ('wolf', 'panther', 'krystal', 'kami')
 COLORS = ((255, 30, 0), (255, 220, 0), (90, 90, 255), (0, 220, 160),
           (154, 185, 88), (204, 147, 233), (239, 155, 101), (101, 181, 121), (230, 143, 185), (231, 128, 208))
 COMMON = (0x50E0, 0x32A0, 0xBAC0, 0xD900)
@@ -158,12 +159,15 @@ def prepare_identity(rom, resources, report=None):
         if not 0 <= x <= image_width - width or y < 0:
             raise ValueError(f'Invalid {kind} portrait coordinates')
         offset = at(segment, texture + y * stride + x * 2, (height - 1) * stride + row_bytes)
-        # The base image keeps its authored four-pilot composition. Each party can
-        # restore it even after another selection has replaced the same rectangle.
+        # Retain the composed art for the exact lineup it depicts.
         original = b''.join(rom[row:row + row_bytes] for row in range(offset, offset + height * stride, stride))
         sources = {name: [store(portrait(name, hue, kind)) for hue in range(4)] for name in PILOTS}
         slots[slot].append(dict(offset=offset, size=row_bytes * height, rowBytes=row_bytes, stride=stride,
-                                sources=sources, defaultSource=store(original)))
+                                sources=sources, defaultSource=store(original), defaultSourcePilots=AUTHORED_CREW))
+        source = sources[DEFAULT[slot]][0]
+        for y in range(height):
+            row = offset + y * stride
+            target[row:row + row_bytes] = target[source + y * row_bytes:source + (y + 1) * row_bytes]
 
     radio = segments['ast_radio'][0]
     if (rom[radio + 0x10CC:radio + 0x10D9] != b'WOLF\0PANTHER\0'
@@ -211,7 +215,7 @@ def prepare_identity(rom, resources, report=None):
         if slot == 0:
             group_portrait(slot, 'signature', 'ast_option', 0xE170, 188, 10, 31)
 
-    install_namecards(rom, DEFAULT, lambda stem: segments[stem][0], record)
+    install_namecards(rom, AUTHORED_CREW, lambda stem: segments[stem][0], record)
 
     for slot, entry in enumerate(MARK_SLOT):
         pointer, = struct.unpack_from('>I', rom, MARK_TABLE_OFFSET + entry * 4)
@@ -242,11 +246,26 @@ def prepare_identity(rom, resources, report=None):
                 or rom[colors:colors + 12] != bytes.fromhex('ff1e005a5aff00dca0ffdc00')
                 or struct.unpack_from('>I', rom, apply + 4)[0] != 0x3c024350):
             raise ValueError('Unexpected cartridge co-op pilot ABI')
+        if rom[preset+8:preset+12] != bytes(report['pilot_preset']['ids']):
+            raise ValueError('Co-op ROM and preset defaults disagree')
+        target[preset+8:preset+12] = bytes(range(4))
         struct.pack_into('>II', target, apply, 0x03E00008, 0)
-        target[ids:ids + 4] = bytes((0, 3, 1, 2))
+        # The cached co-op module looks up the glyph by pilot ID. Personalized
+        # cartridges install their own glyph at each physical player's entry.
+        marker_table = module_offset('crewSlot.0')
+        symbol = symbols['crewSlot.0']
+        marker = struct.pack('>5I', 0x005E1021, 0x90420000, 0x3C030000 | (symbol + 0x8000) >> 16,
+                             0x24630000 | (symbol & 0xFFFF), 0x00021080)
+        pos = rom.find(marker, report['campaign_rom'], marker_table)
+        if (pos < 0 or rom.find(marker, pos + len(marker), marker_table) != -1
+                or struct.unpack_from('>4I', rom, marker_table) != (0, 3, 2, 1)):
+            raise ValueError('Unexpected co-op teammate marker lookup')
+        struct.pack_into('>I', target, pos + 4, 0x03C01025)  # move v0,s8 (physical slot)
+        struct.pack_into('>4I', target, marker_table, *MARK_SLOT)
         for slot in range(4):
+            record(slot, ids + slot, 1, lambda name, hue: bytes([DEFAULT.index(name) if name in DEFAULT else PILOTS.index(name)]))
             record(slot, colors + slot * 3, 3, color_for)
 
-    install_dialogue(target, radio, slots, store)
+    install_dialogue(target, radio, slots, store, DEFAULT)
     struct.pack_into('>II', target, 0x10, *calculate_crcs(target))
     return target, slots

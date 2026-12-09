@@ -575,6 +575,25 @@ fullscreen.addEventListener('click',async()=>{
 document.addEventListener('fullscreenchange',()=>{fullscreen.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';releaseControls();});
 let saveKey='starwolf64.wasm.save.v1';
 let campaignSettings=null;
+const defaultCrew=[0,2,3,1]; // Wolf, Krystal, Kami, Panther in native pilot IDs
+const rosterStorageKey='starship-roster-v2';
+function storedCrew() {
+  try {
+    const current=localStorage.getItem(rosterStorageKey);
+    const roster=JSON.parse(current??localStorage.getItem('starship-roster'));
+    if(Array.isArray(roster)&&roster.length===4&&roster.every(p=>Number.isInteger(p)&&p>=0&&p<10)) {
+      // The previous shell also saved its untouched default on every launch.
+      if(current!==null||roster.some((p,slot)=>p!==slot)) return roster;
+    }
+  } catch {}
+  return defaultCrew;
+}
+window.STARSHIP_PERSIST_ROSTER=pilots=>{
+  try {
+    const value=JSON.stringify(pilots);
+    if(localStorage.getItem(rosterStorageKey)!==value) localStorage.setItem(rosterStorageKey,value);
+  } catch {}
+};
 window.STARSHIP_INSTALL_SELECTION=settings=>{
   if(started||!settings||![0,1].includes(settings.gOriginalCampaign)||
      [0,1,2,3].some(slot=>!Number.isInteger(settings['gCrewSlot'+slot])||settings['gCrewSlot'+slot]<0||settings['gCrewSlot'+slot]>=10))
@@ -673,12 +692,7 @@ launch.addEventListener('click',async()=>{
       gWasmPantherScale:({near:1.5,far:0.5,distant:0.25})[diagnostic.get('distance')]||0.5,
       gWasmPantherYaw:({front:0,quarter:35,profile:70})[diagnostic.get('angle')]||0
     }:{};
-    let roster=[0,1,2,3];
-    try {
-      const stored=JSON.parse(localStorage.getItem('starship-roster'));
-      if(Array.isArray(stored)&&stored.length===4&&stored.every(p=>Number.isInteger(p)&&p>=0&&p<7))roster=stored;
-    } catch {}
-    const crewPreferences=Object.fromEntries(roster.map((pilot,slot)=>['gCrewSlot'+slot,pilot]));
+    const crewPreferences=Object.fromEntries(storedCrew().map((pilot,slot)=>['gCrewSlot'+slot,pilot]));
     let sixDofPreference=0;
     try {sixDofPreference=Number(localStorage.getItem('starship-six-dof')==='1');} catch {}
     // The resolution editor reads the aspect ratio from float CVars.

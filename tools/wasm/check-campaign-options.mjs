@@ -24,7 +24,8 @@ assert(Number.isFinite(timeout)&&timeout>0,'Invalid --timeout-ms');
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
 const parse=bytes=>JSON.parse(bytes.toString('utf8'));
-const pilots={wolf:0,panther:1,krystal:2,kami:3,leon:4,andrew:5,pigma:6,bill:7,katt:8,vitzy:9};
+const pilots={wolf:0,krystal:2,kami:3,panther:1,leon:4,andrew:5,pigma:6,bill:7,katt:8,vitzy:9};
+const defaultPilots=['wolf','krystal','kami','panther'];
 const romPilots={wolf:0,krystal:1,kami:2,panther:3,bill:4,katt:5,vitzy:6};
 const selections={
   original:{campaign:'original',pilots:['vitzy','katt','bill','wolf']},
@@ -230,9 +231,10 @@ try {
     for(const [slot,rows] of manifest.romDownloads[selection.campaign].rosterSlots.entries()){
       const pilot=selection.pilots[slot];
       const hue=selection.pilots.slice(0,slot).filter(key=>key===pilot).length;
-      for(const {offset,size,sources,defaultSource,rowBytes=size,stride=rowBytes} of rows){
-        const defaultCrew=selection.pilots.join(',')===(selection.campaign==='reverse'?'wolf,krystal,kami,panther':'wolf,panther,krystal,kami');
-        const source=defaultCrew&&defaultSource!==undefined?defaultSource:sources[pilot][hue];
+      for(const {offset,size,sources,defaultSource,defaultSourcePilots,rowBytes=size,stride=rowBytes} of rows){
+        const authoredCrew=defaultSourcePilots??(selection.campaign==='reverse'?defaultPilots:['wolf','panther','krystal','kami']);
+        const groupMatches=selection.pilots.every((pilot,slot)=>pilot===authoredCrew[slot]);
+        const source=groupMatches&&defaultSource!==undefined?defaultSource:sources[pilot][hue];
         for(let pos=source,dest=offset;pos<source+size;pos+=rowBytes,dest+=stride) {
           assert(bytes.subarray(dest,dest+rowBytes).equals(bytes.subarray(pos,pos+rowBytes)),
             'Incorrect cartridge asset for '+pilot+' in slot '+slot+' at '+dest);
@@ -253,6 +255,10 @@ try {
   report.options=await value(`({campaigns:[...document.querySelector('#campaign').options].map(option=>option.value),pilots:[...document.querySelectorAll('#pilots select')].map(select=>[...select.options].map(option=>option.value))})`);
   assert.deepEqual(report.options.campaigns,['original','custom','reverse']);assert.equal(report.options.pilots.length,4);
   for(const choices of report.options.pilots)assert.deepEqual(choices,Object.keys(pilots));
+  assert.deepEqual((await ui()).pilots,defaultPilots);
+  for(const campaign of ['custom','reverse','original']){
+    await choose('#campaign',campaign);assert.deepEqual((await ui()).pilots,defaultPilots);
+  }
   await choose('#campaign','original');await choose('#pilot-0','leon');await choose('#pilot-1','leon');
   assert.deepEqual((await ui()).pilots.slice(0,2),['leon','leon']);
   await choose('#campaign','custom');assert.equal((await ui()).campaign,'custom');
@@ -285,7 +291,7 @@ try {
   assert(await value('document.documentElement.scrollWidth<=innerWidth'),'Campaign controls overflow the mobile viewport');
   await screenshot('campaign-mobile');
   await call('Emulation.setDeviceMetricsOverride',{width:1100,height:1000,deviceScaleFactor:1,mobile:false});
-  await lineup({campaign:'original',pilots:['wolf','panther','krystal','kami']},true);
+  await lineup({campaign:'original',pilots:defaultPilots},true);
   const originalBytes=await download('#download','original-rom','.z64');
   assert.equal(sha256(originalBytes),manifest.romDownloads.original.target.sha256,'Original ROM download differs from its build');
   if(manifest.romDownloads.original.pilotPreset) {
@@ -318,7 +324,7 @@ try {
     const actual=await ui();assert.equal(actual.campaign,campaign);assert.deepEqual(actual.pilots,selections[campaign].pilots);assert(actual.campaignDisabled,'Prepared campaign must remain tied to its engine/assets');
     assert(await value(`document.querySelector('#picker').hidden`),'Prepared copy requested the base ROM again');
     if(campaign==='original') {
-      await lineup({campaign:'original',pilots:['wolf','panther','krystal','kami']},true);
+      await lineup({campaign:'original',pilots:defaultPilots},true);
       assert.equal((await ui()).romDisabled,false,'Prepared Original cartridge could not be customized again');
       const restored=await download('#download','original-restored','.z64');
       assert.equal(sha256(restored),sha256(originalBytes),'Re-selecting the original crew did not restore its assets');

@@ -1,4 +1,5 @@
 /* Primary ports 0..3 and paired support ports 4..7 share four tilted decks. */
+#include "crew_roster.h"
 static BolseStationDockPad sStationDockPads[BOLSE_STATION_DOCK_PADS];
 static s32 sStationDockHold[4];
 static s32 sStationCapturedPad[4];
@@ -118,9 +119,7 @@ static void Bolse_StationDrawDockingPorts(void) {
 }
 
 static const char* Bolse_StationPilotName(s32 pilot) {
-    /* Match the selection screen's Fox, Peppy, Slippy, Falco player-slot order. */
-    static const char* names[4]={"WOLF","KRYSTAL","KAMI","PANTHER"};
-    return Player_IsVitzy(pilot)?"VITZY":names[pilot];
+    return Player_IsVitzy(pilot) ? "VITZY" : CrewRoster_Name(CrewRoster_PlayerSlot(pilot));
 }
 
 static BolseLandingStatus Bolse_StationLandingStatus(Player* player) {

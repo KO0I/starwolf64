@@ -2912,7 +2912,7 @@
   "tools/allied_roster.py": "6b8d93622b10d6c9e988b878e85780db33de3f36ecdf15325e97ea9f984e413a",
   "tools/audio_catalog.py": "fbe4af85cb1dda34782c9c97da472b61c1fd68e85cdd9ccec00788ba4376f40d",
   "tools/browser_roster_dialogue.py": "48b31788c2a9fc702cbc2d61b47e56755b5f0cf217863400190c17452e560307",
-  "tools/build_original_coop_rom.py": "12278e0b1f4f574df7e4763a937058d562df62c0f219db3cc6486abe8a72ecfe",
+  "tools/build_original_coop_rom.py": "de80f0269cd769639ac28d351733826b9a88273fe6838658e1f80d019afb536f",
   "tools/build_wolfen.py": "fa4890799cc8764b9bde4e3d3bfdfd75bd352b5a23da20f9f46ce6f702dc4559",
   "tools/comptool.py": "99de7a8848fa0ca3832a6dd4d17ac0ca089a465520bc509259f5b2ca1e259b3c",
   "tools/crew_hud.py": "592303b0cddf0bf7e2322f02df2024af68a8262b9754da9e180d11d0c2ec81ca",

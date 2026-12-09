@@ -54,11 +54,29 @@ def browser_roster(root, rom):
                  paths={e['path'] for e in entries})
 
 
+def prepare_original_cartridge(root, target, source, report):
+    """Install the same default crew in the standalone build and in site downloads."""
+    from landmaster_assets import patch_rom as patch_landmaster_assets
+    from landmaster_lasers_rom import patch_landmaster_lasers
+    from rom_roster import prepare_identity
+    from rom_roster_models import install_models, model_banks
+    from wolfen_detail_rom import patch as patch_wolfen_detail
+    from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
+    from wolf_dialogue import patch_cartridge_dialogue_names
+    target = patch_wolfen_exhaust(target)
+    patch_cartridge_dialogue_names(target)
+    target = patch_landmaster_assets(target, source)
+    target = patch_landmaster_lasers(target)
+    target = patch_wolfen_detail(target)
+    resources = browser_roster(root, source)
+    target, slots = prepare_identity(target, resources, report)
+    install_models(target, slots, model_banks(resources, source), report)
+    return target, slots
+
+
 def files(root, original_rom=None, reverse_rom=None):
     sys.path.insert(0, str(root / 'tools'))
     from rom_patch import create_patch
-    from wolf_dialogue import patch_cartridge_dialogue_names
-    from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
     coop_rom = root / 'build/rom/starwolf64-original-coop.z64'
     original_rom = Path(original_rom) if original_rom else (
         coop_rom if coop_rom.is_file() else root / 'browser/wolfen.z64')
@@ -89,7 +107,7 @@ def files(root, original_rom=None, reverse_rom=None):
                      'ramBytes': report['required_ram_bytes']}
             preset = report.get('pilot_preset')
             if preset:
-                descriptor = {**preset, 'byte_length': preset['bytes'], 'pilot_ids_offset': 8}
+                descriptor = {**preset, 'ids': list(range(4)), 'byte_length': preset['bytes'], 'pilot_ids_offset': 8}
         if campaign == 'reverse':
             report = json.loads(path.with_suffix('.json').read_text())
             if report['rom_sha256'] != hashlib.sha256(target).hexdigest():
@@ -107,20 +125,15 @@ def files(root, original_rom=None, reverse_rom=None):
             target, slots = prepare_reverse_roster(target, source, resources, report)
             descriptor = expand_descriptor(descriptor)
             modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)
-        target = patch_wolfen_exhaust(target)
-        patch_cartridge_dialogue_names(target)
+            from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
+            from wolf_dialogue import patch_cartridge_dialogue_names
+            target = patch_wolfen_exhaust(target)
+            patch_cartridge_dialogue_names(target)
         if campaign == 'original':
-            from landmaster_assets import patch_rom as patch_landmaster_assets
-            from landmaster_lasers_rom import patch_landmaster_lasers
-            from rom_roster import prepare_identity
-            from rom_roster_models import install_models, model_banks
-            from wolfen_detail_rom import patch as patch_wolfen_detail
-            target = patch_landmaster_assets(target, source)
-            target = patch_landmaster_lasers(target)
-            target = patch_wolfen_detail(target)
-            resources = browser_roster(root, source)
-            target, slots = prepare_identity(target, resources, report)
-            install_models(target, slots, model_banks(resources, source), report)
+            if report and 'roster_slots' in report:
+                slots = report['roster_slots']
+            else:
+                target, slots = prepare_original_cartridge(root, target, source, report)
             modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)
         patch_path = f'rom/{campaign}.patch.json'
         patch = create_patch(source, target)

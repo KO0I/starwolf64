@@ -14,10 +14,12 @@ HARNESS = r'''#include "src/engine/fox_roster.c"
 #include "src/overlays/ovl_menu/fox_title.c"
 #include <stdio.h>
 #include <stdlib.h>
-static int values[4], saves;
+static int values[4], saves, missingSlots, groupPanels;
 static bool missResource;
 static bool showTeamFaces = true;
 bool gVersusMode;
+Gfx* gMasterDisp;
+void Lib_TextureRect_RGBA16(Gfx** gfx, u16* texture, u32 w, u32 h, f32 x, f32 y, f32 sx, f32 sy) { groupPanels++; }
 Actor gActors[60];
 s32 gTeamShields[6], gHitCount;
 static Player player;
@@ -49,7 +51,9 @@ s8 gDefaultReverb;
 void Audio_PlaySfx(u32 id, f32* source, u8 token, f32* frequency, f32* volume, s8* reverb) {}
 int32_t CVarGetInteger(const char* key, int32_t fallback) {
     if (!strcmp(key, "gTeamFaces")) return showTeamFaces;
-    return !strncmp(key,"gCrewSlot",9) ? values[key[9]-'0'] : fallback;
+    if (strncmp(key, "gCrewSlot", 9)) return fallback;
+    int slot = key[9] - '0';
+    return (missingSlots & (1 << slot)) ? fallback : values[slot];
 }
 void CVarSetInteger(const char* key, int32_t value) { values[key[9]-'0'] = value; }
 void CVarSave(void) { saves++; }
@@ -112,9 +116,28 @@ static int checkFormations(void) {
 }
 int main(void) {
     CHECK(checkFormations() == 0);
+    static const int defaults[] = {0, 2, 3, 1};
+    static const char* names[] = {"WOLF", "KRYSTAL", "KAMI", "PANTHER"};
+    static const int offsets[] = {0, 24, 48, 72};
+    missingSlots = 15;
+    for (int i = 0; i < 4; ++i) {
+        CHECK(CrewRoster_Pilot(i) == defaults[i] && CrewRoster_Hue(i) == 0);
+        CHECK(!strcmp(CrewRoster_Name(i), names[i]));
+    }
+    CHECK(CrewRoster_DrawGroup(CREW_PORTRAIT_PROLOGUE, 0, 0, 24, 52, offsets) && groupPanels == 4);
+    CrewRoster_Portrait(RCID_FALCO); CHECK(!strcmp(requested, "roster/krystal/v0/portrait"));
+    CrewRoster_Portrait(RCID_PEPPY); CHECK(!strcmp(requested, "roster/kami/v0/portrait"));
+    CrewRoster_Portrait(RCID_SLIPPY); CHECK(!strcmp(requested, "roster/panther/v0/portrait"));
+    missingSlots = 4;
+    values[0] = values[3] = CREW_PILOT_VITZY;
+    values[1] = 99;
+    CHECK(CrewRoster_Pilot(1) == 2 && CrewRoster_Pilot(2) == 3);
+    CHECK(CrewRoster_Pilot(3) == CREW_PILOT_VITZY && CrewRoster_Hue(3) == 1);
+    missingSlots = 0;
     static const char hull[] = "__OTR__ast_arwing/aAwBodyDL";
     for(int i=0;i<4;i++) values[i]=i;
     for(int i=0;i<4;i++){CHECK(CrewRoster_Pilot(i)==i);CHECK(CrewRoster_Hue(i)==0);}
+    CHECK(!CrewRoster_DrawGroup(CREW_PORTRAIT_PROLOGUE, 0, 0, 24, 52, offsets) && groupPanels == 4);
     for(int n=0;n<10000;n++) {
         int v=n;
         for(int i=0;i<4;i++){values[i]=v%CREW_ROSTER_PILOTS;v/=CREW_ROSTER_PILOTS;}

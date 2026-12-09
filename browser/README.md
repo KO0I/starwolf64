@@ -4,7 +4,7 @@ Choose your unmodified Star Fox 64 US v1.1 ROM, wait for preparation, then press
 
 The public site contains the engine, extractor, and a mod recipe. It contains no ROM or extracted base archive. Raw .z64, .v64, and .n64 files are supported, along with a ZIP containing exactly one ROM. The normalized ROM must match the known US v1.1 SHA-256 before extraction.
 
-The browser edition includes the current Wolf, Panther, Krystal, Kami, and Vitzy assets, crew HUD, Medusa updates, and Panther title-eye correction. It applies the Starwolf [dialogue-blip add-on](../docs/dialogue-blips.md) after the character mod. The lead's radio voice follows Pilot 1 and uses the native audio sequence timing and voice-volume setting. Wolf uses Vitzy's voice in Expert mode. The prologue plays the full reversed narration. The older PCM chatter mixer is suppressed while the blip add-on is active.
+The browser edition includes the current Wolf, Krystal, Kami, Panther, and Vitzy assets, crew HUD, Medusa updates, and Panther title-eye correction. It applies the Starwolf [dialogue-blip add-on](../docs/dialogue-blips.md) after the character mod. The lead's radio voice follows Pilot 1 and uses the native audio sequence timing and voice-volume setting. Wolf uses Vitzy's voice in Expert mode. The prologue plays the full reversed narration. The older PCM chatter mixer is suppressed while the blip add-on is active.
 
 ## Campaign and download choices
 
@@ -16,7 +16,7 @@ Choose **Local players** before pressing **Play**, then choose **Main Game**. So
 
 All ten browser pilots are available in each campaign. Bill and Katt fly their original fighters and Vitzy flies her custom Bill-derived fighter. Story dialogue uses the selected crew names. The Reverse cartridge supports Wolf, Krystal, Kami, Panther, Bill, Katt and Vitzy. Its co-op entry remains under **Versus**.
 
-New visits start with **Original campaign** and **ROM (.z64)** selected. Saved campaign choices are retained. Choose a download format, then use **Download**; the in-game download button uses the same choice:
+Every campaign starts with **Wolf, Krystal, Kami, Panther** in slots 1–4. New visits start with **Original campaign** and **ROM (.z64)** selected. Returning players keep their custom lineups. Choose a download format, then use **Download**; the in-game download button uses the same choice:
 
 - **ROM (.z64)** reconstructs a cartridge image locally from the supplied base ROM. With the original co-op build included, one ROM offers **Main Game** for the original solo story and **Versus → Co-op Campaign** for 2–4 local players. Co-op requires an Expansion Pak or 8 MiB emulator setting. The Original cartridge uses all ten pilots in Main Game. Choose the four slots before downloading, or change the crew on the browser title screen and use the in-game download button. The title models, cockpit heads, radio portraits and name cards follow that lineup. Set the emulator to 8 MiB or install an Expansion Pak for the selected 3D models. Reverse includes the selected co-op pilot preset and requires 8 MiB RAM. The custom forward campaign currently requires the native browser engine.
 - **Browser Edition Download (.zip)** includes the browser engine and a Python 3 localhost launcher, preserving the selected campaign and pilots. Unpack it and run `python3 start.py`. Each campaign has its own browser save. All three work without a remote emulator download.

@@ -2,13 +2,17 @@ import {fetchVerified,sha256,validateArchives} from './files.mjs';
 import {zipStored} from './zip.mjs';
 import {renderSoundEffects} from './sfx-playlist.mjs';
 import {prepareRom} from './rom-patch.mjs';
-import {pilots,campaignFor,availablePilots,defaultSelection,validateSelection,nativeSettings,selectionHues,applyPilotPreset} from './campaigns.mjs';
+import {pilots,campaignFor,availablePilots,defaultSelection,validateSelection,restoreSiteSelection,usesLegacyCartridgeRoster,nativeSettings,selectionHues,applyPilotPreset} from './campaigns.mjs';
 import {offlineSnapshot,removeOffline,restoreOffline,saveOffline,serviceWorkerPath} from './offline.mjs';
 const $=id=>document.getElementById(id);
 const base=new URL('./',location.href);
 let manifest,archives,frame,worker,preparedMode=false;
 let sourceRom,preparedRom,preparedCampaign,selection=defaultSelection('original'),downloadFormat='rom',loading=false,exporting=false,playerGeneration=0;
-try {selection=validateSelection(JSON.parse(localStorage.getItem('starwolf-campaign-setup')));} catch {}
+try {
+  const saved=JSON.parse(localStorage.getItem('starwolf-campaign-setup'));
+  selection=restoreSiteSelection(saved);
+  if(saved.rosterVersion===undefined)saveSelection();
+} catch {}
 const renderResolution=$('render-resolution');
 try {renderResolution.value=localStorage.getItem('starwolf-render-resolution')==='reduced'?'reduced':'standard';} catch {}
 renderResolution.addEventListener('change',()=>{
@@ -36,7 +40,7 @@ if (offlineSupported) {
   });
 }
 function saveSelection() {
-  try {localStorage.setItem('starwolf-campaign-setup',JSON.stringify(selection));} catch {}
+  try {localStorage.setItem('starwolf-campaign-setup',JSON.stringify({...selection,rosterVersion:2}));} catch {}
 }
 function syncPlayedRoster() {
   const roster=frame?.contentWindow?.STARSHIP_ROSTER;
@@ -47,9 +51,6 @@ function syncPlayedRoster() {
   saveSelection();
   renderSelection();
 }
-function originalRoster() {
-  return selection.pilots.every((key,i)=>key===defaultSelection('original').pilots[i]);
-}
 function legacyCartridgePilot(pilot) {
   return Number.isInteger(pilot?.rom)&&pilot.rom<4;
 }
@@ -58,7 +59,7 @@ function canDownloadRom() {
   if(!choice||!(sourceRom||preparedCampaign===selection.campaign&&preparedRom))return false;
   if(choice.rosterSlots)return selection.pilots.every((key,slot)=>choice.rosterSlots[slot]?.every(row=>row.sources[key]));
   if(choice.pilotPreset)return selection.pilots.every(key=>legacyCartridgePilot(pilots.find(p=>p.key===key)));
-  return selection.campaign!=='original'||originalRoster();
+  return selection.campaign!=='original'||usesLegacyCartridgeRoster(selection);
 }
 function syncActions() {
   const busy=loading||exporting||sfxWorking||offlineWorking;
@@ -79,8 +80,8 @@ function syncActions() {
   document.querySelectorAll('#pilots select').forEach(input=>{input.disabled=busy;});
   $('download-format-note').textContent=downloadFormat==='pc'?'Runs locally in your browser with the included Python 3 launcher.':
     selection.campaign==='custom'&&!manifest?.romDownloads?.custom?'The custom forward campaign currently uses the browser engine. Choose Browser Edition Download to export it.':
-    selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&manifest?.romDownloads?.original?.pilotPreset&&selection.pilots.some(key=>!legacyCartridgePilot(pilots.find(p=>p.key===key)))?'The Original ROM supports Wolf, Panther, Krystal and Kami. Choose Browser Edition Download for the full roster.':
-    selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&!manifest?.romDownloads?.original?.pilotPreset&&!originalRoster()?'The Original ROM has a fixed Wolf, Panther, Krystal and Kami crew. Use the browser game for your selected lineup.':
+    selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&manifest?.romDownloads?.original?.pilotPreset&&selection.pilots.some(key=>!legacyCartridgePilot(pilots.find(p=>p.key===key)))?'The Original ROM supports Wolf, Krystal, Kami and Panther. Choose Browser Edition Download for the full roster.':
+    selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&!manifest?.romDownloads?.original?.pilotPreset&&!usesLegacyCartridgeRoster(selection)?'This older cartridge has a fixed crew. Choose Browser Edition Download for your selected lineup.':
     !manifest?.romDownloads?.[selection.campaign]?'This site build does not include this ROM download.':
     !(sourceRom||preparedCampaign===selection.campaign&&preparedRom)?(preparedMode?'This browser copy has no cartridge ROM. Return to the browser builder and prepare your base ROM to create one.':'Choose a supported ROM to prepare this download.'):
     selection.campaign==='reverse'&&!canDownloadRom()?'This lineup is available in Starship. For a Reverse ROM, choose from '+manifest.romDownloads.reverse.pilotPreset.pilots.map(pilot=>pilot.name).join(', ')+'.':
