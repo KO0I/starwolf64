@@ -114,6 +114,22 @@ for slot in range(4):
     check_draw('versus player', slot, 0x80053E1C, 0x80053F6C, 0x80053E24, a3=player)
 
 
+# The animated skeleton owns the intact wing pointers. Detached debris has
+# different display lists with its own hinge vertices. Read the same limb
+# pointers that Animation_DrawSkeleton passes to the game's override.
+_, arwing_start, arwing_end, compressed = struct.unpack_from('>4I', rom, 0xDE480 + 9 * 16)
+assert not compressed
+arwing = rom[arwing_start:arwing_end]
+
+
+def limb_draw(index):
+    limb, = struct.unpack_from('>I', arwing, 0x16610 + 4 * index)
+    assert limb >> 24 == 3
+    return struct.unpack_from('>I', arwing, limb & 0xFFFFFF)[0]
+
+
+wing_draws = (limb_draw(17), limb_draw(12), limb_draw(13), 0x03014BF0, 0x03015120)
+
 for slot, table in enumerate(paint_tables):
     write(player + 0x1C4, 'I', slot)
     execute(0x80052884, 0x8005288C, a0=player)
@@ -126,12 +142,13 @@ for slot, table in enumerate(paint_tables):
     # Run the game's limb override epilogue with the chosen healthy/broken limb,
     # an absent wing, and an unrelated cockpit display list.
     for index in (*range(5), -1, -2):
-        source = word(0x8002DCC0 + index*4) if index >= 0 else (0 if index == -1 else 0x03003960)
+        source = wing_draws[index] if index >= 0 else (0 if index == -1 else 0x03003960)
         write(actor, 'I', source)
         write(stack + 68, 'I', actor)
         execute(0x80053644, 0x8005364C)
-        assert word(actor) == (word(table + index*4) if index >= 0 else source)
-    print(f'PASS animated Wolfen wings, detached wings, Story hull/turret, Versus tank for slot {slot}')
+        expected = word(table + index*4) if index >= 0 and table != 0x8002DCC0 else source
+        assert word(actor) == expected, f'Slot {slot+1} limb {source:#x} drew {word(actor):#x}, expected {expected:#x}'
+    print(f'PASS animated Wolfen wings, damaged wings, Story hull/turret, Versus tank for slot {slot}')
 execute(0x8002DC00, stop)
 assert int(gdb.parse_and_eval('$t0')) & 0xffffffff == (roots[3] or word(paint_tables[3] + 20))
 print('PASS Titania captive fighter')
