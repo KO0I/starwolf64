@@ -17,7 +17,7 @@ TABLES = (0x8002DCC0, 0x80718000, 0x8071C000, 0x807AB000)
 ACTIVE = 0x8002DC80
 # Order is shared with the skeletal limb remapper and fixed retail draw sites.
 ROOTS = {
-    'ast_arwing': (0x03009B60, 0x03015D80, 0x03016660, 0x03014BF0, 0x03015120),
+    'ast_arwing': (0x03009B60, 0x0300F438, 0x0300FA28, 0x03014BF0, 0x03015120),
     'ast_enmy_planet': (0x040018A0,),
     'ast_enmy_space': (0x04003BD0, 0x04007870),
     'ast_versus': (0x0300EE80, 0x03010A90, 0x03011470, 0x0300D550, 0x0300FB80),
@@ -76,6 +76,13 @@ def patch_formations(rom, cursor):
 
 def build_banks(rom):
     assets = {key: segment(rom, manifest(key)[0])[3] for key in ROOTS}
+    # Wing skinning gives the skeleton separate attached-wing display lists.
+    # The detached debris wrappers preload hinge vertices and do not reach the limb override.
+    arwing = assets['ast_arwing']
+    for limb_index, expected_draw in zip((17, 12, 13), ROOTS['ast_arwing']):
+        limb, = struct.unpack_from('>I', arwing, 0x16610 + limb_index * 4)
+        if limb >> 24 != 3 or struct.unpack_from('>I', arwing, limb & 0xFFFFFF)[0] != expected_draw:
+            raise ValueError(f'Unexpected Wolfen skeleton draw for limb {limb_index}')
     # Both campaign builders copy the authored Star Wolf plate into ast_arwing.
     if sha256(assets['ast_arwing'][0xA720:0xAF20]).hexdigest() != '289ca7d904315c9eb1124c8ca95ad3a2c72b36004afbca28365dbd18a69ada51':
         raise ValueError('Unexpected Wolfen wing paint')
