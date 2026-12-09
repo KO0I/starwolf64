@@ -13,17 +13,18 @@ def browser_roster(root, rom):
     directory = root / 'assets/wasm/mod'
     recipe = json.loads((directory / 'recipe.json').read_text())
     literals = (directory / 'literals.dat').read_bytes()
-    # The private Vitzy hull is one flattened display list. Load its actual texture
-    # and vertex dependencies, including the separate authored cockpit module.
-    hull = 'ships/vitzy_fighter/HullDL'
-    program = apply(recipe, literals, {}, b'', paths={hull})[hull]
+    # The selected fighter uses one opaque hull and a separate glass pass after
+    # the pilot. Link the texture and vertex dependencies of both display lists.
+    roots = {'ships/vitzy_fighter/HullDL', 'ships/vitzy_fighter/CanopyFullDL'}
+    programs = apply(recipe, literals, {}, b'', paths=roots)
     hashes = {crc64(e['path']): e['path'] for e in recipe['entries']}
-    ship_paths = {hull}
-    stream = iter(struct.iter_unpack('<II', program[88:]))
-    for op, arg in stream:
-        if op >> 24 in (0x20, 0x32):
-            hi, lo = next(stream)
-            ship_paths.add(hashes[hi << 32 | lo])
+    ship_paths = roots.copy()
+    for name in roots:
+        stream = iter(struct.iter_unpack('<II', programs[name][88:]))
+        for op, arg in stream:
+            if op >> 24 in (0x20, 0x32):
+                hi, lo = next(stream)
+                ship_paths.add(hashes[hi << 32 | lo])
     entries = [e for e in recipe['entries'] if e['path'].startswith('roster/') or e['path'] in ship_paths]
     base = {}
     segments = {}

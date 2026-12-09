@@ -116,14 +116,16 @@ class Model:
             return self.original_ship({'bill': 'aBillShipDL', 'katt': 'aKattShipDL'}[pilot], allies)
         if pilot == 'vitzy':
             hull = self.resource('ships/vitzy_fighter/HullDL')
-            # Match the native open-cockpit head transform. N64 matrices store
+            glass = self.resource('ships/vitzy_fighter/CanopyFullDL')
+            # Match the native pilot mount. N64 matrices store
             # all signed integer halves first, then their fractional halves.
             scale = 1.0 / 70.925
             values = [scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, scale, 0, 0, 3.4, -16.5, 1]
             fixed = [round(v * 65536) for v in values]
             matrix = self.put(struct.pack('>32H', *(v >> 16 & 65535 for v in fixed), *(v & 65535 for v in fixed)))
-            return self.put(struct.pack('>10I', 0x06000000, hull, 0x01040040, matrix,
-                                        0x06000000, head, 0xBD000000, 0, 0xB8000000, 0))
+            return self.put(struct.pack('>14I', 0x06000000, hull, 0x01040040, matrix,
+                                        0x06000000, head, 0xBD000000, 0, 0xFA000000, 0xFFFFFF8C,
+                                        0x06000000, glass, 0xB8000000, 0))
         return 0
 
     def build(self, pilot, hue, allies):
