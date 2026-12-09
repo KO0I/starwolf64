@@ -625,7 +625,7 @@ bool Display_ArwingWingsOverrideLimbDraw(s32 limbIndex, Gfx** gfxPtr, Vec3f* pos
     return false;
 }
 
-// The guest hulls carry their own cockpit geometry. Vitzy's open cockpit also draws her roster head.
+// Vitzy's transparent glass must draw after the opaque pilot in the selected fighter.
 bool CrewRoster_DrawShip(int slot) {
     if (slot < 0 || slot >= CREW_ROSTER_SLOTS) {
         return false;
@@ -649,6 +649,9 @@ bool CrewRoster_DrawShip(int slot) {
         Matrix_SetGfxMtx(&gMasterDisp);
         gSPDisplayList(gMasterDisp++, head != NULL ? head : (Gfx*) gVitzyHeadDL);
         Matrix_Pop(&gGfxMatrix);
+        Matrix_SetGfxMtx(&gMasterDisp);
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 140);
+        gSPDisplayList(gMasterDisp++, gVitzyCanopyFullDL);
     }
     return true;
 }

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from allied_roster import VITZY
-from build_wolfen import ROOT, END, COCKPIT_DROP, cartridge_crc, crc64, manifest, inverse
+from build_wolfen import ROOT, END, COCKPIT_DROP, cartridge_crc, commands, crc64, manifest, inverse
 from package_site_characters import DEFAULT, verify as verify_package
 from site_character_krystal import focus_eyes as focus_krystal_eyes
 from site_character_forehead import flatten_jewelry
@@ -205,13 +205,29 @@ class SiteCharacters:
         _, hull = fighter.emit([fighter.hull(body_inverse.tolist(), 'body')], 'reviewed_hull', preload=fighter.wing_roots)
         # The cockpit keeps the upper vertex slots reserved for body-space wing roots.
         b.gfx('ships/vitzy_fighter/BodyDL', hull[:-1] + cockpit)
-        b.gfx('ships/vitzy_fighter/CanopyDL', [END])
         full_module = [(i, mount @ fit @ world[i]) for i, n in enumerate(glb.doc['nodes'])
                        if n.get('name') == 'Bill_Wolfen_cockpit_module']
         _, full_cockpit, _ = self.cockpit_compiler.emit(glb, full_module, 'characters/vitzy/CockpitFullDL')
         full_sources = [fighter.hull(np.eye(4).tolist(), side) for side in ('body', 'left', 'right')]
         _, full_hull = fighter.emit(full_sources, 'reviewed_full_hull')
         b.gfx('ships/vitzy_fighter/HullDL', full_hull[:-1] + full_cockpit)
+        # Retail's four glass triangles span the wider Arwing. Fit their front lip
+        # and shoulders around the Bill cockpit frame in ship coordinates.
+        glass_fit = np.diag([.875, .625, .4375, 1.])
+        glass_fit[:3, 3] = [0., 10., -20.]
+        hinge_fit = glass_fit.copy()
+        hinge_fit[:3, 3] -= [0., 17.2 - COCKPIT_DROP, -25.8]
+        for name, transform in (('CanopyDL', hinge_fit), ('CanopyFullDL', glass_fit)):
+            _, glass = fighter.emit([('ast_arwing', 0x194E0, transform.tolist(), lambda *_: True)], name + '_fitted')
+            if name == 'CanopyFullDL':
+                # The animated hinge receives its material from Display_ArwingWings.
+                # The standalone hull and cartridge draw this after the opaque pilot.
+                setup = commands(b.rom, 0xD4AA0)  # US 1.1 gRcpSetupDLs[SETUPDL_46]
+                if len(setup) != 9 or setup[6] != (0xB900031D, 0x0C1849D8):
+                    raise ValueError('Unexpected Arwing translucent canopy material')
+                glass = (setup[:-1] + [(0xB6000000, 0x2000)] +
+                         glass[:-1] + [(0xB7000000, 0x2000), END])
+            b.gfx('ships/vitzy_fighter/' + name, glass)
         for path, resource in fighter.resources.items():
             b.resources.setdefault(path, resource)
         self.cockpit_triangles = triangles

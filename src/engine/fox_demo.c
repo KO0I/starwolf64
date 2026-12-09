@@ -2580,6 +2580,8 @@ void ActorCutscene_Draw(ActorCutscene* this) {
             RCP_SetupDL(&gMasterDisp, SETUPDL_45);
             gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, this->work_046);
             gSPDisplayList(gMasterDisp++, gVitzyHullDL);
+            gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, this->work_046 * 140 / 255);
+            gSPDisplayList(gMasterDisp++, gVitzyCanopyFullDL);
 
             if (this->work_046 > 50) {
                 Actor_DrawEngineAndContrails(this);

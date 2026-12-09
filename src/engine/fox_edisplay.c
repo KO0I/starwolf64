@@ -638,6 +638,8 @@ void ActorTeamArwing_Draw(ActorTeamArwing* this) {
         Display_ArwingWings(&gActorTeamArwing);
     } else if (Player_IsVitzy(0) && (this->iwork[TEAM_FACE] == 1)) {
         gSPDisplayList(gMasterDisp++, gVitzyHullDL);
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 140);
+        gSPDisplayList(gMasterDisp++, gVitzyCanopyFullDL);
     } else if (gLevelType == LEVELTYPE_PLANET) {
         gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
     } else if (gPlayer[0].wingPosition == 2) {
