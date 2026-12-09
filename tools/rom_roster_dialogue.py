@@ -13,7 +13,7 @@ TABLE_OFFSET = 0x100
 LOOKUP_OFFSET = 0xCCAC
 
 
-def install_dialogue(target, radio, slots, store):
+def install_dialogue(target, radio, slots, store, defaults):
     """Write fitting text in place; index longer variants in resident Expansion RAM."""
     if len(target) < TEXT_ROM + TEXT_BYTES:
         target.extend(bytes(0x2000000 - len(target)))
@@ -68,7 +68,7 @@ def install_dialogue(target, radio, slots, store):
         for name, payload in zip(PILOT_NAMES, payloads, strict=True):
             source = store(payload.ljust(size, b'\0'))
             sources[name.lower()] = [source] * 4
-        source = sources[PILOT_NAMES[slot].lower()][0]
+        source = sources[defaults[slot]][0]
         target[start:start + size] = target[source:source + size]
         slots[slot].append(dict(offset=start, size=size, sources=sources))
 

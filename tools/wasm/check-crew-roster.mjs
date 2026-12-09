@@ -4,6 +4,23 @@ import {pilots} from './web/campaigns.mjs';
 
 export async function checkCrewRoster({call,value,sleep,output}) {
   const assert=(condition,message)=>{if(!condition)throw Error(message)};
+  const restored=await value(`(()=>{
+    const keys=['starship-roster','starship-roster-v2'];
+    const backups=keys.map(key=>localStorage.getItem(key)),results=[];
+    try {
+      keys.forEach(key=>localStorage.removeItem(key));
+      results.push(storedCrew());
+      localStorage.setItem(keys[0],'[0,1,2,3]');results.push(storedCrew());
+      localStorage.setItem(keys[0],'[9,8,7,9]');results.push(storedCrew());
+      window.STARSHIP_PERSIST_ROSTER([0,1,2,3]);results.push(storedCrew());
+      localStorage.setItem(keys[1],'[0,-1,2,3]');results.push(storedCrew());
+    } finally {
+      keys.forEach((key,i)=>backups[i]===null?localStorage.removeItem(key):localStorage.setItem(key,backups[i]));
+    }
+    return results;
+  })()`);
+  assert(JSON.stringify(restored)==='[[0,2,3,1],[0,2,3,1],[9,8,7,9],[0,1,2,3],[0,2,3,1]]',
+    'Raw runtime defaults or saved pilot selections did not round-trip');
   const wait=async predicate=>{
     const deadline=Date.now()+12000;
     let state;
@@ -82,7 +99,7 @@ export async function checkCrewRoster({call,value,sleep,output}) {
   await wait(s=>s.selected===1);
   await pulse(0x4000);
   await wait(s=>s.selected===-1);
-  assert(await value("localStorage.getItem('starship-roster')")==='[4,4,4,4]','Roster was not saved to browser storage');
+  assert(await value("localStorage.getItem('starship-roster-v2')")==='[4,4,4,4]','Roster was not saved to browser storage');
   await call('Page.reload');
   const reloadDeadline=Date.now()+45000;
   let ready=false;

@@ -47,7 +47,7 @@ typedef struct {
     u8 pilotIds[4];
 } CoopPilotPreset;
 _Static_assert(sizeof(CoopPilotPreset) == 12, "browser pilot preset ABI");
-__attribute__((used)) volatile CoopPilotPreset gCoopPilotPreset = {0x4350494C, 1, {0,3,1,2}};
+__attribute__((used)) volatile CoopPilotPreset gCoopPilotPreset = {0x4350494C, 1, {0,1,2,3}};
 static const u8 pilotColors[4][3] = {{255,30,0},{90,90,255},{0,220,160},{255,220,0}};
 u8 gCoopPilotIds[4] = {0,1,2,3};
 u8 gCoopPilotColors[4][3] = {{255,30,0},{90,90,255},{0,220,160},{255,220,0}};

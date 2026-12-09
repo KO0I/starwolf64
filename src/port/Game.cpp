@@ -89,11 +89,8 @@ static void browserStatus(const char* phase) {
         MAIN_THREAD_EM_ASM({
             const r = HEAPF64.subarray($0 / 8, $0 / 8 + 10);
             window.STARSHIP_ROSTER = ({pilots:Array.from(r.slice(0,4)),hues:Array.from(r.slice(4,8)),ready:!!r[8],selected:r[9]});
-            if (r[8]) {
-                const saved = JSON.stringify(window.STARSHIP_ROSTER.pilots);
-                try {
-                    if (localStorage.getItem('starship-roster') !== saved) localStorage.setItem('starship-roster', saved);
-                } catch {}
+            if (r[8] && window.STARSHIP_PERSIST_ROSTER) {
+                window.STARSHIP_PERSIST_ROSTER(window.STARSHIP_ROSTER.pilots);
             }
         }, roster);
     }

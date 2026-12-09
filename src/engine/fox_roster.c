@@ -11,10 +11,14 @@ static const char* sPilotPaths[CREW_ROSTER_PILOTS] = {
 static const char* sSlotKeys[CREW_ROSTER_SLOTS] = {
     "gCrewSlot0", "gCrewSlot1", "gCrewSlot2", "gCrewSlot3"
 };
+static const int sDefaultCrew[CREW_ROSTER_SLOTS] = {
+    CREW_PILOT_WOLF, CREW_PILOT_KRYSTAL, CREW_PILOT_KAMI, CREW_PILOT_PANTHER
+};
 
 int CrewRoster_Pilot(int slot) {
-    int pilot = CVarGetInteger(sSlotKeys[slot], slot);
-    return pilot >= 0 && pilot < CREW_ROSTER_PILOTS ? pilot : slot;
+    int fallback = sDefaultCrew[slot];
+    int pilot = CVarGetInteger(sSlotKeys[slot], fallback);
+    return pilot >= 0 && pilot < CREW_ROSTER_PILOTS ? pilot : fallback;
 }
 
 int CrewRoster_Hue(int slot) {
@@ -130,14 +134,15 @@ u16* CrewRoster_SlotPortrait(int slot, CrewPortraitFrame frame, u16* fallback) {
 
 bool CrewRoster_DrawGroup(CrewPortraitFrame frame, f32 x, f32 y, int width, int height, const int offsets[CREW_ROSTER_SLOTS]) {
     u16* panels[CREW_ROSTER_SLOTS];
-    bool defaultCrew = true;
+    // The original composite depicts Wolf, Panther, Krystal and Kami in that order.
+    bool useOriginalGroup = true;
     for (int slot = 0; slot < CREW_ROSTER_SLOTS; slot++) {
         if (CrewRoster_Pilot(slot) != slot) {
-            defaultCrew = false;
+            useOriginalGroup = false;
             break;
         }
     }
-    if (defaultCrew) {
+    if (useOriginalGroup) {
         return false;
     }
     for (int slot = 0; slot < CREW_ROSTER_SLOTS; slot++) {
