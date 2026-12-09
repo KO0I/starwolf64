@@ -3976,18 +3976,15 @@ void ActorEvent_Draw(ActorEvent* this) {
                     ActorTeamArwing_Draw(this);
                     break;
 
-                case EVID_TEAMMATE:
-                    if (CrewRoster_DrawShip(CrewRoster_ActorShipSlot(this))) {
-                        Actor_DrawEngineAndContrails(this);
-                        break;
-                    }
-                    if (gLevelType == LEVELTYPE_PLANET) {
-                        gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
-                    } else {
-                        gSPDisplayList(gMasterDisp++, D_ENMY_SPACE_4007870);
+                case EVID_TEAMMATE: {
+                    int slot = CrewRoster_ActorShipSlot(this);
+                    if (!CrewRoster_DrawShip(slot)) {
+                        const char* hull = gLevelType == LEVELTYPE_PLANET ? D_ENMY_PLANET_40018A0 : D_ENMY_SPACE_4007870;
+                        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, hull));
                     }
                     Actor_DrawEngineAndContrails(this);
                     break;
+                }
 
                 case EVID_GRANGA_FIGHTER_2:
                     this->iwork[11] = 1;

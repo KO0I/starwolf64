@@ -106,10 +106,7 @@ void func_demo_80048CC4(ActorCutscene* this, s32 index) {
     } else {
         this->iwork[11] = 1;
 
-        if (CVarGetInteger("gTeamFaces", 1) == 1) {
-            // @port: Setup team faces
-            this->iwork[14] = index + 2;
-        }
+        Actor_SetOptionalTeamFace(this, index + 2);
 
         AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
     }
@@ -358,6 +355,9 @@ void func_demo_80049968(ActorCutscene* this, s32 index) {
     this->fwork[1] = D_demo_800CA010[index];
 
     this->animFrame = D_demo_800CA030[index];
+    if (this->animFrame == ACTOR_CS_TEAM_ARWING) {
+        this->crewFace = FACE_FALCO + index;
+    }
     this->state = D_demo_800CA040[index];
     this->obj.rot.z = D_demo_800CA020[index];
     this->obj.rot.y = 180.0f;

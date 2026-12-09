@@ -480,13 +480,16 @@ void Actor_DrawEngineAndContrails(Actor* this) {
     f32 sp54;
     s32 pad[5];
     bool wolfen = (this->obj.id == OBJ_ACTOR_TEAM_ARWING) ||
-                  ((this->obj.id == OBJ_ACTOR_ALLRANGE) && (this->aiType >= AI360_FOX) &&
+                  (this->obj.id == OBJ_ACTOR_SX_SLIPPY) ||
+                  ((this->obj.id == OBJ_ACTOR_ALLRANGE || this->obj.id == OBJ_ACTOR_TEAM_BOSS) &&
+                   (this->aiType >= AI360_FOX) &&
                    (this->aiType <= AI360_PEPPY)) ||
                   ((this->obj.id == OBJ_ACTOR_CUTSCENE) && (this->animFrame == ACTOR_CS_TEAM_ARWING)) ||
                   ((this->obj.id == OBJ_ACTOR_EVENT) &&
                    ((this->eventType == EVID_TEAMMATE) || (this->eventType == EVID_ME_SLIPPY)));
     int crewSlot = wolfen ? CrewRoster_ActorShipSlot(this) : -1;
-    bool vitzy = (crewSlot >= 0 && Player_IsVitzy(crewSlot)) ||
+    bool vitzy = (crewSlot >= 0 && CrewRoster_Pilot(crewSlot) == CREW_PILOT_VITZY) ||
+                 (crewSlot == 0 && Player_IsVitzy(0)) ||
                  ((this->obj.id == OBJ_ACTOR_CUTSCENE) && (this->animFrame == ACTOR_CS_JAMES_ARWING));
 
     if ((this->iwork[11] != 0) && (this->obj.status == OBJ_ACTIVE)) {
@@ -575,10 +578,22 @@ void Actor_DrawEngineGlow(Actor* actor, EngineGlowColor color) {
     }
 }
 
+void Actor_SetOptionalTeamFace(Actor* actor, s32 face) {
+    actor->crewFace = face;
+    actor->iwork[TEAM_FACE] = CVarGetInteger("gTeamFaces", 1) == 1 ? face : FACE_NONE;
+}
+
 int CrewRoster_ActorShipSlot(const Actor* actor) {
     int face = actor->iwork[TEAM_FACE];
-    if (actor->obj.id == OBJ_ACTOR_ALLRANGE && actor->aiType >= AI360_FOX && actor->aiType <= AI360_PEPPY) {
+    if (actor->obj.id == OBJ_ACTOR_CUTSCENE && actor->crewFace != FACE_NONE) {
+        face = actor->crewFace;
+    } else if (actor->obj.id == OBJ_ACTOR_ALLRANGE || actor->obj.id == OBJ_ACTOR_TEAM_BOSS) {
+        if (actor->aiType < AI360_FOX || actor->aiType > AI360_PEPPY) {
+            return -1;
+        }
         face = FACE_FOX + actor->aiType;
+    } else if (actor->obj.id == OBJ_ACTOR_SX_SLIPPY) {
+        face = FACE_SLIPPY;
     } else if (actor->obj.id == OBJ_ACTOR_EVENT) {
         int team = actor->iwork[12];
         if (team >= TEAM_ID_FALCO && team <= TEAM_ID_PEPPY) {
@@ -594,7 +609,8 @@ void ActorTeamArwing_Draw(ActorTeamArwing* this) {
     Vec3f src = { 0.0f, 0.0f, 0.0f };
     Vec3f dest;
 
-    if (CrewRoster_DrawShip(CrewRoster_ActorShipSlot(this))) {
+    int slot = CrewRoster_ActorShipSlot(this);
+    if (CrewRoster_DrawShip(slot)) {
         Actor_DrawEngineAndContrails(this);
         return;
     }
@@ -635,17 +651,17 @@ void ActorTeamArwing_Draw(ActorTeamArwing* this) {
             gActorTeamArwing.upperRightFlapYrot = gActorTeamArwing.bottomRightFlapYrot =
                 gActorTeamArwing.upperLeftFlapYrot = gActorTeamArwing.bottomLeftFlapYrot = 0.0f;
         }
-        Display_ArwingWings(&gActorTeamArwing);
-    } else if (Player_IsVitzy(0) && (this->iwork[TEAM_FACE] == 1)) {
+        Display_ArwingWingsForSlot(&gActorTeamArwing, slot);
+    } else if (slot == 0 && Player_IsVitzy(0)) {
         gSPDisplayList(gMasterDisp++, gVitzyHullDL);
         gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 140);
         gSPDisplayList(gMasterDisp++, gVitzyCanopyFullDL);
     } else if (gLevelType == LEVELTYPE_PLANET) {
-        gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_ENMY_PLANET_40018A0));
     } else if (gPlayer[0].wingPosition == 2) {
-        gSPDisplayList(gMasterDisp++, D_ENMY_SPACE_4003BD0);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_ENMY_SPACE_4003BD0));
     } else {
-        gSPDisplayList(gMasterDisp++, D_ENMY_SPACE_4007870);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_ENMY_SPACE_4007870));
     }
     Actor_DrawEngineAndContrails(this);
 }

@@ -1715,10 +1715,7 @@ void Katina_SFTeamMissionAccomUpdate(ActorCutscene* this, s32 idx) {
 
     this->iwork[KA_ACTOR_IWORK_11] = 1;
 
-    if (CVarGetInteger("gTeamFaces", 1) == 1) {
-        // @port: Setup team faces
-        this->iwork[14] = idx + 1;
-    }
+    Actor_SetOptionalTeamFace(this, FACE_FALCO + idx);
 
     AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
 }
@@ -1746,10 +1743,7 @@ void Katina_SFTeamFleeUpdate(ActorCutscene* this, s32 idx) {
 
     this->iwork[KA_ACTOR_IWORK_11] = 1;
 
-    if (CVarGetInteger("gTeamFaces", 1) == 1) {
-        // @port: Setup team faces
-        this->iwork[14] = idx + 1;
-    }
+    Actor_SetOptionalTeamFace(this, idx + 1);
 
     AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
 }
@@ -1794,11 +1788,8 @@ void Katina_SFTeam_LevelComplete_Update(void) {
                 actor->animFrame = ACTOR_CS_CORNERIAN_FIGHTER;
             }
 
-            if (CVarGetInteger("gTeamFaces", 1) == 1) {
-                // @port: Setup team faces
-                if ((i >= 0) && (i <= 2)) {
-                    actor->iwork[14] = i + 2;
-                }
+            if (i >= 0 && i <= 2) {
+                Actor_SetOptionalTeamFace(actor, FACE_FALCO + i);
             }
 
             Object_SetInfo(&actor->info, actor->obj.id);

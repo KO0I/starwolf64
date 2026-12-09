@@ -11,6 +11,13 @@ from PIL import Image
 from build_wolfen import END, crc64
 
 
+def roster_head_fit(low, high):
+    scale = min(580/(high[0]-low[0]), 620/(high[1]-low[1]), 580/(high[2]-low[2]))
+    fit = np.diag([scale]*3+[1.])
+    fit[:3, 3] = -((low+high)/2)*scale + np.array([0, -70, 0])
+    return fit
+
+
 class GLB:
     def __init__(self, raw):
         magic, version, length = struct.unpack_from('<III', raw)

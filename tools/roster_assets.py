@@ -17,7 +17,7 @@ from allied_roster import ALLIES, models as allied_models, vitzy_frames
 from build_wolfen import ROOT, crc64
 from crew_portraits import SIZE as PORTRAIT_SIZE, load_frames
 from roster_portraits import PILOTS, PORTRAIT_FRAMES, hue_pixels, portrait_resources, tint_portrait
-from site_character_gfx import GLB, Compiler
+from site_character_gfx import GLB, Compiler, roster_head_fit
 from site_character_kami import append_accessor
 from site_character_bodies import orthogonal, euler
 from pose_portraits import bounds
@@ -300,10 +300,7 @@ def build(base):
             rig = compile_body(builder, recolor(body, variant), prefix, variant, BODY_HEIGHT[name])
             compiler = Compiler(builder, 'ast_title', prefix+'/pilot')
             h = recolor(head, variant)
-            low, high = bounds(h)
-            scale = min(580/(high[0]-low[0]), 620/(high[1]-low[1]), 580/(high[2]-low[2]))
-            fit = np.diag([scale]*3+[1.])
-            fit[:3, 3] = -((low+high)/2)*scale+np.array([0, -70, 0])
+            fit = roster_head_fit(*bounds(h))
             meshes = [(i, fit@matrix) for i, matrix in h.world_matrices().items() if 'mesh' in h.doc['nodes'][i]]
             _, _, count = compiler.emit(h, ordered_meshes(h, meshes), prefix+'/head')
             report[f'{name}/v{variant}'] = {**rig, 'head_triangles': count, 'hue_degrees': variant*90,

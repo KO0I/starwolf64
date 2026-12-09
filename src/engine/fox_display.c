@@ -269,8 +269,7 @@ void Display_OnFootCharacter(Player* player) {
     Matrix_Push(&gGfxMatrix);
     Matrix_Scale(gCalcMatrix, 0.5f, 0.5f, 0.5f, MTXF_APPLY);
     Matrix_Translate(gCalcMatrix, 0.0f, 35.0f, 0.0f, MTXF_APPLY);
-    static const int rosterSlots[4] = { 0, 2, 3, 1 };
-    if (CrewRoster_DrawGround(rosterSlots[player->num], gGameFrameCount, player->baseSpeed > 1.0f,
+    if (CrewRoster_DrawGround(CrewRoster_PlayerSlot(player->num), gGameFrameCount, player->baseSpeed > 1.0f,
                              gCalcMatrix, &D_display_801613B0[player->num])) {
         Matrix_Pop(&gGfxMatrix);
         gSPSetGeometryMode(gMasterDisp++, G_CULL_BACK);
@@ -303,15 +302,16 @@ void Display_Landmaster(Player* player) {
     Vec3f sp58;
     Vec3f sp4C = { 0.0f, 0.0f, 90.0f };
     Vec3f sp40 = { 0.0f, 40.0f, -70.0f };
+    int slot = CrewRoster_PlayerSlot(player->num);
 
     FrameInterpolation_RecordOpenChild("Landmaster", player->num);
 
     Matrix_Push(&gGfxMatrix);
 
     if (!gVersusMode) {
-        gSPDisplayList(gMasterDisp++, aLandmasterModelDL);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, aLandmasterModelDL));
     } else {
-        gSPDisplayList(gMasterDisp++, aVsLandmasterModelDL);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, aVsLandmasterModelDL));
     }
 
     Matrix_MultVec3f(gGfxMatrix, &sp40, &D_display_80161518[player->num]);
@@ -338,7 +338,7 @@ void Display_Landmaster(Player* player) {
             RCP_SetupDL_64();
             gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 64, 255, 64, 255);
         }
-        gSPDisplayList(gMasterDisp++, aLandmasterCanonDL);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, aLandmasterCanonDL));
     } else {
         gSPDisplayList(gMasterDisp++, aVsLandmasterCanonDL);
     }
@@ -489,8 +489,11 @@ void Display_SetCullingMode(void) {
 }
 
 static bool Display_IsVitzyArwing(const ArwingInfo* arwing) {
-    return Player_IsVitzy(0) && ((arwing == &gPlayer[0].arwing) || (arwing->drawFace == 1));
+    return arwing->crewSlot == 0 && Player_IsVitzy(0);
 }
+
+static const ALIGN_ASSET(2) char sWolfenRightWing[] = "__OTR__wolfen_player/right_attached_wing";
+static const ALIGN_ASSET(2) char sWolfenLeftWing[] = "__OTR__wolfen_player/left_attached_wing";
 
 bool Display_ArwingWingsOverrideLimbDraw(s32 limbIndex, Gfx** gfxPtr, Vec3f* pos, Vec3f* rot, void* wingData) {
     ArwingInfo* arwing = (ArwingInfo*) wingData;
@@ -570,26 +573,39 @@ bool Display_ArwingWingsOverrideLimbDraw(s32 limbIndex, Gfx** gfxPtr, Vec3f* pos
             break;
     }
 
-    if (Display_IsVitzyArwing(arwing)) {
+    bool vitzy = Display_IsVitzyArwing(arwing);
+    if (vitzy || (arwing->vehicleHue && *gfxPtr != NULL)) {
+        const char* asset = NULL;
         switch (limbIndex) {
             case 17:
-                *gfxPtr = (Gfx*) gVitzyBodyDL;
+                asset = vitzy ? gVitzyBodyDL : aAwBodyDL;
                 break;
             case 12:
                 if (*gfxPtr != NULL) {
-                    *gfxPtr = (Gfx*) ((arwing->leftWingState == WINGSTATE_BROKEN)
-                                         ? gVitzyRightWingBrokenDL : gVitzyRightWingDL);
+                    if (arwing->leftWingState == WINGSTATE_BROKEN) {
+                        asset = vitzy ? gVitzyRightWingBrokenDL : aAwRightWingBrokenDL;
+                    } else {
+                        asset = vitzy ? gVitzyRightWingDL : sWolfenRightWing;
+                    }
                 }
                 break;
             case 13:
                 if (*gfxPtr != NULL) {
-                    *gfxPtr = (Gfx*) ((arwing->rightWingState == WINGSTATE_BROKEN)
-                                         ? gVitzyLeftWingBrokenDL : gVitzyLeftWingDL);
+                    if (arwing->rightWingState == WINGSTATE_BROKEN) {
+                        asset = vitzy ? gVitzyLeftWingBrokenDL : aAwLeftWingBrokenDL;
+                    } else {
+                        asset = vitzy ? gVitzyLeftWingDL : sWolfenLeftWing;
+                    }
                 }
                 break;
             default:
-                *gfxPtr = NULL;
+                if (vitzy) {
+                    *gfxPtr = NULL;
+                }
                 break;
+        }
+        if (asset != NULL) {
+            *gfxPtr = CrewRoster_VehicleDL(arwing->crewSlot, asset);
         }
     }
 
@@ -630,20 +646,20 @@ bool CrewRoster_DrawShip(int slot) {
         return false;
     }
     int pilot = CrewRoster_Pilot(slot);
-    Gfx* hull;
+    const char* hull;
     switch (pilot) {
-        case CREW_PILOT_BILL:  hull = (Gfx*) aBillShipDL; break;
-        case CREW_PILOT_KATT:  hull = (Gfx*) aKattShipDL; break;
-        case CREW_PILOT_VITZY: hull = (Gfx*) gVitzyHullDL; break;
+        case CREW_PILOT_BILL:  hull = aBillShipDL; break;
+        case CREW_PILOT_KATT:  hull = aKattShipDL; break;
+        case CREW_PILOT_VITZY: hull = gVitzyHullDL; break;
         default: return false;
     }
     Matrix_SetGfxMtx(&gMasterDisp);
-    gSPDisplayList(gMasterDisp++, hull);
+    gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, hull));
     if (pilot == CREW_PILOT_VITZY) {
         int face = slot >= 2 ? (slot ^ 1) : slot;
         Gfx* head = CrewRoster_Head(face);
         Matrix_Push(&gGfxMatrix);
-        Matrix_Translate(gGfxMatrix, 0.0f, 6.4f - WOLFEN_COCKPIT_DROP + WOLFEN_HEAD_LIFT, -16.5f, MTXF_APPLY);
+        Matrix_Translate(gGfxMatrix, 0.0f, VITZY_SEAT_Y, VITZY_SEAT_Z, MTXF_APPLY);
         Matrix_Scale(gGfxMatrix, 1.0f / 70.925f, 1.0f / 70.925f, 1.0f / 70.925f, MTXF_APPLY);
         Matrix_SetGfxMtx(&gMasterDisp);
         gSPDisplayList(gMasterDisp++, head != NULL ? head : (Gfx*) gVitzyHeadDL);
@@ -656,10 +672,15 @@ bool CrewRoster_DrawShip(int slot) {
 }
 
 void Display_ArwingWings(ArwingInfo* arwing) {
+    Display_ArwingWingsForSlot(arwing, CrewRoster_FaceSlot(arwing->drawFace));
+}
+
+void Display_ArwingWingsForSlot(ArwingInfo* arwing, int slot) {
     Vec3f frameTable[30];
     s32 drawFace;
+    arwing->crewSlot = slot;
+    arwing->vehicleHue = CrewRoster_Ready() ? CrewRoster_Hue(slot) : 0;
     bool vitzy = Display_IsVitzyArwing(arwing);
-    int slot = CrewRoster_FaceSlot(arwing->drawFace);
     if (gGameState != GSTATE_PLAY && CrewRoster_DrawShip(slot)) {
         D_display_800CA22C = false;
         return;
@@ -701,7 +722,8 @@ void Display_ArwingWings(ArwingInfo* arwing) {
         // @port: Tag the transform.
         FrameInterpolation_RecordOpenChild("ArwingCharFace", arwing->drawFace);
 
-        Matrix_Translate(gGfxMatrix, 0.0f, 6.4f - WOLFEN_COCKPIT_DROP + WOLFEN_HEAD_LIFT, -16.5f, MTXF_APPLY);
+        Matrix_Translate(gGfxMatrix, 0.0f, vitzy ? VITZY_SEAT_Y : 6.4f - WOLFEN_COCKPIT_DROP + WOLFEN_HEAD_LIFT,
+                         vitzy ? VITZY_SEAT_Z : -16.5f, MTXF_APPLY);
         Matrix_RotateY(gGfxMatrix, arwing->teamFaceYrot * M_DTOR, MTXF_APPLY);
         Matrix_RotateX(gGfxMatrix, arwing->teamFaceXrot * M_DTOR, MTXF_APPLY);
         Matrix_Scale(gGfxMatrix, 1.0f / 70.925f, 1.0f / 70.925f, 1.0f / 70.925f, MTXF_APPLY);
@@ -728,7 +750,8 @@ void Display_ArwingWings(ArwingInfo* arwing) {
         FrameInterpolation_RecordCloseChild();
     }
 
-    Matrix_Translate(gGfxMatrix, 0.0f, 17.2f - WOLFEN_COCKPIT_DROP, -25.8f, MTXF_APPLY);
+    Matrix_Translate(gGfxMatrix, 0.0f, vitzy ? VITZY_HINGE_Y : 17.2f - WOLFEN_COCKPIT_DROP,
+                     vitzy ? VITZY_HINGE_Z : -25.8f, MTXF_APPLY);
     Matrix_RotateX(gGfxMatrix, arwing->cockpitGlassXrot * M_DTOR, MTXF_APPLY);
     Matrix_SetGfxMtx(&gMasterDisp);
     RCP_SetupDL_64_2();
@@ -740,7 +763,7 @@ void Display_ArwingWings(ArwingInfo* arwing) {
         gSPDisplayList(gMasterDisp++, vitzy ? gVitzyCanopyDL : D_arwing_30194E0);
         RCP_SetupDL_46();
         gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 100);
-        gSPDisplayList(gMasterDisp++, D_arwing_30183D0);
+        gSPDisplayList(gMasterDisp++, vitzy ? gVitzyReflectionDL : D_arwing_30183D0);
     } else {
         RCP_SetupDL_46();
         gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 140);
@@ -785,6 +808,7 @@ void Display_CockpitGlass(void) {
 void Display_Arwing(Player* player, s32 reflectY) {
     Vec3f sp4C;
     f32 sp48;
+    int slot = CrewRoster_PlayerSlot(player->num);
 
     if ((gPlayerNum == player->num) && (reflectY == 0)) {
         sp48 = 0.0f;
@@ -812,23 +836,23 @@ void Display_Arwing(Player* player, s32 reflectY) {
         }
     } else {
         if (gVersusMode) {
-            if (CrewRoster_DrawShip(player->num)) {
+            if (CrewRoster_DrawShip(slot)) {
                 return;
             }
             if ((player->arwing.rightWingState == WINGSTATE_INTACT) &&
                 (player->arwing.leftWingState == WINGSTATE_INTACT)) {
-                gSPDisplayList(gMasterDisp++, D_versus_300EE80);
+                gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_versus_300EE80));
             } else if ((player->arwing.rightWingState <= WINGSTATE_BROKEN) &&
                        (player->arwing.leftWingState == WINGSTATE_INTACT)) {
-                gSPDisplayList(gMasterDisp++, D_versus_3010A90);
+                gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_versus_3010A90));
             } else if ((player->arwing.rightWingState == WINGSTATE_INTACT) &&
                        (player->arwing.leftWingState <= WINGSTATE_BROKEN)) {
-                gSPDisplayList(gMasterDisp++, D_versus_3011470);
+                gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_versus_3011470));
             } else {
-                gSPDisplayList(gMasterDisp++, D_versus_300D550);
+                gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_versus_300D550));
             }
         } else {
-            if (CrewRoster_DrawShip(player->num)) {
+            if (CrewRoster_DrawShip(slot)) {
                 return;
             }
             if ((gLevelType == LEVELTYPE_SPACE) || (gCurrentLevel == LEVEL_BOLSE)) {
@@ -837,7 +861,7 @@ void Display_Arwing(Player* player, s32 reflectY) {
             }
             D_display_800CA22C = true;
             gReflectY = reflectY;
-            Display_ArwingWings(&player->arwing);
+            Display_ArwingWingsForSlot(&player->arwing, slot);
         }
     }
 }

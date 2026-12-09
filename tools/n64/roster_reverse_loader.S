@@ -28,6 +28,8 @@ load:
     sw      $s4, 16($sp)
     jal     0x80058b80              /* Load_RomFile */
      move   $s4, $t0                /* zero when sTeamAnim is loaded */
+    jal     0x8002db80              /* LoadPaint */
+     nop
     li      $s0, 0xb1ffffe0
     lui     $s1, 0x807b
     li      $s2, 0x801ada00         /* sTeamAnim */

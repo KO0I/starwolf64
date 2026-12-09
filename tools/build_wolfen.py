@@ -851,6 +851,8 @@ def main():
         reviewed.patch_rom(rom)
         struct.pack_into('>II', rom, 0x10, *cartridge_crc(rom))
         reviewed.verify(rom)
+        from vehicle_accents import install as install_vehicle_accents
+        install_vehicle_accents(builder)
         from roster_assets import install as install_roster
         install_roster(builder)
         from browser_roster_dialogue import install as install_roster_dialogue
