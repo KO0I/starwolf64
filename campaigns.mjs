@@ -1,8 +1,8 @@
 export const pilots = [
   {key:'wolf',name:'Wolf',native:0,rom:0,color:'#ff1e00'},
-  {key:'panther',name:'Panther',native:1,rom:3,color:'#ffdc00'},
   {key:'krystal',name:'Krystal',native:2,rom:1,color:'#5a5aff'},
   {key:'kami',name:'Kami',native:3,rom:2,color:'#00dca0'},
+  {key:'panther',name:'Panther',native:1,rom:3,color:'#ffdc00'},
   {key:'leon',name:'Leon',native:4,color:'#9ab958'},
   {key:'andrew',name:'Andrew',native:5,color:'#cc93e9'},
   {key:'pigma',name:'Pigma',native:6,color:'#ef9b65'},
@@ -23,9 +23,20 @@ export function campaignFor(id) {
 export function availablePilots(campaign) {
   return campaignFor(campaign).runtime==='emulator'?pilots.filter(p=>Number.isInteger(p.rom)):pilots;
 }
+const defaultPilots=['wolf','krystal','kami','panther'];
+const originalCartridgePilots=['wolf','panther','krystal','kami'];
+
+function samePilots(selected,roster) {
+  return selected.length===roster.length&&selected.every((pilot,slot)=>pilot===roster[slot]);
+}
+
+export function usesLegacyCartridgeRoster(selection) {
+  return samePilots(selection.pilots,originalCartridgePilots);
+}
+
 export function defaultSelection(campaign='custom') {
   campaignFor(campaign);
-  return {campaign,pilots:campaign==='reverse'?['wolf','krystal','kami','panther']:['wolf','panther','krystal','kami']};
+  return {campaign,pilots:[...defaultPilots]};
 }
 export function validateSelection(selection) {
   const allowed=availablePilots(selection?.campaign);
@@ -37,6 +48,13 @@ export function nativeSettings(selection) {
   validateSelection(selection);
   return {gOriginalCampaign:Number(selection.campaign==='original'),
     ...Object.fromEntries(selection.pilots.map((key,slot)=>['gCrewSlot'+slot,pilots.find(p=>p.key===key).native]))};
+}
+export function restoreSiteSelection(saved) {
+  const selection=validateSelection(saved);
+  if(saved.rosterVersion===undefined&&selection.campaign!=='reverse'&&usesLegacyCartridgeRoster(selection)) {
+    selection.pilots=[...defaultPilots];
+  }
+  return selection;
 }
 export function selectionHues(selection,runtime=campaignFor(selection.campaign).runtime) {
   validateSelection(selection);
@@ -57,12 +75,13 @@ export function applyPilotPreset(bytes,descriptor,selection,slotWrites) {
   const result=bytes.slice();
   if(slotWrites) {
     if(slotWrites.length!==4)throw Error('Invalid cartridge roster layout.');
-    const defaults=defaultSelection(selection.campaign).pilots;
-    const defaultCrew=selection.pilots.every((pilot,slot)=>pilot===defaults[slot]);
+    // Older patches stored the original group artwork without labeling its pilot order.
+    const legacyArt=selection.campaign==='reverse'?defaultPilots:originalCartridgePilots;
     for(const [slot,pilot] of selection.pilots.entries()) {
       const hue=selection.pilots.slice(0,slot).filter(previous=>previous===pilot).length;
-      for(const {offset,size,sources,defaultSource,rowBytes=size,stride=rowBytes} of slotWrites[slot]) {
-        const source=defaultCrew&&defaultSource!==undefined?defaultSource:sources[pilot]?.[hue];
+      for(const {offset,size,sources,defaultSource,defaultSourcePilots=legacyArt,rowBytes=size,stride=rowBytes} of slotWrites[slot]) {
+        const source=defaultSource!==undefined&&samePilots(selection.pilots,defaultSourcePilots)
+          ?defaultSource:sources[pilot]?.[hue];
         const end=offset+(size/rowBytes-1)*stride+rowBytes;
         if(!Number.isSafeInteger(source)||source<0||!Number.isSafeInteger(size)||size<=0||
            !Number.isSafeInteger(rowBytes)||rowBytes<=0||size%rowBytes!==0||
