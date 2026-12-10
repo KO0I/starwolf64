@@ -2,7 +2,7 @@ import {fetchVerified,sha256,validateArchives} from './files.mjs';
 import {zipStored} from './zip.mjs';
 import {renderSoundEffects} from './sfx-playlist.mjs';
 import {prepareRom} from './rom-patch.mjs';
-import {pilots,campaignFor,availablePilots,defaultSelection,validateSelection,restoreSiteSelection,usesLegacyCartridgeRoster,nativeSettings,selectionHues,applyPilotPreset} from './campaigns.mjs';
+import {pilots,crewRoles,campaignFor,availablePilots,defaultSelection,validateSelection,restoreSiteSelection,usesLegacyCartridgeRoster,nativeSettings,selectionHues,applyDownloadPreset} from './campaigns.mjs';
 import {offlineSnapshot,removeOffline,restoreOffline,saveOffline,serviceWorkerPath} from './offline.mjs';
 const $=id=>document.getElementById(id);
 const base=new URL('./',location.href);
@@ -104,7 +104,7 @@ function renderSelection() {
   const romColors=cartridge&&(legacyPreset||reverseColors);
   const hues=selectionHues(selection,romColors?'emulator':'native');
   $('pilots').replaceChildren(...selection.pilots.map((key,slot)=>{
-    const label=document.createElement('label');label.textContent='Pilot '+(slot+1);
+    const label=document.createElement('label');label.textContent=`Pilot ${slot+1} · ${crewRoles[slot]}'s role`;
     const input=document.createElement('select');input.id='pilot-'+slot;input.dataset.slot=slot;
     for(const pilot of availablePilots(selection.campaign)){const option=document.createElement('option');option.value=pilot.key;option.textContent=pilot.name;input.append(option);}
     input.value=key;input.addEventListener('change',changeSelection);
@@ -141,7 +141,7 @@ async function selectedRom() {
     if(!patches.has(choice.patch))patches.set(choice.patch,JSON.parse(new TextDecoder().decode(await fetchVerified(base,choice.patch,manifest.files[choice.patch]))));
     bytes=await prepareRom(sourceRom,patches.get(choice.patch));
   }
-  return choice.pilotPreset||choice.rosterSlots?applyPilotPreset(bytes,choice.pilotPreset,selection,choice.rosterSlots):bytes;
+  return choice.pilotPreset||choice.rosterSlots?applyDownloadPreset(bytes,choice,selection):bytes;
 }
 window.STARWOLF_PREPARATION={phase:'loading'};
 function status(phase,message) {

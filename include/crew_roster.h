@@ -19,6 +19,7 @@ u16* CrewRoster_Portrait(int character);
 // Status panels and versus screens list Fox, Peppy, Slippy, Falco.
 int CrewRoster_StatusSlot(int index);
 int CrewRoster_PlayerSlot(int playerNum);
+int CrewRoster_SelectionSlot(int role);
 typedef enum {
     CREW_PORTRAIT_CLOSED,
     CREW_PORTRAIT_TALKING,

@@ -16,6 +16,7 @@ typedef struct {
     const char* text;
     s32 portrait;
     bool redBox;
+    u8 crewFace;
 } ReverseTitaniaLine;
 
 typedef struct {
@@ -49,19 +50,19 @@ static const ReverseTitaniaLine sRTReunion[] = {
     { "Fox", "Slippy?", RCID_FOX, false },
     { "Goras", "Creature not from this place. Inside this is an amphibian; it needs water, or the creature will die.", -1, false },
     { "Falco", "Did that thing just talk?!?", RCID_FALCO, false },
-    { "Kami", "We were just askin' the same about you.", -1, true },
+    { "Kami", "We were just askin' the same about you.", RCID_SLIPPY, true, FACE_SLIPPY },
     { "Peppy", "Hold on, it just let Slippy go!", RCID_PEPPY, false },
     { "Goras", "Take... go...", -1, false },
     { "Falco", "We can take this monster!", RCID_FALCO, false },
     { "Peppy", "Maybe, but, why bother? We aren't even getting paid to find Slip after Sector X.", RCID_PEPPY, false },
-    { "Wolf", "Funny that, we were paid to capture him.", RCID_WOLF, true },
+    { "Wolf", "Funny that, we were paid to capture him.", RCID_WOLF, true, FACE_FOX },
     { "Goras", "Cannot let you do that, Star Wolf; rendering guest as prisoner. Is impolite.", -1, false },
-    { "Wolf", "What?", RCID_WOLF, true },
-    { "Krystal", "We probably don't want to fight him over it, since Andross is paying us to to protect Gorass.", -1, true },
-    { "Wolf", "It's only half the pay! But, you're right... He's yours, McCloud.", RCID_WOLF, true },
+    { "Wolf", "What?", RCID_WOLF, true, FACE_FOX },
+    { "Krystal", "We probably don't want to fight him over it, since Andross is paying us to to protect Gorass.", RCID_PEPPY, true, FACE_PEPPY },
+    { "Wolf", "It's only half the pay! But, you're right... He's yours, McCloud.", RCID_WOLF, true, FACE_FOX },
     { "Fox", "Power down weapons. Let's just get Slippy aboard and get out of here.", RCID_FOX, false },
     { "Falco", "This isn't over, Star Wolf!", RCID_FALCO, false },
-    { "Wolf", "Ok.", RCID_WOLF, true },
+    { "Wolf", "Ok.", RCID_WOLF, true, FACE_FOX },
 };
 static const ReverseTitaniaLine sRTPleas[] = {
     { "Slippy", "Stop! Don't shoot! He's protecting me!", RCID_SLIPPY, false },
@@ -573,7 +574,8 @@ bool ReverseTitania_DrawRadio(void) {
     const ReverseTitaniaLine* line = NULL;
     s32 elapsed = 0, i, page;
     u16 text[100];
-    const char* portrait = NULL;
+    const void* portrait = NULL;
+    const char* speaker;
     char name[24];
     if (gCurrentLevel != LEVEL_TITANIA || gGameState != GSTATE_PLAY) return false;
     if (gPlayState == PLAY_PAUSE) return true;
@@ -608,6 +610,7 @@ bool ReverseTitania_DrawRadio(void) {
             Graphics_DisplaySmallNumber(255, 32, MAX(0, sReverseTitania.health) * 100 / RT_GORAS_HEALTH);
     }
     if (!line) return true;
+    speaker = line->name;
     page = MIN(elapsed / RT_PAGE_FRAMES, ReverseTitania_Page(line->text, 0, NULL) - 1);
     ReverseTitania_Page(line->text, page, text);
     switch (line->portrait) {
@@ -619,15 +622,17 @@ bool ReverseTitania_DrawRadio(void) {
         case RCID_SLIPPY: portrait = aSlippyPortraitTex; break;
         case RCID_WOLF: portrait = D_STAR_WOLF_F00B580; break;
     }
-    if (Campaign_IsReverse()) {
+    if (line->crewFace != FACE_NONE) {
+        int role = CrewRoster_FaceSlot(line->crewFace);
+        speaker = CrewRoster_Name(role);
+        portrait = CrewRoster_SlotPortrait(role, CREW_PORTRAIT_CLOSED, (u16*) portrait);
+    } else if (Campaign_IsReverse()) {
         switch (line->portrait) {
             case RCID_FOX: portrait = "__OTR__reverse_titania/fox"; break;
             case RCID_FALCO: portrait = "__OTR__reverse_titania/falco"; break;
             case RCID_PEPPY: portrait = "__OTR__reverse_titania/peppy"; break;
             case RCID_SLIPPY: portrait = "__OTR__reverse_titania/slippy"; break;
         }
-        if (strcmp(line->name, "Kami") == 0) portrait = aSlippyPortraitTex;
-        if (strcmp(line->name, "Krystal") == 0) portrait = aPeppyPortraitTex;
     }
     RCP_SetupDL(&gMasterDisp, SETUPDL_85_POINT);
     if (line->redBox) {
@@ -639,8 +644,8 @@ bool ReverseTitania_DrawRadio(void) {
     RCP_SetupDL(&gMasterDisp, SETUPDL_76_POINT);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
     if (portrait) Lib_TextureRect_RGBA16(&gMasterDisp, (u16*) portrait, 44, 44, 23, 172, 1, 1);
-    for (i = 0; line->name[i] && i < sizeof(name) - 1; i++)
-        name[i] = line->name[i] >= 'a' && line->name[i] <= 'z' ? line->name[i] - 'a' + 'A' : line->name[i];
+    for (i = 0; speaker[i] && i < sizeof(name) - 1; i++)
+        name[i] = speaker[i] >= 'a' && speaker[i] <= 'z' ? speaker[i] - 'a' + 'A' : speaker[i];
     name[i] = 0;
     Graphics_DisplaySmallText(79, 164, 1, 1, name);
     RCP_SetupDL(&gMasterDisp, SETUPDL_85_POINT);

@@ -70,13 +70,15 @@ eventRole:
 faceNumber:
     addiu   $t0, $t0, -1
 teamNumber:
-    /* Game face and team order is Fox, Falco, Slippy, Peppy. */
-    sltiu   $t1, $t0, 2
-    xori    $t1, $t1, 1
+    /* Retail face/AI order is Fox,Falco,Slippy,Peppy. Swap Falco and Peppy
+       to address the controller's Fox,Peppy,Slippy,Falco model banks. */
+    andi    $t1, $t0, 1
+    sll     $t1, $t1, 1
     xor     $t0, $t0, $t1
 resolveSlot:
     li      $t4, 0x8002dcc0         /* original display-list table */
     move    $t3, $zero
+    move    $t8, $zero
     sltiu   $t1, $t0, 4
     beqz    $t1, selectPaint
      lui    $t2, 0x8003
@@ -89,6 +91,7 @@ resolveSlot:
     addu    $t1, $t1, $t2
     lw      $t3, 16($t1)
     lw      $t4, 20($t1)
+    addiu   $t8, $t0, 1             /* owner of a visible cockpit face */
 selectPaint:
     move    $t9, $ra
     jal     0x8002dac0

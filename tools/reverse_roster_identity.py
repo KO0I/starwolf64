@@ -7,14 +7,14 @@ import struct
 from build_wolfen import TABLE, commands, manifest
 from crew_hud import MARK_TABLE_OFFSET
 from reverse_roster_ships import PILOTS, DEFAULT
-from rom_roster import COMMON, VERSUS, STATUS, LABELS, FRAME, badge, color_for, install_namecards
+from rom_roster import COMMON, VERSUS, STATUS, LABELS, FRAME, STORY_ROLE, badge, color_for, install_namecards
 from roster_portraits import SURFACES
 from wolf_dialogue import RADIO_BASE
 
 
 # Co-op's controller order is Wolf, Krystal, Kami, Panther. Campaign radio and
 # status resources are indexed by the retail roles Fox, Falco, Peppy, Slippy.
-ROLE = (0, 2, 3, 1)
+ROLE = STORY_ROLE
 MARK = (0, 3, 2, 1)
 APPLY = 0x8072F7A4
 

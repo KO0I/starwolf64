@@ -401,7 +401,9 @@ gReverseProof = gOriginalCoopProof;
         source_files_sha256=source_hashes, headers_commit=HEADERS, symbols_commit=SYMBOLS,
     )
     from wasm.downloads import prepare_original_cartridge
+    from rom_roster import SLOT_ROLES
     rom, report['roster_slots'] = prepare_original_cartridge(ROOT, rom, base, report)
+    report['roster_slot_order'] = SLOT_ROLES
     report.update(rom_sha256=digest(rom), file_bytes=len(rom),
                   module_sha256=digest(rom[module_rom:module_rom + len(image)]))
     args.output.parent.mkdir(parents=True, exist_ok=True)

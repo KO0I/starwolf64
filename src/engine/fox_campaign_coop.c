@@ -185,8 +185,9 @@ const u8* Coop_Color(s32 slot) {
     };
     _Static_assert(ARRAY_COUNT(colors) == CREW_ROSTER_PILOTS, "Each co-op pilot needs a HUD color");
     static u8 tinted[4][3];
-    const u8* base = colors[CrewRoster_Pilot(slot)];
-    int hue = CrewRoster_Hue(slot);
+    int role = CrewRoster_PlayerSlot(slot);
+    const u8* base = colors[CrewRoster_Pilot(role)];
+    int hue = CrewRoster_Hue(role);
     for (int c = 0; c < 3; ++c) {
         tinted[slot][c] = hue == 3 ? 255 - base[c] : base[(c + hue) % 3];
     }
@@ -202,7 +203,7 @@ void Coop_DrawHUD(void) {
         RCP_SetupDL(&gMasterDisp, SETUPDL_83);
         gDPSetPrimColor(gMasterDisp++, 0, 0, color[0], color[1], color[2], 255);
         Graphics_DisplaySmallNumber(x, y, i+1);
-        Graphics_DisplaySmallText(x+13,y,0.8f,0.8f,(char*)CrewRoster_Name(i));
+        Graphics_DisplaySmallText(x+13,y,0.8f,0.8f,(char*)CrewRoster_Name(CrewRoster_PlayerSlot(i)));
         if (!Coop_DrawView(i)) {
             Graphics_DisplaySmallText(x,y+40,0.7f,0.7f,respawn[i] ? "REJOINING" : "CONNECT CONTROLLER");
             continue;

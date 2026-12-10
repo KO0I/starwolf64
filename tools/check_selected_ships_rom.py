@@ -70,6 +70,19 @@ for slot in range(4):
 
 write(0x8002E33C, 'I', 0xA07A0000)
 
+# Run the post-DMA portion of the actual Original or Reverse loader. Retail's
+# title table is Fox/Falco/Peppy/Slippy, while its faces are Fox/Falco/Slippy/Peppy.
+loader = rom[0x2EE00:0x2EF10]
+start = 0x8002E200 + loader.index(bytes.fromhex('0c000cf8')) + 8
+end = 0x8002E200 + loader.index(bytes.fromhex('26730001'))
+for slot, (title, face) in enumerate(((0, 0), (2, 3), (3, 2), (1, 1))):
+    bank = 0x807B0000 + slot * 0x14000
+    execute(start, end, s1=bank, s2=0x801ADA00, s3=slot, s4=0)
+    assert bytes(cpu.read_memory(0x801ADA00 + title * 12, 12)) == bytes(cpu.read_memory(bank, 12))
+    for table in (0x800CA26C, 0x800CA27C):
+        assert word(table + face * 4) == word(bank + 12)
+print('PASS title character animations and normal/expert face tables for all four story roles')
+
 
 def check_draw(label, slot, entry, success, fallback, **args):
     write(0x80137E64, 'I', display)
@@ -86,11 +99,14 @@ def check_draw(label, slot, entry, success, fallback, **args):
 
 
 for slot in range(4):
-    face = (slot if slot < 2 else slot ^ 1) + 1
+    face = (1, 4, 3, 2)[slot]
     write(player + 0x1C4, 'I', slot)
     write(player + 0x49C + 0x2C, 'B', 0)
     check_draw('player with cockpit face hidden', slot, 0x80053658, 0x80053F6C, 0x80053660,
                a0=player + 0x49C, ra=0x80053F6C)
+    execute(0x8005379C, 0x80053918, v0=0)
+    execute(0x8005379C, 0x800537A4, v0=1)
+    assert register('v0') == face
     write(player + 0x49C + 0x2C, 'B', face)
     check_draw('title fighter', slot, 0x80053658, stop, 0x80053660, a0=player + 0x49C)
     write(actor + 2, 'H', 195)
@@ -150,7 +166,7 @@ for slot, table in enumerate(paint_tables):
         assert word(actor) == expected, f'Slot {slot+1} limb {source:#x} drew {word(actor):#x}, expected {expected:#x}'
     print(f'PASS animated Wolfen wings, damaged wings, Story hull/turret, Versus tank for slot {slot}')
 execute(0x8002DC00, stop)
-assert int(gdb.parse_and_eval('$t0')) & 0xffffffff == (roots[3] or word(paint_tables[3] + 20))
+assert int(gdb.parse_and_eval('$t0')) & 0xffffffff == (roots[2] or word(paint_tables[2] + 20))
 print('PASS Titania captive fighter')
 
 

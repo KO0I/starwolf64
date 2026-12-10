@@ -256,6 +256,8 @@ try {
   assert.deepEqual(report.options.campaigns,['original','custom','reverse']);assert.equal(report.options.pilots.length,4);
   for(const choices of report.options.pilots)assert.deepEqual(choices,Object.keys(pilots));
   assert.deepEqual((await ui()).pilots,defaultPilots);
+  const roleLabels=await value(`[...document.querySelectorAll('#pilots label')].map(label=>label.firstChild.textContent)`);
+  assert.deepEqual(roleLabels,["Pilot 1 · Fox's role","Pilot 2 · Peppy's role","Pilot 3 · Slippy's role","Pilot 4 · Falco's role"]);
   for(const campaign of ['custom','reverse','original']){
     await choose('#campaign',campaign);assert.deepEqual((await ui()).pilots,defaultPilots);
   }
@@ -359,9 +361,9 @@ try {
         await press(0x1000,next=>next.game.titleCutscene===0,'skip to the title roster');
       const title=await value(snapshot());
       await wait(snapshot(),next=>next.game.frames>=title.game.frames+45,'roster input unlock');
-      await press(0x0100,next=>next.roster.selected===2,'select the third pilot');
-      await press(0x0800,next=>next.roster.pilots[2]===pilots.katt,'change Bill to Katt');
-      const played={campaign,pilots:['bill','bill','katt','bill']};
+      await press(0x0100,next=>next.roster.selected===1,'select the Peppy role on the title screen');
+      await press(0x0800,next=>next.roster.pilots[1]===pilots.katt,'change Bill to Katt');
+      const played={campaign,pilots:['bill','katt','bill','bill']};
       const files=unzip(await download('#game-download','in-game-roster','.zip'));
       assert.deepEqual(parse(files.get('prepared-assets.json')).selection,played,'Toolbar download lost the in-game pilot change');
       assert.deepEqual((await ui()).pilots,played.pilots,'Setup lost the in-game pilot change');
@@ -371,7 +373,7 @@ try {
       await value('document.querySelector("#play").click()',true);
       const restored=await wait(snapshot(),next=>next?.roster?.ready&&next.game.frames>=40,'reopen title-edited crew');
       assert.deepEqual(restored.roster.pilots,played.pilots.map(key=>pilots[key]));
-      assert.deepEqual(restored.roster.hues,[0,1,0,2]);
+      assert.deepEqual(restored.roster.hues,[0,0,1,2]);
       report.playedDownload=played;
     }
   }

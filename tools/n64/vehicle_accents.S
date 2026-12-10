@@ -93,9 +93,20 @@ PlayerRole:
     b       saveFace
      li     $t6, 1
 
+.org 0x150
+TitleRow:
+    /* Byte offsets of Fox,Peppy,Slippy,Falco in retail sTeamAnim. */
+    li      $t3, 0x0c241800
+    sll     $t4, $s3, 3
+    srlv    $t3, $t3, $t4
+    andi    $t3, $t3, 255
+    jr      $ra
+     addu   $t3, $s2, $t3
+
 .org 0x180
 ActivatePaint:
     li      $t5, 0x8002dc80
+    sw      $t8, 60($t5)            /* one-based owner, zero for an unassigned actor */
     addiu   $t6, $t5, 60
 copy:
     lw      $t8, 0($t4)
@@ -165,7 +176,7 @@ CapturedFighter:
     lw      $t6, -0x1cc4($t7)
     beqz    $t6, captiveStock
      nop
-    li      $t7, 0x807ec000         /* fourth roster model */
+    li      $t7, 0x807d8000         /* Slippy is the third controller's model */
     lw      $t6, 16($t7)
     bnez    $t6, captiveDone
      nop
@@ -177,3 +188,24 @@ captiveStock:
 captiveDone:
     jr      $ra
      move   $t0, $t6
+
+.org 0x300
+SelectedHead:
+    /* Preserve the original cockpit visibility decision, including its forced
+       draw path. A controller's face can be visible even when retail requests Fox. */
+    beqz    $v0, hiddenHead
+     lui    $a0, 0x8014
+    lui     $t0, 0x8003
+    lw      $t0, -0x2344($t0)
+    beqz    $t0, visibleHead
+     andi   $t1, $t0, 1
+    bnez    $t1, visibleHead
+     move   $v0, $t0
+    li      $t1, 6                  /* one-based Falco and Peppy exchange 2 and 4 */
+    subu    $v0, $t1, $t0
+visibleHead:
+    j       0x800537a4
+     nop
+hiddenHead:
+    j       0x80053918
+     nop

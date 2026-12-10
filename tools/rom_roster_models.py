@@ -8,7 +8,7 @@ from build_wolfen import COCKPIT_HEAD_PATCHES, commands, crc64, manifest
 from landmaster_assets import segment
 from vitzy_cockpit import MOUNT
 from comptool import calculate_crcs
-from rom_roster import DEFAULT, PILOTS
+from rom_roster import ART_PILOTS, DEFAULT, MARK_SLOT, PILOTS, STORY_ROLE
 from rom_roster_dialogue import TEXT_ROM, TEXT_RAM
 from vehicle_accents import tint_texture
 from vehicle_accents_rom import ACCENT_ROM, TABLES, install_vehicle_accents, patch_formations
@@ -20,6 +20,50 @@ STRIDE = 0x14000
 SELECTION = 0x2000000 - 32
 HOOK = 0x598E8
 LOADER = 0x2EE00
+
+
+def upgrade_prepared_roles(rom, report):
+    """Upgrade a complete v1 standalone cartridge whose descriptor mixed story roles and controllers."""
+    target = bytearray(rom)
+    for name, start, capacity, old_hash in (
+            ('vehicle_accents', 0x2E540, 0x340, '171db133526b708b3a5140f21b474462155b0ed990e75385c875b8ecbd69b7cc'),
+            ('roster_ships', 0x2E9C0, 0x280, '16dfcceb523277aa3204e72a3cffae480784f1e283e6486cc6ab2ee0d95f2ed8'),
+            ('roster_loader', LOADER, 320, '57f1d1b05e150e75bf4aa658fb43849436a5ebcdc963779412cd893e70b8149a')):
+        code = (ROOT / 'tools/n64' / (name + '.bin')).read_bytes()
+        if len(code) > capacity or sha256(rom[start:start + capacity]).hexdigest() != old_hash:
+            raise ValueError('Unknown prepared cartridge routine ' + name)
+        target[start:start + len(code)] = code
+    from vehicle_accents_rom import patch_cockpit_face
+    patch_cockpit_face(target)
+
+    symbols = report['campaign_symbols']
+    module = report['campaign_rom'] - report['campaign_ram']
+    marker = module + symbols['crewSlot.0']
+    if struct.unpack_from('>4I', rom, marker) != (0, 1, 3, 2):
+        raise ValueError('Unexpected prepared cartridge marker order')
+    struct.pack_into('>4I', target, marker, *MARK_SLOT)
+
+    slots = [[], [], [], []]
+    for index, rows in enumerate(report['roster_slots']):
+        # Co-op IDs, colors and model DMA destinations have always been per controller.
+        controller_rows = {module + symbols['gCoopPilotIds'] + index,
+                           module + symbols['gCoopPilotColors'] + 3 * index, SELECTION + 8 * index}
+        for row in rows:
+            offset, size = row['offset'], row['size']
+            slot = index if offset in controller_rows else STORY_ROLE.index(index)
+            if 'defaultSource' in row:
+                row = {**row, 'defaultSourcePilots': ART_PILOTS}
+                source = row['defaultSource']
+            else:
+                source = row['sources'][DEFAULT[slot]][0]
+            width = row.get('rowBytes', size)
+            stride = row.get('stride', width)
+            for y in range(size // width):
+                start = offset + y * stride
+                target[start:start + width] = rom[source + y * width:source + (y + 1) * width]
+            slots[slot].append(row)
+    struct.pack_into('>II', target, 0x10, *calculate_crcs(target))
+    return target, slots
 
 
 class Model:

@@ -117,35 +117,37 @@ static int checkFormations(void) {
 int main(void) {
     CHECK(checkFormations() == 0);
     static const int defaults[] = {0, 2, 3, 1};
+    static const int roles[] = {TEAM_FOX, TEAM_PEPPY, TEAM_SLIPPY, TEAM_FALCO};
     static const char* names[] = {"WOLF", "KRYSTAL", "KAMI", "PANTHER"};
     static const int offsets[] = {0, 24, 48, 72};
     missingSlots = 15;
     for (int i = 0; i < 4; ++i) {
-        CHECK(CrewRoster_Pilot(i) == defaults[i] && CrewRoster_Hue(i) == 0);
-        CHECK(!strcmp(CrewRoster_Name(i), names[i]));
+        CHECK(CrewRoster_SelectionSlot(roles[i]) == i);
+        CHECK(CrewRoster_Pilot(roles[i]) == defaults[i] && CrewRoster_Hue(roles[i]) == 0);
+        CHECK(!strcmp(CrewRoster_Name(roles[i]), names[i]));
     }
-    CHECK(CrewRoster_DrawGroup(CREW_PORTRAIT_PROLOGUE, 0, 0, 24, 52, offsets) && groupPanels == 4);
-    CrewRoster_Portrait(RCID_FALCO); CHECK(!strcmp(requested, "roster/krystal/v0/portrait"));
-    CrewRoster_Portrait(RCID_PEPPY); CHECK(!strcmp(requested, "roster/kami/v0/portrait"));
-    CrewRoster_Portrait(RCID_SLIPPY); CHECK(!strcmp(requested, "roster/panther/v0/portrait"));
+    CHECK(!CrewRoster_DrawGroup(CREW_PORTRAIT_PROLOGUE, 0, 0, 24, 52, offsets) && groupPanels == 0);
+    CrewRoster_Portrait(RCID_FALCO); CHECK(!strcmp(requested, "roster/panther/v0/portrait"));
+    CrewRoster_Portrait(RCID_PEPPY); CHECK(!strcmp(requested, "roster/krystal/v0/portrait"));
+    CrewRoster_Portrait(RCID_SLIPPY); CHECK(!strcmp(requested, "roster/kami/v0/portrait"));
     missingSlots = 4;
     values[0] = values[3] = CREW_PILOT_VITZY;
     values[1] = 99;
-    CHECK(CrewRoster_Pilot(1) == 2 && CrewRoster_Pilot(2) == 3);
-    CHECK(CrewRoster_Pilot(3) == CREW_PILOT_VITZY && CrewRoster_Hue(3) == 1);
+    CHECK(CrewRoster_Pilot(TEAM_PEPPY) == 2 && CrewRoster_Pilot(TEAM_SLIPPY) == 3);
+    CHECK(CrewRoster_Pilot(TEAM_FALCO) == CREW_PILOT_VITZY && CrewRoster_Hue(TEAM_FALCO) == 1);
     missingSlots = 0;
     static const char hull[] = "__OTR__ast_arwing/aAwBodyDL";
     for(int i=0;i<4;i++) values[i]=i;
-    for(int i=0;i<4;i++){CHECK(CrewRoster_Pilot(i)==i);CHECK(CrewRoster_Hue(i)==0);}
-    CHECK(!CrewRoster_DrawGroup(CREW_PORTRAIT_PROLOGUE, 0, 0, 24, 52, offsets) && groupPanels == 4);
+    for(int i=0;i<4;i++){CHECK(CrewRoster_Pilot(roles[i])==i);CHECK(CrewRoster_Hue(roles[i])==0);}
+    CHECK(CrewRoster_DrawGroup(CREW_PORTRAIT_PROLOGUE, 0, 0, 24, 52, offsets) && groupPanels == 4);
     for(int n=0;n<10000;n++) {
         int v=n;
         for(int i=0;i<4;i++){values[i]=v%CREW_ROSTER_PILOTS;v/=CREW_ROSTER_PILOTS;}
         for(int i=0;i<4;i++) {
             int count=0;for(int j=0;j<i;j++)count+=values[j]==values[i];
-            CHECK(CrewRoster_Hue(i)==count);
+            CHECK(CrewRoster_Hue(roles[i])==count && CrewRoster_Pilot(roles[i])==values[i]);
             requested[0] = 0;
-            Gfx* dl = CrewRoster_VehicleDL(i, hull);
+            Gfx* dl = CrewRoster_VehicleDL(roles[i], hull);
             if (count) {
                 char expected[96];
                 snprintf(expected, sizeof(expected), "vehicles/v%d/ast_arwing/aAwBodyDL", count);
@@ -153,7 +155,7 @@ int main(void) {
             } else {
                 CHECK(dl == (Gfx*)hull && !requested[0]);
             }
-            for(int j=0;j<i;j++)if(values[j]==values[i])CHECK(CrewRoster_Hue(j)!=CrewRoster_Hue(i));
+            for(int j=0;j<i;j++)if(values[j]==values[i])CHECK(CrewRoster_Hue(roles[j])!=CrewRoster_Hue(roles[i]));
         }
     }
     for(int i=0;i<4;i++)values[i]=i;
@@ -162,14 +164,14 @@ int main(void) {
     values[0]=CREW_PILOT_VITZY;CHECK(CrewRoster_Cycle(0,1)==0);CHECK(CrewRoster_Cycle(0,-1)==CREW_PILOT_VITZY);CHECK(saves==2);
     values[0]=0;
     sRosterSelection=-1;pads[0].button=U_JPAD;CHECK(!Title_Roster_Input());CHECK(values[0]==0);
-    pads[0].button=R_JPAD;CHECK(Title_Roster_Input());CHECK(sRosterSelection==TEAM_PEPPY);
-    pads[0].button=U_JPAD;CHECK(Title_Roster_Input());CHECK(values[2]==3);
-    pads[0].button=R_JPAD;Title_Roster_Input();CHECK(sRosterSelection==TEAM_SLIPPY);
-    Title_Roster_Input();CHECK(sRosterSelection==TEAM_FOX);
-    Title_Roster_Input();CHECK(sRosterSelection==TEAM_FALCO);
-    Title_Roster_Input();CHECK(sRosterSelection==TEAM_PEPPY);
-    pads[0].button=L_JPAD;Title_Roster_Input();CHECK(sRosterSelection==TEAM_FALCO);
-    pads[0].button=B_BUTTON;CHECK(!Title_Roster_Input());CHECK(sRosterSelection==-1);CHECK(values[2]==3);
+    pads[0].button=R_JPAD;CHECK(Title_Roster_Input());CHECK(sRosterSelection==1);
+    pads[0].button=U_JPAD;CHECK(Title_Roster_Input());CHECK(values[1]==2);
+    pads[0].button=R_JPAD;Title_Roster_Input();CHECK(sRosterSelection==2);
+    Title_Roster_Input();CHECK(sRosterSelection==0);
+    Title_Roster_Input();CHECK(sRosterSelection==3);
+    Title_Roster_Input();CHECK(sRosterSelection==1);
+    pads[0].button=L_JPAD;Title_Roster_Input();CHECK(sRosterSelection==3);
+    pads[0].button=B_BUTTON;CHECK(!Title_Roster_Input());CHECK(sRosterSelection==-1);CHECK(values[1]==2);
     gControllerLock=1;pads[0].button=R_JPAD;CHECK(!Title_Roster_Input());CHECK(sRosterSelection==-1);
     gControllerLock=0;sLevelStartState=1;CHECK(!Title_Roster_Input());CHECK(sRosterSelection==-1);
     sLevelStartState=0;
@@ -180,10 +182,9 @@ int main(void) {
         {RCID_SLIPPY,RCID_SLIPPY_RED,-1}
     };
     static const char* pilots[] = {"wolf", "panther", "krystal", "kami", "leon", "andrew", "pigma", "bill", "katt", "vitzy"};
-    static const int panelSlots[] = {0, 2, 3, 1};
     for (int i=0; i<4; ++i) {
-        gVersusMode = true; CHECK(CrewRoster_PlayerSlot(i) == panelSlots[i]);
-        gVersusMode = false; CHECK(CrewRoster_PlayerSlot(i) == i);
+        gVersusMode = true; CHECK(CrewRoster_PlayerSlot(i) == roles[i]);
+        gVersusMode = false; CHECK(CrewRoster_PlayerSlot(i) == roles[i]);
     }
     Actor actor = {0};
     actor.obj.id = OBJ_ACTOR_CUTSCENE;
@@ -198,14 +199,15 @@ int main(void) {
     for(int pilot=0;pilot<CREW_ROSTER_PILOTS;pilot++) for(int slot=0;slot<4;slot++) {
         for(int i=0;i<4;i++) values[i]=(pilot+1)%CREW_ROSTER_PILOTS;
         values[slot]=pilot;
-        CHECK(CrewRoster_StatusSlot(slot)==panelSlots[slot]);
+        int role = roles[slot];
+        CHECK(CrewRoster_StatusSlot(slot)==role);
         for(int frame=0;frame<ARRAY_COUNT(frames);frame++) {
             snprintf(expected,sizeof(expected),"roster/%s/v0/%s",pilots[pilot],frames[frame]);
-            CrewRoster_SlotPortrait(slot,frame,NULL);
+            CrewRoster_SlotPortrait(role,frame,NULL);
             CHECK(!strcmp(requested,expected));
             if(frame>1) continue;
-            for(int id=0;id<3;id++) if(radioIds[slot][id]>=0) {
-                CrewRoster_Portrait(radioIds[slot][id]+frame);
+            for(int id=0;id<3;id++) if(radioIds[role][id]>=0) {
+                CrewRoster_Portrait(radioIds[role][id]+frame);
                 CHECK(!strcmp(requested,expected));
             }
         }
@@ -213,18 +215,18 @@ int main(void) {
     u16 fallback;
     missResource=true;
     values[0]=values[1]=CREW_PILOT_KATT;
-    CHECK(CrewRoster_VehicleDL(1, hull)==(Gfx*)hull);
+    CHECK(CrewRoster_VehicleDL(TEAM_PEPPY, hull)==(Gfx*)hull);
     CHECK(CrewRoster_VehicleDL(-1, hull)==(Gfx*)hull);
     CHECK(CrewRoster_SlotPortrait(0,CREW_PORTRAIT_STATUS,&fallback)==&fallback);
     missResource=false;
     // Repeated pilots keep their established alternate hue resources.
     for(int i=0;i<4;i++)values[i]=2;
     CrewRoster_Portrait(RCID_FOX);CHECK(!strcmp(requested,"roster/krystal/v0/portrait"));
-    CrewRoster_Portrait(RCID_FALCO+1);CHECK(!strcmp(requested,"roster/krystal/v1/portrait-open"));
+    CrewRoster_Portrait(RCID_FALCO+1);CHECK(!strcmp(requested,"roster/krystal/v3/portrait-open"));
     for(int i=0;i<4;i++)values[i]=4;
-    CrewRoster_Head(2);CHECK(!strcmp(requested,"roster/leon/v3/head"));
+    CrewRoster_Head(2);CHECK(!strcmp(requested,"roster/leon/v2/head"));
     CHECK(CrewRoster_Head(-1)==NULL);CHECK(CrewRoster_Head(4)==NULL);
-    CrewRoster_Portrait(RCID_PEPPY_RED+1);CHECK(!strcmp(requested,"roster/leon/v2/portrait-open"));
+    CrewRoster_Portrait(RCID_PEPPY_RED+1);CHECK(!strcmp(requested,"roster/leon/v1/portrait-open"));
     CrewRoster_Portrait(RCID_FOX_RED);CHECK(!strcmp(requested,"roster/leon/v0/portrait"));
     CHECK(CrewRoster_Portrait(RCID_ANDROSS)==NULL);
     puts("PASS: 10000 rosters, vehicle paint, hidden cockpit ownership, versus pilot order, D-pad selection, portrait and radio frames");

@@ -641,6 +641,11 @@ bool Display_ArwingWingsOverrideLimbDraw(s32 limbIndex, Gfx** gfxPtr, Vec3f* pos
     return false;
 }
 
+static ActorCSTeamFace Display_CrewFace(int role) {
+    static const ActorCSTeamFace faces[CREW_ROSTER_SLOTS] = { FACE_FOX, FACE_FALCO, FACE_PEPPY, FACE_SLIPPY };
+    return faces[role];
+}
+
 // Vitzy's transparent glass must draw after the opaque pilot in the selected fighter.
 bool CrewRoster_DrawShip(int slot) {
     if (slot < 0 || slot >= CREW_ROSTER_SLOTS) {
@@ -657,8 +662,7 @@ bool CrewRoster_DrawShip(int slot) {
     Matrix_SetGfxMtx(&gMasterDisp);
     gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, hull));
     if (pilot == CREW_PILOT_VITZY) {
-        int face = slot >= 2 ? (slot ^ 1) : slot;
-        Gfx* head = CrewRoster_Head(face);
+        Gfx* head = CrewRoster_Head(Display_CrewFace(slot) - FACE_FOX);
         Matrix_Push(&gGfxMatrix);
         Matrix_Translate(gGfxMatrix, 0.0f, VITZY_SEAT_Y, VITZY_SEAT_Z, MTXF_APPLY);
         Matrix_Scale(gGfxMatrix, 1.0f / 70.925f, 1.0f / 70.925f, 1.0f / 70.925f, MTXF_APPLY);
@@ -712,6 +716,9 @@ void Display_ArwingWingsForSlot(ArwingInfo* arwing, int slot) {
     drawFace = vitzy && !CrewRoster_Ready() ? 3 : arwing->drawFace;
     if (D_display_800CA220 != 0) {
         drawFace = true;
+    }
+    if (drawFace != FACE_NONE && slot >= 0 && Coop_Enabled()) {
+        drawFace = Display_CrewFace(slot);
     }
 
     // @port: Tag the transform.
@@ -2170,8 +2177,9 @@ void Display_Update(void) {
         for (i = 0; i < gCamCount; ++i) {
             if (i == gPlayerNum || !Coop_DrawView(i)) continue;
             Vec3f pos = { gPlayer[i].pos.x, gPlayer[i].pos.y, gPlayer[i].trueZpos + gPathProgress };
-            int pilot = CrewRoster_Pilot(i);
-            int mark = pilot < 4 && !CrewRoster_Hue(i) ? badge[pilot] : i;
+            int role = CrewRoster_PlayerSlot(i);
+            int pilot = CrewRoster_Pilot(role);
+            int mark = pilot < 4 && !CrewRoster_Hue(role) ? badge[pilot] : i;
             Matrix_MultVec3f(gGfxMatrix, &pos, &gTeamArrowsViewPos[mark]);
         }
     }
