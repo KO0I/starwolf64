@@ -14,8 +14,11 @@ from wolf_dialogue import RADIO_BASE
 from wolf_identity import CARDS
 
 DEFAULT = ('wolf', 'krystal', 'kami', 'panther')
-# These names identify the four roles in the original art and scripted captions.
+# The title, radio, and portrait arrays are ordered Fox, Falco, Peppy, Slippy.
+SLOT_ROLES = ('fox', 'peppy', 'slippy', 'falco')
+STORY_ROLE = (0, 2, 3, 1)
 AUTHORED_CREW = ('wolf', 'panther', 'krystal', 'kami')
+ART_PILOTS = tuple(AUTHORED_CREW[role] for role in STORY_ROLE)
 COLORS = ((255, 30, 0), (255, 220, 0), (90, 90, 255), (0, 220, 160),
           (154, 185, 88), (204, 147, 233), (239, 155, 101), (101, 181, 121), (230, 143, 185), (231, 128, 208))
 COMMON = (0x50E0, 0x32A0, 0xBAC0, 0xD900)
@@ -23,7 +26,7 @@ VERSUS = (0x8EE0, 0x70A0, 0xAD20, 0xCB60)
 STATUS = (None, 0x32440, 0x32A60, 0x44180)
 LABELS = (0x10CC, 0x10D4, 0x10DC, 0x617C)
 FRAME = 44 * 44 * 2
-MARK_SLOT = (0, 1, 3, 2)
+MARK_SLOT = (0, 3, 2, 1)
 
 
 def texture_text(name, width, height, colors=None):
@@ -163,11 +166,7 @@ def prepare_identity(rom, resources, report=None):
         original = b''.join(rom[row:row + row_bytes] for row in range(offset, offset + height * stride, stride))
         sources = {name: [store(portrait(name, hue, kind)) for hue in range(4)] for name in PILOTS}
         slots[slot].append(dict(offset=offset, size=row_bytes * height, rowBytes=row_bytes, stride=stride,
-                                sources=sources, defaultSource=store(original), defaultSourcePilots=AUTHORED_CREW))
-        source = sources[DEFAULT[slot]][0]
-        for y in range(height):
-            row = offset + y * stride
-            target[row:row + row_bytes] = target[source + y * row_bytes:source + (y + 1) * row_bytes]
+                                sources=sources, defaultSource=store(original), defaultSourcePilots=ART_PILOTS))
 
     radio = segments['ast_radio'][0]
     if (rom[radio + 0x10CC:radio + 0x10D9] != b'WOLF\0PANTHER\0'
@@ -192,16 +191,16 @@ def prepare_identity(rom, resources, report=None):
             raise ValueError('Unexpected versus label table')
         struct.pack_into('>II', target, instruction, *load_pair(address))
         struct.pack_into('>I', target, table, address)
-        record(slot, radio + LABELS[slot], 8, lambda name, hue: name.upper().encode().ljust(8, b'\0'))
+        record(STORY_ROLE.index(slot), radio + LABELS[slot], 8, lambda name, hue: name.upper().encode().ljust(8, b'\0'))
 
-    for slot in range(4):
-        for stem, offset in [('ast_common', COMMON[slot]), ('ast_vs_menu', VERSUS[slot])] + (
+    for slot, role in enumerate(STORY_ROLE):
+        for stem, offset in [('ast_common', COMMON[role]), ('ast_vs_menu', VERSUS[role])] + (
                 [('ast_common', 0x6F20)] if slot == 0 else []):
             for index, kind in enumerate(('portrait', 'portrait-open')):
                 record(slot, at(stem, offset + index * FRAME, FRAME), FRAME,
                        lambda name, hue: portrait(name, hue, kind))
         if slot:
-            record(slot, at('ast_map', STATUS[slot], 1568), 1568,
+            record(slot, at('ast_map', STATUS[role], 1568), 1568,
                    lambda name, hue: portrait(name, hue, 'status'))
         else:
             for kind, offset in (('briefing', 0x44820), ('briefing-mouth', 0x46CD0)):
@@ -209,13 +208,13 @@ def prepare_identity(rom, resources, report=None):
                 record(slot, at('ast_map', offset, w * h * 2), w * h * 2,
                        lambda name, hue: portrait(name, hue, kind))
 
-        group_portrait(slot, 'prologue', 'ast_map', 0x3CC80, 96, slot * 24, 0)
-        group_portrait(slot, 'expert', 'ast_ending_expert', 0, 316, slot * 79, 80)
-        group_portrait(slot, 'invoice', 'ast_option', 0xE170, 188, (0, 16, 128, 144)[slot], 13)
+        group_portrait(slot, 'prologue', 'ast_map', 0x3CC80, 96, role * 24, 0)
+        group_portrait(slot, 'expert', 'ast_ending_expert', 0, 316, role * 79, 80)
+        group_portrait(slot, 'invoice', 'ast_option', 0xE170, 188, (0, 16, 128, 144)[role], 13)
         if slot == 0:
             group_portrait(slot, 'signature', 'ast_option', 0xE170, 188, 10, 31)
 
-    install_namecards(rom, AUTHORED_CREW, lambda stem: segments[stem][0], record)
+    install_namecards(rom, ART_PILOTS, lambda stem: segments[stem][0], record)
 
     for slot, entry in enumerate(MARK_SLOT):
         pointer, = struct.unpack_from('>I', rom, MARK_TABLE_OFFSET + entry * 4)
@@ -266,6 +265,8 @@ def prepare_identity(rom, resources, report=None):
             record(slot, ids + slot, 1, lambda name, hue: bytes([DEFAULT.index(name) if name in DEFAULT else PILOTS.index(name)]))
             record(slot, colors + slot * 3, 3, color_for)
 
-    install_dialogue(target, radio, slots, store, DEFAULT)
+    # The message parser returns the role of the name in the authored script.
+    role_slots = [STORY_ROLE.index(role) for role in range(4)]
+    install_dialogue(target, radio, [slots[s] for s in role_slots], store, [DEFAULT[s] for s in role_slots])
     struct.pack_into('>II', target, 0x10, *calculate_crcs(target))
     return target, slots

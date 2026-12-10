@@ -42,16 +42,17 @@ next:
     lw      $a2, 4($s0)
     jal     0x800033e0              /* Lib_DmaRead */
      move   $a1, $s1
-    lw      $t0, 0($s1)
+    jal     0x8002da90              /* retail title row for this controller */
+     lw     $t0, 0($s1)
     lw      $t1, 4($s1)
     lw      $t2, 8($s1)
-    sw      $t0, 0($s2)
-    sw      $t1, 4($s2)
-    sw      $t2, 8($s2)
+    sw      $t0, 0($t3)
+    sw      $t1, 4($t3)
+    sw      $t2, 8($t3)
     lw      $t0, 12($s1)
     /* Faces are stored in Fox, Falco, Slippy, Peppy order. */
-    sltiu   $t1, $s3, 2
-    xori    $t1, $t1, 1
+    andi    $t1, $s3, 1
+    sll     $t1, $t1, 1
     xor     $t1, $t1, $s3
     sll     $t1, $t1, 2
     li      $t2, 0x800ca26c
@@ -59,7 +60,6 @@ next:
     sw      $t0, 0($t1)
     sw      $t0, 16($t1)
     addiu   $s3, $s3, 1
-    addiu   $s2, $s2, 12
     addiu   $s0, $s0, 8
     li      $t2, 0x14000
     addu    $s1, $s1, $t2

@@ -195,16 +195,17 @@ static bool Title_Roster_Input(void) {
         return false;
     }
     for (s32 i = 0; i < 4; i++) {
-        if (order[i] == sRosterSelection) position = i;
+        if (CrewRoster_SelectionSlot(order[i]) == sRosterSelection) position = i;
     }
     if (pressed & (L_JPAD | R_JPAD)) {
         if (sRosterSelection < 0) position = pressed & R_JPAD ? 0 : 3;
         else position = (position + (pressed & R_JPAD ? 1 : 3)) % 4;
-        sRosterSelection = order[position];
+        sRosterSelection = CrewRoster_SelectionSlot(order[position]);
         AUDIO_PLAY_SFX(NA_SE_CURSOR, gDefaultSfxSource, 4);
     } else if (sRosterSelection >= 0 && (pressed & (U_JPAD | D_JPAD))) {
-        CrewRoster_Cycle(sRosterSelection, pressed & U_JPAD ? 1 : -1);
-        sTitleTeam[sRosterSelection].frameCount = 0;
+        int role = CrewRoster_PlayerSlot(sRosterSelection);
+        CrewRoster_Cycle(role, pressed & U_JPAD ? 1 : -1);
+        sTitleTeam[role].frameCount = 0;
         AUDIO_PLAY_SFX(NA_SE_CURSOR, gDefaultSfxSource, 4);
     }
     if (sRosterSelection >= 0 && (pressed & (B_BUTTON | START_BUTTON | A_BUTTON))) {
@@ -225,7 +226,7 @@ static void Title_Roster_Label(void) {
     RCP_SetupDL(&gMasterDisp, SETUPDL_83_OPTIONAL);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 100, 235, 255, 255);
     if (sRosterSelection >= 0) {
-        snprintf(label, sizeof(label), "%s  /  SLOT %d", CrewRoster_Name(sRosterSelection), sRosterSelection + 1);
+        snprintf(label, sizeof(label), "%s  /  SLOT %d", CrewRoster_Name(CrewRoster_PlayerSlot(sRosterSelection)), sRosterSelection + 1);
         Graphics_DisplaySmallText(104, 222, 0.8f, 0.8f, label);
         Graphics_DisplaySmallText(64, 234, 0.65f, 0.65f, "LEFT/RIGHT SLOT  UP/DOWN PILOT  B DONE");
     } else {
@@ -2860,7 +2861,7 @@ void Title_Team_Draw(TitleTeam teamIdx) {
     Animation_DrawSkeleton(1, sTeamAnim[teamIdx].skeleton, sCharFrameTable[teamIdx], Title_Team_OverrideLimbDraw, NULL,
                            &teamIdx, &gIdentityMatrix);
     }
-    if (sCutsceneState == TITLE_SCREEN && sRosterSelection == teamIdx) {
+    if (sCutsceneState == TITLE_SCREEN && sRosterSelection == CrewRoster_SelectionSlot(teamIdx)) {
         Title_Roster_ProjectArrow();
     }
 

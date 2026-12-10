@@ -75,6 +75,7 @@ def prepare_original_cartridge(root, target, source, report):
 def files(root, original_rom=None, reverse_rom=None):
     sys.path.insert(0, str(root / 'tools'))
     from rom_patch import create_patch
+    from rom_roster import SLOT_ROLES
     coop_rom = root / 'build/rom/starwolf64-original-coop.z64'
     original_rom = Path(original_rom) if original_rom else (
         coop_rom if coop_rom.is_file() else root / 'browser/wolfen.z64')
@@ -125,13 +126,19 @@ def files(root, original_rom=None, reverse_rom=None):
             modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)
         if campaign == 'original':
             if report and 'roster_slots' in report:
-                slots = report['roster_slots']
+                if 'roster_slot_order' not in report:
+                    from rom_roster_models import upgrade_prepared_roles
+                    target, slots = upgrade_prepared_roles(target, report)
+                elif tuple(report['roster_slot_order']) == SLOT_ROLES:
+                    slots = report['roster_slots']
+                else:
+                    raise ValueError('Unknown cartridge crew role order')
             else:
                 target, slots = prepare_original_cartridge(root, target, source, report)
             modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)
         patch_path = f'rom/{campaign}.patch.json'
         patch = create_patch(source, target)
         payloads[patch_path] = patch
-        choices[campaign] = {'patch': patch_path, 'target': json.loads(patch)['target'],
+        choices[campaign] = {'patch': patch_path, 'target': json.loads(patch)['target'], 'rosterSlotOrder': SLOT_ROLES,
                              'pilotPreset': descriptor, **modes}
     return payloads, choices

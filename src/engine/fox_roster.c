@@ -15,20 +15,32 @@ static const int sDefaultCrew[CREW_ROSTER_SLOTS] = {
     CREW_PILOT_WOLF, CREW_PILOT_KRYSTAL, CREW_PILOT_KAMI, CREW_PILOT_PANTHER
 };
 
-int CrewRoster_Pilot(int slot) {
+// Runtime role IDs follow the authored Fox, Falco, Peppy, Slippy assets.
+// Player preferences and controllers follow Fox, Peppy, Slippy, Falco.
+int CrewRoster_SelectionSlot(int role) {
+    static const int slots[] = { 0, 3, 1, 2 };
+    return slots[role];
+}
+
+static int CrewRoster_SelectedPilot(int slot) {
     int fallback = sDefaultCrew[slot];
     int pilot = CVarGetInteger(sSlotKeys[slot], fallback);
     return pilot >= 0 && pilot < CREW_ROSTER_PILOTS ? pilot : fallback;
 }
 
-int CrewRoster_Hue(int slot) {
+int CrewRoster_Pilot(int role) {
+    return CrewRoster_SelectedPilot(CrewRoster_SelectionSlot(role));
+}
+
+int CrewRoster_Hue(int role) {
     int hue = 0;
-    if (slot <= 0 || slot >= CREW_ROSTER_SLOTS) {
+    if (role <= 0 || role >= CREW_ROSTER_SLOTS) {
         return 0;
     }
-    int pilot = CrewRoster_Pilot(slot);
+    int slot = CrewRoster_SelectionSlot(role);
+    int pilot = CrewRoster_SelectedPilot(slot);
     for (int i = 0; i < slot; i++) {
-        hue += CrewRoster_Pilot(i) == pilot;
+        hue += CrewRoster_SelectedPilot(i) == pilot;
     }
     return hue;
 }
@@ -50,9 +62,9 @@ const char* CrewRoster_Name(int slot) {
     return sPilotNames[CrewRoster_Pilot(slot)];
 }
 
-int CrewRoster_Cycle(int slot, int direction) {
-    int pilot = (CrewRoster_Pilot(slot) + direction + CREW_ROSTER_PILOTS) % CREW_ROSTER_PILOTS;
-    CVarSetInteger(sSlotKeys[slot], pilot);
+int CrewRoster_Cycle(int role, int direction) {
+    int pilot = (CrewRoster_Pilot(role) + direction + CREW_ROSTER_PILOTS) % CREW_ROSTER_PILOTS;
+    CVarSetInteger(sSlotKeys[CrewRoster_SelectionSlot(role)], pilot);
     CVarSave();
     return pilot;
 }
@@ -121,7 +133,7 @@ int CrewRoster_StatusSlot(int index) {
 }
 
 int CrewRoster_PlayerSlot(int playerNum) {
-    return gVersusMode ? CrewRoster_StatusSlot(playerNum) : playerNum;
+    return CrewRoster_StatusSlot(playerNum);
 }
 
 u16* CrewRoster_SlotPortrait(int slot, CrewPortraitFrame frame, u16* fallback) {
@@ -179,8 +191,9 @@ u16* CrewRoster_Portrait(int character) {
 int Title_GetRosterSelection(void);
 void CrewRoster_GetStatus(double* state) {
     for (int i = 0; i < 4; i++) {
-        state[i] = CrewRoster_Pilot(i);
-        state[4 + i] = CrewRoster_Hue(i);
+        int role = CrewRoster_PlayerSlot(i);
+        state[i] = CrewRoster_Pilot(role);
+        state[4 + i] = CrewRoster_Hue(role);
     }
     state[8] = CrewRoster_Ready();
     state[9] = Title_GetRosterSelection();

@@ -23,6 +23,9 @@ export function campaignFor(id) {
 export function availablePilots(campaign) {
   return campaignFor(campaign).runtime==='emulator'?pilots.filter(p=>Number.isInteger(p.rom)):pilots;
 }
+export const crewRoles=['Fox','Peppy','Slippy','Falco'];
+const playerRoles=crewRoles.map(role=>role.toLowerCase());
+const legacyOriginalRoles=['fox','falco','peppy','slippy'];
 const defaultPilots=['wolf','krystal','kami','panther'];
 const originalCartridgePilots=['wolf','panther','krystal','kami'];
 
@@ -31,7 +34,7 @@ function samePilots(selected,roster) {
 }
 
 export function usesLegacyCartridgeRoster(selection) {
-  return samePilots(selection.pilots,originalCartridgePilots);
+  return samePilots(selection.pilots,defaultPilots);
 }
 
 export function defaultSelection(campaign='custom') {
@@ -51,7 +54,7 @@ export function nativeSettings(selection) {
 }
 export function restoreSiteSelection(saved) {
   const selection=validateSelection(saved);
-  if(saved.rosterVersion===undefined&&selection.campaign!=='reverse'&&usesLegacyCartridgeRoster(selection)) {
+  if(saved.rosterVersion===undefined&&selection.campaign!=='reverse'&&samePilots(selection.pilots,originalCartridgePilots)) {
     selection.pilots=[...defaultPilots];
   }
   return selection;
@@ -70,17 +73,24 @@ export function selectionHues(selection,runtime=campaignFor(selection.campaign).
     throw Error('No distinct pilot color available.');
   });
 }
-export function applyPilotPreset(bytes,descriptor,selection,slotWrites) {
+export function applyDownloadPreset(bytes,choice,selection) {
+  const roles=choice.rosterSlotOrder??(selection.campaign==='original'?legacyOriginalRoles:playerRoles);
+  return applyPilotPreset(bytes,choice.pilotPreset,selection,choice.rosterSlots,roles);
+}
+
+export function applyPilotPreset(bytes,descriptor,selection,slotWrites,roles=playerRoles) {
   validateSelection(selection);
   const result=bytes.slice();
   if(slotWrites) {
-    if(slotWrites.length!==4)throw Error('Invalid cartridge roster layout.');
+    if(slotWrites.length!==4||!Array.isArray(roles)||roles.length!==4||!playerRoles.every(role=>roles.includes(role)))
+      throw Error('Invalid cartridge roster layout.');
+    const assetPilots=roles.map(role=>selection.pilots[playerRoles.indexOf(role)]);
     // Older patches stored the original group artwork without labeling its pilot order.
     const legacyArt=selection.campaign==='reverse'?defaultPilots:originalCartridgePilots;
-    for(const [slot,pilot] of selection.pilots.entries()) {
-      const hue=selection.pilots.slice(0,slot).filter(previous=>previous===pilot).length;
+    for(const [slot,pilot] of assetPilots.entries()) {
+      const hue=assetPilots.slice(0,slot).filter(previous=>previous===pilot).length;
       for(const {offset,size,sources,defaultSource,defaultSourcePilots=legacyArt,rowBytes=size,stride=rowBytes} of slotWrites[slot]) {
-        const source=defaultSource!==undefined&&samePilots(selection.pilots,defaultSourcePilots)
+        const source=defaultSource!==undefined&&samePilots(assetPilots,defaultSourcePilots)
           ?defaultSource:sources[pilot]?.[hue];
         const end=offset+(size/rowBytes-1)*stride+rowBytes;
         if(!Number.isSafeInteger(source)||source<0||!Number.isSafeInteger(size)||size<=0||

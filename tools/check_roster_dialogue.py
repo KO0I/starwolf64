@@ -37,10 +37,12 @@ def browser_lines(archive, crew):
 
 
 def verify(mod, rom, crew):
+    # Message variants use the retail role order. The command line uses picker order.
+    fox, peppy, slippy, falco = crew
     with zipfile.ZipFile(mod) as archive:
-        lines = browser_lines(archive, crew)
-    checkins = {2020: f"{crew[1]} here. I'm fine.", 2030: f'This is {crew[2]}. All systems go.',
-                2040: f"{crew[3]} here. I'm OK."}
+        lines = browser_lines(archive, (fox, falco, peppy, slippy))
+    checkins = {2020: f"{falco} here. I'm fine.", 2030: f'This is {peppy}. All systems go.',
+                2040: f"{slippy} here. I'm OK."}
     for message_id, expected in checkins.items():
         visible = ''.join(GLYPHS.get(code, '') for code in lines[message_id])
         assert ' '.join(visible.split()) == expected, (message_id, visible)
@@ -76,6 +78,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mod', type=Path, required=True)
     parser.add_argument('--rom', type=Path, required=True)
-    parser.add_argument('--crew', required=True, nargs=4, type=str.title, choices=PILOT_NAMES)
+    parser.add_argument('--crew', required=True, nargs=4, type=str.title, choices=PILOT_NAMES,
+                        help='Selected pilots in Fox, Peppy, Slippy, Falco order')
     args = parser.parse_args()
     verify(args.mod, args.rom, args.crew)

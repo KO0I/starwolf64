@@ -68,7 +68,7 @@ export async function checkCrewRoster({call,value,sleep,output}) {
   const visited=[];
   for(let position=0;position<4;position++) {
     await pulse(0x0100);
-    state=await wait(s=>s.selected===[2,3,0,1][position]);
+    state=await wait(s=>s.selected===[1,2,0,3][position]);
     const slot=state.selected;
     visited.push(slot);
     for(let change=0;change<pilots.length;change++) {
@@ -81,7 +81,7 @@ export async function checkCrewRoster({call,value,sleep,output}) {
   assert(state.pilots.join(',')===original,'A full pilot cycle did not restore the original roster');
   for(let position=0;position<4;position++) {
     await pulse(0x0100);
-    state=await wait(s=>s.selected===[2,3,0,1][position]);
+    state=await wait(s=>s.selected===[1,2,0,3][position]);
     const slot=state.selected;
     while(state.pilots[slot]!==4) {
       const expected=(state.pilots[slot]+1)%pilots.length;
@@ -96,7 +96,7 @@ export async function checkCrewRoster({call,value,sleep,output}) {
   state=await wait(s=>s.selected===-1);
   assert(state.pilots.every(p=>p===4),'B discarded the selected roster');
   await pulse(0x0200);
-  await wait(s=>s.selected===1);
+  await wait(s=>s.selected===3);
   await pulse(0x4000);
   await wait(s=>s.selected===-1);
   assert(await value("localStorage.getItem('starship-roster-v2')")==='[4,4,4,4]','Roster was not saved to browser storage');

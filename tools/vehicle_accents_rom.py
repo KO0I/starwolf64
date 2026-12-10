@@ -193,3 +193,12 @@ def patch_draws(rom):
     if rom[offset:offset+8] != bytes.fromhex('00001025 8fbf0014'):
         raise ValueError('Unexpected Wolfen limb callback')
     struct.pack_into('>II', rom, offset, 0x08000000 | (0x2DB00 >> 2), 0)
+    patch_cockpit_face(rom)
+
+
+def patch_cockpit_face(rom):
+    # The skeleton has finished. Retail has decided whether the head is visible.
+    offset = 0x5379C + 0xC00
+    if rom[offset:offset+8] != bytes.fromhex('1040005e 3c048014'):
+        raise ValueError('Unexpected Wolfen cockpit face selection')
+    struct.pack_into('>II', rom, offset, 0x08000000 | (0x2DC40 >> 2), 0)

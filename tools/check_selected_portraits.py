@@ -26,9 +26,12 @@ def check(archive, rom, crew):
         'invoice': ('ast_option', 0xE170, 188, 'invoice_team.png'),
         'signature': ('ast_option', 0xE170, 188, 'invoice_team.png'),
     }
-    default = tuple(crew) == PILOTS[:4]
-    for slot, pilot in enumerate(crew):
-        hue = crew[:slot].count(pilot)
+    default = tuple(crew) == ('wolf', 'krystal', 'kami', 'panther')
+    # The picker lists Fox, Peppy, Slippy, Falco. The cartridge art is indexed
+    # by Fox, Falco, Peppy, Slippy, and duplicate hues follow picker order.
+    for player, slot in enumerate((0, 2, 3, 1)):
+        pilot = crew[player]
+        hue = crew[:player].count(pilot)
         prefix = f'roster/{pilot}/v{hue}/'
 
         def texture(kind):
