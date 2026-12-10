@@ -87,7 +87,7 @@ for ship in ('wolfen','vitzy'):
         assert len(caps)==1,'Missing rear cockpit cap'
         u=[caps[0][1][i]-caps[0][0][i] for i in range(3)]
         v=[caps[0][2][i]-caps[0][0][i] for i in range(3)]
-        assert u[2]*v[0]-u[0]*v[2]>0 and u[0]*v[1]-u[1]*v[0]<0,'Rear cockpit cap faces inward'
+        assert u[2]*v[0]-u[0]*v[2]>0 and u[0]*v[1]-u[1]*v[0]<0,'Rear cockpit cap faces inward' 
     raw_cache={}
     if ship=='wolfen':draw_raw(0x03009B60,matrices[0x9B60],raw_cache)
     for bone,limb in ((0x16660,13),(0x15D80,12)):

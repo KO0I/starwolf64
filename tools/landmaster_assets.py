@@ -4,6 +4,7 @@ import struct
 from build_wolfen import TABLE, manifest, mio0
 from comptool import calculate_crcs
 from landmaster_jets import VERSUS_SPRITE, green_sprite, patch_jet_colors
+from starwolf_insignia import starwolf_insignia
 
 # Only the hull, hatches and turret plates are painted. The two models have
 # separate UV maps; the Versus fighter replacements no longer use these plates.
@@ -14,6 +15,12 @@ ARMOR = {
 }
 BLUE = {'ast_landmaster': 'D_landmaster_30054A8', 'ast_versus': 'D_versus_300E880'}
 INSIGNIA_PANEL = 'D_landmaster_3003680'
+VERSUS_INSIGNIA_PANEL = 'D_versus_300E080'
+VERSUS_INSIGNIA_UVS = {
+    'ast_versus/ast_versus_seg3_vtx_10180': (0x10180, (512, 512, -1019), (496, 496, 0)),
+    'ast_versus/ast_versus_seg3_vtx_1F208': (0x1F208, (511, 231, 505, 251, 511, -95, 251),
+                                          (105, 52, 105, 57, 105, 18, 57)),
+}
 LIFE_PALETTE = 'aLandmasterLifeIconTLUT'
 
 
@@ -54,6 +61,32 @@ def paint(payload, blue):
     return bytes(out)
 
 
+def plate_livery(name, original, blue):
+    pixels = remove_insignia(original) if name == INSIGNIA_PANEL else original
+    painted = paint(pixels, blue)
+    if name == INSIGNIA_PANEL:
+        return starwolf_insignia(painted, 64, (15, 1), (33, 22))
+    if name == VERSUS_INSIGNIA_PANEL:
+        # Reserve the first four rows of the shared plate for the cannon.
+        upper = b''.join(painted[row * 32:(row + 1) * 32] for row in range(0, 16, 5))
+        return starwolf_insignia(upper + painted[len(upper):], 16, (2, 5), (12, 10), turn=True)
+    return painted
+
+
+def fit_versus_insignia_uvs(data, offset, original, updated, endian):
+    changed = False
+    for i, (before, after) in enumerate(zip(original, updated, strict=True)):
+        uv = offset + 16 * i + 10
+        current, = struct.unpack_from(endian + 'h', data, uv)
+        if current == after:
+            continue
+        if current != before:
+            raise ValueError(f'Unexpected Versus Landmaster vertex at {uv:#x}')
+        struct.pack_into(endian + 'h', data, uv, after)
+        changed = True
+    return changed
+
+
 def red_life_palette(data):
     palette = list(struct.unpack('>8H', data))
     for i, pixel in enumerate(palette):
@@ -69,10 +102,11 @@ def native_resources(read):
         for name in (*armor, BLUE[stem]):
             path = f'{stem}/{name}'
             original = read(path)
-            pixels = original[80:]
-            if name == INSIGNIA_PANEL:
-                pixels = remove_insignia(pixels)
-            assets[path] = original[:80] + paint(pixels, name == BLUE[stem])
+            assets[path] = original[:80] + plate_livery(name, original[80:], name == BLUE[stem])
+    for path, (_, before, after) in VERSUS_INSIGNIA_UVS.items():
+        vertices = bytearray(read(path))
+        fit_versus_insignia_uvs(vertices, 68, before, after, '<')
+        assets[path] = bytes(vertices)
     for path, recolor in ((f'ast_landmaster/{LIFE_PALETTE}', red_life_palette),
                           (f'ast_versus/{VERSUS_SPRITE}', green_sprite)):
         original = read(path)
@@ -86,9 +120,13 @@ def install(builder):
     for path, asset in native_resources(builder.base.read).items():
         stem, name = path.split('/')
         load_portrait_segment(builder, stem)
-        _, fields = manifest(stem)
-        offset = int(fields[name]['offset'], 16) & 0xFFFFFF
-        builder.segments[stem][offset:offset + len(asset) - 80] = asset[80:]
+        if path in VERSUS_INSIGNIA_UVS:
+            offset, before, after = VERSUS_INSIGNIA_UVS[path]
+            fit_versus_insignia_uvs(builder.segments[stem], offset, before, after, '>')
+        else:
+            _, fields = manifest(stem)
+            offset = int(fields[name]['offset'], 16) & 0xFFFFFF
+            builder.segments[stem][offset:offset + len(asset) - 80] = asset[80:]
         builder.resources[path] = asset
 
 
@@ -113,17 +151,22 @@ def patch_rom(rom, source, *, hull_only=False):
         _, _, _, stock = segment(source, virtual)
         entry, start, compressed, data = segment(target, virtual)
         changed = False
+        if stem == 'ast_versus':
+            for offset, before, after in VERSUS_INSIGNIA_UVS.values():
+                changed |= fit_versus_insignia_uvs(data, offset, before, after, '>')
         for name in (*armor, BLUE[stem]):
             field = fields[name]
             offset = int(field['offset'], 16) & 0xFFFFFF
             end = offset + 2 * int(field['width']) * int(field['height'])
             original = stock[offset:end]
             current = data[offset:end]
-            pixels = remove_insignia(original) if name == INSIGNIA_PANEL else original
-            updated = paint(pixels, name == BLUE[stem])
+            updated = plate_livery(name, original, name == BLUE[stem])
             if current == updated:
                 continue
-            if current != original and not (name == INSIGNIA_PANEL and current == paint(original, False)):
+            allowed = (original, paint(original, name == BLUE[stem]))
+            if name == INSIGNIA_PANEL:
+                allowed += (paint(remove_insignia(original), False),)
+            if current not in allowed:
                 raise ValueError(f'Unexpected Landmaster texture at {stem}/{name}')
             data[offset:end] = updated
             changed = True

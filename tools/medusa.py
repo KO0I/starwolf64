@@ -4,7 +4,7 @@ import math
 from pathlib import Path
 import re
 import struct
-from medusa_finish import hull_texture, nozzle_texture, wordmark, spotlight_texture
+from medusa_finish import FACTION_MARK_SIZE, faction_mark, faction_mark_native, hull_texture, nozzle_texture, wordmark, spotlight_texture
 
 SOURCE = Path(__file__).resolve().parents[1] / 'assets/medusa/battleship.f3d'
 SOURCE_SHA256 = '9874b8d4b440c676fffb1eab0bff6a552a21b17dbcb63f2e54b82bf4dd719734'
@@ -16,6 +16,7 @@ HULL_COMBINE = (0xFC127E24, 0xFFFFF9FC)
 STEM = 'ast_great_fox'
 SEGMENT = 0x0E000000
 HULL_END = 0xDFB0
+FACTION_MARK_AREA = (720, 840, -960, 0)
 TARGET_LENGTH = 4107
 TARGET_CENTER = (0, 168.5, -220.5)
 GLOW_OFFSET = 0xCAD70
@@ -44,11 +45,135 @@ ENGINE_POSITIONS = ((ENGINE['RIGHT_X'], ENGINE['Y'], ENGINE['Z']),
                     (ENGINE['LEFT_X'], ENGINE['Y'], ENGINE['Z']), (0, 0, 0))
 MAIN_ENGINE_POSITIONS = (0, 40, -2278, 295, -92, -1301, -295, -92, -1301)
 ENDING_ENGINE_POSITIONS = (0, 40, -2530, 335, -92, -1529, -335, -92, -1529)
+LASER_OFFSET = 0xE078
+LASER_RESOURCE = STEM + '/D_GREAT_FOX_E00E078'
+LASER_GREEN = 0x07C9  # Green edge, with the original white core retained.
 
 
 def glow_scales(values):
     scale = struct.unpack('>f', struct.pack('>f', ENGINE['SCALE']))[0]
     return tuple(struct.unpack('>f', struct.pack('>f', value))[0] * scale for value in values)
+
+
+def laser_texture(payload):
+    pixels = struct.unpack('>64H', payload)
+    if any(pixel not in (0xFE81, LASER_GREEN, 0xFFFF) for pixel in pixels):
+        raise ValueError('Unexpected Medusa laser texture')
+    return struct.pack('>64H', *(0xFFFF if pixel == 0xFFFF else LASER_GREEN for pixel in pixels))
+
+
+def replace_effect_data(data, offset, original, replacement):
+    if data[offset:offset + len(original)] not in (original, replacement):
+        raise ValueError(f'Unexpected Medusa effect data at {offset:#x}')
+    data[offset:offset + len(replacement)] = replacement
+
+
+def patch_engine_glows(data, ending=False):
+    positions = struct.pack('>9f', *(value for position in ENGINE_POSITIONS for value in position))
+    if ending:
+        replace_effect_data(data, 0xB8F0, struct.pack('>9f', *ENDING_ENGINE_POSITIONS), positions)
+        replace_effect_data(data, ENDING_SCALE_OFFSET, struct.pack('>12f', *ENDING_SCALE_VALUES),
+                            struct.pack('>12f', *glow_scales(ENDING_SCALE_VALUES)))
+        words = (*ENDING_COLOR_PATCHES, (0x5248, 0x24010003, 0x24010002))
+    else:
+        values = (0,) * 8 + glow_scales((5, 5.2)) + (0,) * 7
+        replace_effect_data(data, GLOW_OFFSET, struct.pack('>17f', *GLOW_VALUES), struct.pack('>17f', *values))
+        replace_effect_data(data, 0xCACEC, struct.pack('>9f', *MAIN_ENGINE_POSITIONS), positions)
+        words = (*ENGINE_COLOR_PATCHES, (0x525F0, 0x27B900A8, 0x27B900A4))
+    for offset, original, replacement in words:
+        replace_effect_data(data, offset, struct.pack('>I', original), struct.pack('>I', replacement))
+
+
+def patch_effects(rom):
+    """Refresh cached campaign effects, including the separate credits overlay."""
+    from build_wolfen import manifest
+    from comptool import calculate_crcs
+    from landmaster_assets import segment
+
+    _, start, compressed, ending = segment(rom, ENDING_VIRTUAL)
+    if compressed:
+        raise ValueError('Rebuild the campaign with the unpacked Medusa ending overlay')
+    patch_engine_glows(ending, ending=True)
+    rom[start:start + len(ending)] = ending
+    patch_engine_glows(rom)
+    _, start, compressed, hull = segment(rom, manifest(STEM)[0])
+    if compressed or struct.unpack_from('>I', hull)[0] != 0x06010000:
+        raise ValueError('Expected the Medusa hull for its laser material')
+    offset = start + LASER_OFFSET
+    rom[offset:offset + 128] = laser_texture(rom[offset:offset + 128])
+    struct.pack_into('>II', rom, 0x10, *calculate_crcs(rom))
+
+
+def textured_plate(texture, width, height):
+    words = width * 2 // 8
+    count = width * height
+    dxt = (2048 + words - 1) // words
+    return [(0xE7000000, 0), (0xBB000001, 0xFFFFFFFF), (0xFD100000, texture),
+            (0xF5100000, 0x07000000), (0xE6000000, 0),
+            (0xF3000000, 0x07000000 | (count - 1) << 12 | dxt),
+            (0xE7000000, 0), (0xF5100000 | words << 9, 0x00080200),
+            (0xF2000000, ((width - 1) * 4) << 12 | (height - 1) * 4)]
+
+
+def patch_faction_mark(rom):
+    """Update the paired deck markings in a cached cartridge build."""
+    from build_wolfen import commands, manifest
+    from landmaster_assets import segment
+
+    _, start, compressed, hull = segment(rom, manifest(STEM)[0])
+    branch, body = struct.unpack_from('>II', hull)
+    if compressed or start < 0x101000 or branch != 0x06010000 or body >> 24 != 14:
+        raise ValueError('Expected the Medusa hull in the cartridge')
+    plain = wordmark('STAR WOLF', 64, 8, (104, 152, 120))
+    marked = faction_mark()
+    source = SOURCE.read_bytes()
+    if hashlib.sha256(source).hexdigest() != SOURCE_SHA256:
+        raise ValueError('Unexpected recovered Battleship asset')
+    _, scale, translation = model_fit(source)
+
+    def vertices(area, size):
+        values = []
+        for points, color, uv in marking_quads(area, *size):
+            for point, (u, v) in zip(points, uv):
+                position = tuple(round(point[i] * scale + translation[i]) for i in range(3))
+                values.append(struct.pack('>hhhHhhBBBB', *position, 0, u * 32, v * 32, *color))
+        return b''.join(values)
+
+    old_area = (755, 815, -650, -250)
+    updated_vertices = vertices(FACTION_MARK_AREA, FACTION_MARK_SIZE)
+    body_offset = body & 0xFFFFFF
+    stream = commands(hull, body_offset)
+    for i, (op, address) in enumerate(stream):
+        if op != 0xFD100000 or address >> 24 != 14:
+            continue
+        offset = address & 0xFFFFFF
+        first = i - 2
+        size = next((size for size in ((64, 8), FACTION_MARK_SIZE)
+                     if stream[first:first + 9] == textured_plate(address, *size)), None)
+        if size is None:
+            continue
+        vertex_load, vertex_address = stream[first + 9]
+        if vertex_load != 0x0400207F or vertex_address >> 24 != 14:
+            continue
+        vertex_offset = vertex_address & 0xFFFFFF
+        current_vertices = hull[vertex_offset:vertex_offset + len(updated_vertices)]
+        if current_vertices not in (vertices(old_area, size), updated_vertices):
+            continue
+        if size == (64, 8) and hull[offset:offset + len(plain)] != plain:
+            raise ValueError('Unexpected original deck lettering')
+        if hull[offset:offset + len(marked)] == marked and current_vertices == updated_vertices:
+            return
+        texture_offset = offset if size == FACTION_MARK_SIZE else body_offset + 8 * len(stream)
+        if texture_offset + len(marked) > HULL_END:
+            raise ValueError('No room for the Medusa crest texture')
+        width, height = FACTION_MARK_SIZE
+        hull[vertex_offset:vertex_offset + len(updated_vertices)] = updated_vertices
+        for index, words in enumerate(textured_plate(SEGMENT | texture_offset, width, height), first):
+            struct.pack_into('>II', hull, body_offset + 8 * index, *words)
+        hull[texture_offset:texture_offset + len(marked)] = marked
+        rom[start:start + len(hull)] = hull
+        return
+    raise ValueError('Missing Star Wolf marking on the Medusa')
 
 
 def flattened(data, offset, active=(), omit=()):
@@ -68,6 +193,32 @@ def flattened(data, offset, active=(), omit=()):
         else:
             yield first, second
     raise ValueError('Unterminated recovered Battleship display list')
+
+
+def model_fit(source):
+    points = []
+    for first, second in flattened(source, SOURCE_ROOT):
+        if first >> 24 == 4:
+            points.extend(struct.unpack_from('>hhh', source, (second & 0xFFFFFF) + i * 16)
+                          for i in range((first >> 10) & 63))
+    bounds = tuple(tuple(fn(p[i] for p in points) for i in range(3)) for fn in (min, max))
+    scale = TARGET_LENGTH / (bounds[1][2] - bounds[0][2])
+    center = [(lo + hi) / 2 for lo, hi in zip(*bounds)]
+    translation = tuple(TARGET_CENTER[i] - center[i] * scale for i in range(3))
+    return bounds, scale, translation
+
+
+def deck_quad(side, x0, x1, z0, z1, lift):
+    return [(side * x, 210 - x / 4 + lift, z) for x, z in
+            ((x0, z0), (x0, z1), (x1, z1), (x1, z0))]
+
+
+def marking_quads(area, width, height):
+    right, bottom = width - 1, height - 1
+    return [(deck_quad(side, *area, 4), (255, 255, 255, 255),
+             [(right - u if side == 1 else u, v)
+              for u, v in ((0, 0), (right, 0), (right, bottom), (0, bottom))])
+            for side in (1, -1)]
 
 
 def combine_equations(first, second):
@@ -103,17 +254,13 @@ class Medusa:
             elif first >> 24 in (0xB1, 0xBF):
                 for packed in ((first & 0xFFFFFF, second) if first >> 24 == 0xB1 else (second,)):
                     self.source_faces.append(tuple(source_cache[(packed >> shift & 255) // 2] for shift in (16, 8, 0)))
-        fit_points = []
-        for first, second in flattened(self.source, SOURCE_ROOT):
-            if first >> 24 == 4:
-                fit_points.extend(struct.unpack_from('>hhh', self.source, (second & 0xFFFFFF) + i * 16) for i in range((first >> 10) & 63))
-        self.source_bounds = tuple(tuple(fn(p[i] for p in fit_points) for i in range(3)) for fn in (min, max))
-        self.scale = TARGET_LENGTH / (self.source_bounds[1][2] - self.source_bounds[0][2])
-        center = [(lo + hi) / 2 for lo, hi in zip(*self.source_bounds)]
-        self.translation = tuple(TARGET_CENTER[i] - center[i] * self.scale for i in range(3))
+        self.source_bounds, self.scale, self.translation = model_fit(self.source)
         self.rendered_bounds = tuple(tuple(fn(self.position(p)[i] for p in source_points) for i in range(3)) for fn in (min, max))
         self.triangle_count = 0
         self.build()
+        laser = laser_texture(self.original[LASER_OFFSET:LASER_OFFSET + 128])
+        self.builder.segments[STEM][LASER_OFFSET:LASER_OFFSET + 128] = laser
+        self.builder.resources[LASER_RESOURCE] = self.builder.base.read(LASER_RESOURCE)[:80] + laser
         self.replace_ending_glows()
 
     def replace_ending_glows(self):
@@ -123,19 +270,7 @@ class Medusa:
             if virtual == ENDING_VIRTUAL:
                 self.ending_original = bytes(mio0(self.builder.rom[start:end]) if compressed else self.builder.rom[start:end])
                 data = bytearray(self.ending_original)
-                expected = struct.pack('>12f', *ENDING_SCALE_VALUES)
-                if data[ENDING_SCALE_OFFSET:ENDING_SCALE_OFFSET + len(expected)] != expected:
-                    raise ValueError('Unexpected ending Great Fox exhaust parameters')
-                positions = struct.pack('>9f', *ENDING_ENGINE_POSITIONS)
-                if data[0xB8F0:0xB914] != positions or struct.unpack_from('>I', data, 0x5248)[0] != 0x24010003:
-                    raise ValueError('Unexpected ending engine positions or loop')
-                data[0xB8F0:0xB914] = struct.pack('>9f', *(value for position in ENGINE_POSITIONS for value in position))
-                data[ENDING_SCALE_OFFSET:ENDING_SCALE_OFFSET + len(expected)] = struct.pack('>12f', *glow_scales(ENDING_SCALE_VALUES))
-                struct.pack_into('>I', data, 0x5248, 0x24010002)
-                for offset, expected, replacement in ENDING_COLOR_PATCHES:
-                    if struct.unpack_from('>I', data, offset)[0] != expected:
-                        raise ValueError('Unexpected original ending engine color instruction')
-                    struct.pack_into('>I', data, offset, replacement)
+                patch_engine_glows(data, ending=True)
                 self.builder.segments['medusa_ending'] = data
                 self.builder.table_indices['medusa_ending'] = index
                 return
@@ -272,15 +407,7 @@ class Medusa:
             self.builder.mesh_targets.append((STEM, 14, offset))
 
     def texture_setup(self, raw, native, texture, path, width, height):
-        words = width * 2 // 8
-        count = width * height
-        dxt = (2048 + words - 1) // words
-        setup = [(0xE7000000, 0), (0xBB000001, 0xFFFFFFFF), (0xFD100000, texture),
-                 (0xF5100000, 0x07000000), (0xE6000000, 0),
-                 (0xF3000000, 0x07000000 | (count - 1) << 12 | dxt),
-                 (0xE7000000, 0), (0xF5100000 | words << 9, 0x00080200),
-                 (0xF2000000, ((width - 1) * 4) << 12 | (height - 1) * 4)]
-        for first, second in setup:
+        for first, second in textured_plate(texture, width, height):
             raw.append((first, second))
             native.extend(self.native_reference(0x20100000, texture, path) if first >> 24 == 0xFD else [(first, second)])
 
@@ -379,10 +506,6 @@ class Medusa:
                     raw.append(command)
                     native.append(command)
 
-    def deck_quad(self, side, x0, x1, z0, z1, lift):
-        return [(side * x, 210 - x / 4 + lift, z) for x, z in
-                ((x0, z0), (x0, z1), (x1, z1), (x1, z0))]
-
     def add_lighting(self, raw, native):
         mask = spotlight_texture()
         pixels = [max(pixel >> 11, (pixel >> 6) & 31, (pixel >> 1) & 31)
@@ -397,7 +520,7 @@ class Medusa:
             raw.append((first, second))
             native.extend(self.native_reference(0x20680000, texture, path) if first >> 24 == 0xFD else [(first, second)])
         uv = [(0, 0), (31, 0), (31, 31), (0, 31)]
-        pools = [(self.deck_quad(side, 390, 790, -870, -40, 2), (104, 124, 144, 196), uv)
+        pools = [(deck_quad(side, 390, 790, -870, -40, 2), (104, 124, 144, 196), uv)
                  for side in (1, -1)]
         self.quads(raw, native, pools, 'deck_light_pools')
         self.unlit_state(raw, native, False, False)
@@ -420,26 +543,20 @@ class Medusa:
             windows.append((points, (144, 220, 192, 255), plain_uv))
         self.window_count = len(windows)
         self.quads(raw, native, windows, 'emissive_windows')
-        fixtures = [(self.deck_quad(side, 420, 438, -872, -854, 4), (192, 220, 232, 255), plain_uv)
+        fixtures = [(deck_quad(side, 420, 438, -872, -854, 4), (192, 220, 232, 255), plain_uv)
                     for side in (1, -1)]
         self.quads(raw, native, fixtures, 'floodlight_fixtures')
 
     def add_markings(self, raw, native):
         self.unlit_state(raw, native, True, True)
-        for text, height, color, spacing, area, path in (
-                ('MEDUSA', 16, (48, 208, 96), 4, (455, 715, -860, 40), 'tex_medusa_name'),
-                ('STAR WOLF', 8, (104, 152, 120), 1, (755, 815, -650, -250), 'star_wolf')):
-            texture, resource = self.emit_texture(wordmark(text, 64, height, color, spacing=spacing),
-                                                  64, height, 'medusa/' + path)
-            self.texture_setup(raw, native, texture, resource, 64, height)
-            quads = []
-            x0, x1, z0, z1 = area
-            for side in (1, -1):
-                points = self.deck_quad(side, x0, x1, z0, z1, 4)
-                uv = [((63 - u if side == 1 else u), v)
-                      for u, v in ((0, 0), (63, 0), (63, height - 1), (0, height - 1))]
-                quads.append((points, (255, 255, 255, 255), uv))
-            self.quads(raw, native, quads, path)
+        for payload, (width, height), area, path in (
+                (wordmark('MEDUSA', 64, 16, (48, 208, 96), spacing=4), (64, 16), (455, 715, -860, 40), 'tex_medusa_name'),
+                (faction_mark(), FACTION_MARK_SIZE, FACTION_MARK_AREA, 'star_wolf')):
+            texture, resource = self.emit_texture(payload, width, height, 'medusa/' + path)
+            if path == 'star_wolf':
+                self.builder.resources[resource] = faction_mark_native(self.builder.resources[resource])
+            self.texture_setup(raw, native, texture, resource, width, height)
+            self.quads(raw, native, marking_quads(area, width, height), path)
 
     def relocate_launch(self):
         """Move the US 1.1 exterior launch, destinations and camera together."""
@@ -475,20 +592,7 @@ class Medusa:
             menu[offset:offset + len(new)] = new
 
     def patch_rom(self, rom):
-        expected = struct.pack('>17f', *GLOW_VALUES)
-        if rom[GLOW_OFFSET:GLOW_OFFSET + len(expected)] != expected:
-            raise ValueError('Unexpected Great Fox effect parameters in original ROM')
-        values = (0,) * 8 + glow_scales((5, 5.2)) + (0,) * 7
-        rom[GLOW_OFFSET:GLOW_OFFSET + len(expected)] = struct.pack('>17f', *values)
-        expected_positions = struct.pack('>9f', *MAIN_ENGINE_POSITIONS)
-        if rom[0xCACEC:0xCAD10] != expected_positions or struct.unpack_from('>I', rom, 0x525F0)[0] != 0x27B900A8:
-            raise ValueError('Unexpected original Great Fox engine array or loop')
-        rom[0xCACEC:0xCAD10] = struct.pack('>9f', *(value for position in ENGINE_POSITIONS for value in position))
-        struct.pack_into('>I', rom, 0x525F0, 0x27B900A4)
-        for offset, expected, replacement in ENGINE_COLOR_PATCHES:
-            if struct.unpack_from('>I', rom, offset)[0] != expected:
-                raise ValueError('Unexpected original engine glow color instruction')
-            struct.pack_into('>I', rom, offset, replacement)
+        patch_engine_glows(rom)
 
     def verify(self, rom):
         from build_wolfen import TABLE
@@ -499,9 +603,12 @@ class Medusa:
                 raise ValueError(f'Browser Medusa launch mismatch at {offset:#x}')
         if len(data) != len(self.original):
             raise ValueError('Medusa changed Great Fox DMA allocation size')
-        for start, end in ((0xDFB0, 0xE100), (0x11D80, len(data))):
+        for start, end in ((0xDFB0, LASER_OFFSET), (LASER_OFFSET + 128, 0xE100), (0x11D80, len(data))):
             if data[start:end] != self.original[start:end]:
                 raise ValueError('Medusa changed an unrelated Great Fox effect asset')
+        laser = laser_texture(self.original[LASER_OFFSET:LASER_OFFSET + 128])
+        if data[LASER_OFFSET:LASER_OFFSET + 128] != laser or self.builder.resources[LASER_RESOURCE][80:] != laser:
+            raise ValueError('Native/cartridge Medusa laser material mismatch')
         for offset, payload, path in self.allocations:
             if bytes(data[offset:offset + len(payload)]) != payload:
                 raise ValueError('Medusa asset overlap: ' + path)
@@ -581,7 +688,11 @@ class Medusa:
                 for pixel, in struct.iter_unpack('>H', payload):
                     if not pixel >> 11 < (pixel >> 6 & 31) < (pixel >> 1 & 31):
                         raise ValueError('Medusa engine nozzle is not blue')
-            if path.startswith('medusa/tex_') or path == 'medusa/star_wolf':
+            if path == 'medusa/star_wolf':
+                resource = self.builder.resources[path]
+                if resource != faction_mark_native(resource) or payload != faction_mark():
+                    raise ValueError('Medusa decal differs from its native or cartridge artwork')
+            elif path.startswith('medusa/tex_'):
                 if self.builder.resources[path][80:] != payload:
                     raise ValueError('Native/browser Medusa texture mismatch')
             elif path.startswith('medusa/vtx_') or path == 'medusa/stencil_vertices':

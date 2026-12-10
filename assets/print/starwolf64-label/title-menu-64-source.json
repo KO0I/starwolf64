@@ -1,0 +1,84 @@
+{
+  "source": "ast_title/a64LogoDL",
+  "display_list_offset": "0x060148D0",
+  "technique": "Original CI8 artwork and RGBA16 palettes assembled in display-list quad positions",
+  "tiles": [
+    {
+      "texture": "a64Logo1Tex",
+      "pixel_size": [
+        32,
+        64
+      ],
+      "placement": [
+        0,
+        0
+      ]
+    },
+    {
+      "texture": "a64Logo2Tex",
+      "pixel_size": [
+        32,
+        63
+      ],
+      "placement": [
+        0,
+        64
+      ]
+    },
+    {
+      "texture": "a64Logo3Tex",
+      "pixel_size": [
+        32,
+        64
+      ],
+      "placement": [
+        32,
+        0
+      ]
+    },
+    {
+      "texture": "a64Logo4Tex",
+      "pixel_size": [
+        32,
+        63
+      ],
+      "placement": [
+        32,
+        64
+      ]
+    },
+    {
+      "texture": "a64Logo5Tex",
+      "pixel_size": [
+        32,
+        64
+      ],
+      "placement": [
+        64,
+        0
+      ]
+    },
+    {
+      "texture": "a64Logo6Tex",
+      "pixel_size": [
+        32,
+        64
+      ],
+      "placement": [
+        64,
+        64
+      ]
+    },
+    {
+      "texture": "a64Logo7Tex",
+      "pixel_size": [
+        32,
+        64
+      ],
+      "placement": [
+        96,
+        64
+      ]
+    }
+  ]
+}

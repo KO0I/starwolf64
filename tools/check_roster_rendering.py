@@ -14,8 +14,8 @@ from site_character_title_poses import rotation
 ROOT = Path(__file__).resolve().parents[1]
 DECAL = 0x552D58
 OPAQUE = (0x552078, 0x553078)
-# Approved head geometry: Andrew's two sockets/eyes/pupils and Pigma's goggles/eyes/lids.
-FACES = (('andrew', 19, 14), ('pigma', 17, 54))
+# Approved face overlays: Leon's pupils/nostrils, Andrew's eyes, and Pigma's goggles/eyes/lids.
+FACES = (('leon', 25, 14), ('andrew', 19, 14), ('pigma', 17, 54))
 
 
 def commands(data):
@@ -127,7 +127,7 @@ def check_archive(path):
             assert abs(feet) < 1, f'Leon hue {variant}: feet are at {feet:.3f}'
             heights.append(height)
         assert max(heights) - min(heights) < .01, 'Leon hue variants have different heights'
-    print(f'PASS: 16 body/cockpit face lists preserve eye depth; '
+    print(f'PASS: {len(FACES) * 8} body/cockpit face lists preserve eye depth; '
           f'all four Leon hues stand {heights[0]:.3f} units tall with grounded feet')
 
 

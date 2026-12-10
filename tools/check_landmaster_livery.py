@@ -7,7 +7,7 @@ import struct
 import zipfile
 
 from build_wolfen import ROOT, commands, manifest
-from landmaster_assets import ARMOR, BLUE, segment
+from landmaster_assets import ARMOR, BLUE, INSIGNIA_PANEL, VERSUS_INSIGNIA_PANEL, VERSUS_INSIGNIA_UVS, segment
 
 
 def rgb(pixel):
@@ -20,6 +20,15 @@ def verify(clean, archive, rom):
         virtual, fields = manifest(stem)
         stock = segment(clean, virtual)[3]
         final = segment(rom, virtual)[3]
+        if stem == 'ast_versus':
+            for path, (offset, _, expected) in VERSUS_INSIGNIA_UVS.items():
+                vertices = archive.read(path)[68:]
+                for i, uv in enumerate(expected):
+                    start = offset + 16 * i
+                    assert final[start:start + 10] == stock[start:start + 10], path
+                    assert final[start + 12:start + 16] == stock[start + 12:start + 16], path
+                    assert struct.unpack_from('>h', final, start + 10)[0] == uv, path
+                    assert struct.unpack_from('<h', vertices, 16 * i + 10)[0] == uv, path
         if stem == 'ast_landmaster':
             # Both lives counters use this CI4 image and its eight-entry palette.
             icon = int(fields['aLandmasterLifeIconTex']['offset'], 16) & 0xFFFFFF
@@ -69,11 +78,17 @@ def verify(clean, archive, rom):
                 assert r > max(g, b) * 2, path
             else:
                 assert b >= r > g and sum((r, g, b)) < sum(rgb(dominant)), path
-            if name.endswith('3003680'):
+            if name == INSIGNIA_PANEL:
                 assert any(rgb(p)[0] - rgb(p)[1] > 6 for p in old), 'missing stock decal'
-                assert all(rgb(p)[0] - rgb(p)[1] <= 6 for p in new), 'red insignia remains'
+                assert all(rgb(p)[0] - rgb(p)[1] <= 6 for p in new), 'stock insignia remains'
                 for row in (23, 24):
                     assert all(new[row * 64 + x] == new[row * 64 + 6] for x in range(16, 45)), 'panel seam interrupted'
+            if name in (INSIGNIA_PANEL, VERSUS_INSIGNIA_PANEL):
+                width = int(field['width'])
+                emblem = [divmod(i, width) for i, pixel in enumerate(new) if rgb(pixel) == (29, 28, 30)]
+                assert len(emblem) > (20 if name == INSIGNIA_PANEL else 5), 'Star Wolf mark is missing'
+                assert all((1 <= y < 23 and 15 <= x < 48) if name == INSIGNIA_PANEL else
+                           (5 <= y < 15 and 2 <= x < 14) for y, x in emblem), 'mark escaped its panel'
             if name.endswith('3001680'):
                 assert all(a == b for a, b in zip(old, new) if rgb(a)[1] > rgb(a)[0]), 'cyan optic'
         print(f'{stem}: painted {len(paint)} original textures shared by the hull and cannon; '

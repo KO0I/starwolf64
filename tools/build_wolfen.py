@@ -8,7 +8,7 @@ import re
 import struct
 import zipfile
 
-from wolfen_detail_rom import TEAM_DETAIL_PATCHES
+from wolfen_detail_rom import TEAM_DETAIL_PATCHES, rear_plate
 
 ROOT = Path(__file__).resolve().parents[1]
 FIT_HEADER = (ROOT / 'include/wolfen.h').read_text()
@@ -301,10 +301,8 @@ class Builder:
             source = self.original_arwing if stem == 'ast_arwing' else self.segments[stem]
             data = source[key[1]:key[1] + size]
             if key == ('ast_arwing', 0x10448):
-                # Each side of the old fairing uses half of this 64x32 texture.
-                # Tile the existing 32x32 Wolfen hull plate across both halves.
                 metal = self.segments['ast_star_wolf'][0x11F00:0x12700]
-                data = b''.join(metal[y * 64:(y + 1) * 64] * 2 for y in range(32))
+                data = rear_plate(metal)
                 self.resources[f'{stem}/{name}'] = self.base.read(f'{stem}/{name}')[:80] + data
             self.textures[key] = (self.allocate(data), f'{stem}/{name}')
         return self.textures[key]
@@ -715,9 +713,9 @@ class Builder:
                 raise ValueError(f'Pilot/canopy data changed at {start:x}')
         plate_path = 'ast_arwing/D_arwing_3010448'
         metal = self.segments['ast_star_wolf'][0x11F00:0x12700]
-        plate = b''.join(metal[y * 64:(y + 1) * 64] * 2 for y in range(32))
+        plate = rear_plate(metal)
         if plate_path not in self.resources or self.resources[plate_path][80:] != plate:
-            raise ValueError('Rear fairing still uses the Star Fox texture')
+            raise ValueError('Missing Star Wolf crest on the rear fairing')
         plate_pointer, _ = self.textures[('ast_arwing', 0x10448)]
         plate_offset = plate_pointer & 0xFFFFFF
         if self.output[plate_offset:plate_offset + len(plate)] != plate:

@@ -1,0 +1,21 @@
+{
+  "reopened_blend": true,
+  "firing_ship": "Arwing",
+  "laser_beams": [
+    "Arwing/left laser \u2014 gun aligned",
+    "Arwing/right laser \u2014 gun aligned"
+  ],
+  "primary_center": [
+    -0.95,
+    1.2,
+    0.9
+  ],
+  "primary_downward_shift": 0.55,
+  "secondary_center": [
+    1.5,
+    1.2,
+    0.25
+  ],
+  "secondary_relative_scale": 0.62,
+  "secondary_mirrored_horizontally": true
+}

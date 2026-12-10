@@ -1,0 +1,43 @@
+--- a/n64rd.c
++++ b/n64rd.c
+@@ -63,7 +63,7 @@
+
+ /* Application information */
+ #define NAME "n64rd"
+-#define VERSION "v0.2"
++#define VERSION "v0.2-midi1"
+
+ /* Application options (from command line arguments) */
+ struct _options {
+@@ -205,13 +205,19 @@
+     atexit(cleanup);
+
+     if (options.detect) {
+-        detect();
++        if (detect()) {
++            return 1;
++        }
+     }
+     if (options.read) {
+-        read_data(options.read_file, options.address, options.length, options.read_word);
++        if (read_data(options.read_file, options.address, options.length, options.read_word)) {
++            return 1;
++        }
+     }
+     if (options.write) {
+-        write_data(options.write_file, options.address);
++        if (write_data(options.write_file, options.address)) {
++            return 1;
++        }
+     }
+     if (options.upgrade_file) {
+         upgrade(options.upgrade_file);
+@@ -387,7 +393,7 @@
+     FILE *fp;
+     uint8_t *data;
+     uint8_t check;
+-    GS_RANGE range[2] = { { 0 } };
++    GS_RANGE range[2] = { { address, 0 }, { 0, 0 } };
+
+     /* Verify GS is in-game */
+     GS_ENTER();

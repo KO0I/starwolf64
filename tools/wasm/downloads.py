@@ -58,6 +58,8 @@ def prepare_original_cartridge(root, target, source, report):
     """Install the same default crew in the standalone build and in site downloads."""
     from landmaster_assets import patch_rom as patch_landmaster_assets
     from landmaster_lasers_rom import patch_landmaster_lasers
+    from medusa import patch_effects as patch_medusa_effects, patch_faction_mark
+    from wolfen_detail_rom import patch_rear_crest
     from rom_roster import prepare_identity
     from rom_roster_models import install_models, model_banks
     from wolfen_detail_rom import patch as patch_wolfen_detail
@@ -66,6 +68,9 @@ def prepare_original_cartridge(root, target, source, report):
     target = patch_wolfen_exhaust(target)
     patch_cartridge_dialogue_names(target)
     target = patch_landmaster_assets(target, source)
+    patch_rear_crest(target, source)
+    patch_faction_mark(target)
+    patch_medusa_effects(target)
     target = patch_landmaster_lasers(target)
     target = patch_wolfen_detail(target)
     resources = browser_roster(root, source)
@@ -76,8 +81,13 @@ def prepare_original_cartridge(root, target, source, report):
 
 def files(root, original_rom=None, reverse_rom=None):
     sys.path.insert(0, str(root / 'tools'))
+    from landmaster_assets import patch_rom as patch_landmaster_assets
+    from medusa import patch_effects as patch_medusa_effects, patch_faction_mark
     from rom_patch import create_patch
     from rom_roster import SLOT_ROLES
+    from wolf_dialogue import patch_cartridge_dialogue_names
+    from wolfen_detail_rom import patch_rear_crest
+    from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
     coop_rom = root / 'build/rom/starwolf64-original-coop.z64'
     original_rom = Path(original_rom) if original_rom else (
         coop_rom if coop_rom.is_file() else root / 'browser/wolfen.z64')
@@ -116,20 +126,20 @@ def files(root, original_rom=None, reverse_rom=None):
             descriptor = report['campaign']['local_coop'].get('pilot_preset')
             if not descriptor:
                 raise ValueError('Rebuild the reverse ROM with pilot preset support')
+            target = patch_wolfen_exhaust(target)
+            patch_cartridge_dialogue_names(target)
+            target = patch_landmaster_assets(target, source)
+            patch_rear_crest(target, source)
+            patch_faction_mark(target)
+            patch_medusa_effects(target)
             from build_bolse_dialogue import patch_reverse_pinkton
             from reverse_roster_identity import expand_descriptor
             from reverse_roster_ships import prepare_reverse_roster
-            from landmaster_assets import patch_rom as patch_landmaster_assets
             target = patch_reverse_pinkton(target)
-            target = patch_landmaster_assets(target, source, hull_only=True)
             resources = browser_roster(root, source)
             target, slots = prepare_reverse_roster(target, source, resources, report)
             descriptor = expand_descriptor(descriptor)
             modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)
-            from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
-            from wolf_dialogue import patch_cartridge_dialogue_names
-            target = patch_wolfen_exhaust(target)
-            patch_cartridge_dialogue_names(target)
         if campaign == 'original':
             if report and 'roster_slots' in report:
                 if 'roster_slot_order' not in report:

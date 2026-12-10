@@ -31,6 +31,7 @@ HEAD = {n: f'assets/extended_portraits/renders/{n}_head.glb' for n in PILOTS[:4]
 HEAD.update(leon='assets/characters/chameleon-pilot/head.glb', andrew='assets/characters/andrew/head.glb',
             pigma='assets/characters/pigma-eyes/head.glb')
 FACE_LAYERS = {
+    'leon': {'pupil': 1, 'eye_pupil': 2},
     'andrew': {'Eye socket': 1, 'Eye ivory': 2, 'Pupil': 3},
     'pigma': {**{f'Pigma_goggle_frame_{side}': 1 for side in (-1, 1)},
               **{f'Pigma_yellow_eye_{side}': 2 for side in (-1, 1)},
@@ -60,7 +61,7 @@ def prepare_face_layers(g, pilot):
         layer = layers.get(material.get('name'))
         if layer is not None:
             extras.update(runtime_depth_decal=True, roster_face_layer=layer)
-            if pilot == 'andrew':
+            if pilot in ('andrew', 'leon'):
                 extras['ambient'] = 1.0
     for mesh in g.doc['meshes']:
         mesh['primitives'].sort(key=lambda part: g.doc['materials'][part['material']].get(
@@ -71,7 +72,7 @@ def ordered_meshes(g, meshes):
     # Draw the skull before its decals, then sockets, eyes and pupils in that order.
     def layer(entry):
         node = g.doc['nodes'][entry[0]]
-        return min(g.doc['materials'][part['material']].get('extras', {}).get('roster_face_layer', 0)
+        return max(g.doc['materials'][part['material']].get('extras', {}).get('roster_face_layer', 0)
                    for part in g.doc['meshes'][node['mesh']]['primitives'])
     return sorted(meshes, key=layer)
 
@@ -281,20 +282,6 @@ def build(base):
         head = prepare(GLB(head_bytes))
         prepare_face_layers(body, name)
         prepare_face_layers(head, name)
-        if name == 'leon':
-            for g in (body, head):
-                for material in g.doc['materials']:
-                    material.setdefault('extras', {})['runtime_vertex_precision'] = 8
-                for mesh in g.doc['meshes']:
-                    for part in mesh['primitives']:
-                        tag = part.get('extras', {}).get('part', '')
-                        if any(label in tag for label in ('eye_socket', 'yellow_eye', 'slit_pupil', 'nostril', 'heavy_lid')):
-                            material = copy.deepcopy(g.doc['materials'][part['material']])
-                            material['name'] += '_face_decal'
-                            material.setdefault('extras', {})['runtime_depth_decal'] = True
-                            material['extras']['ambient'] = 1.0
-                            part['material'] = len(g.doc['materials'])
-                            g.doc['materials'].append(material)
         for variant in range(4):
             prefix = f'roster/{name}/v{variant}'
             rig = compile_body(builder, recolor(body, variant), prefix, variant, BODY_HEIGHT[name])
