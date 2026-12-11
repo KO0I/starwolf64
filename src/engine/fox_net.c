@@ -1,4 +1,5 @@
 #include "global.h"
+#include "campaign_arena.h"
 #include "sf64net.h"
 #include "sf64audio_provisional.h"
 extern void Player_Initialize(Player* player);
@@ -172,7 +173,8 @@ void Net_ImportLoadouts(const uint32_t values[12]) {
 int Net_Launch(int role, uint32_t match, uint32_t epoch, int localSlot, int stage, int rules) {
     int i;
     if ((role != NET_HOST && role != NET_GUEST) || !match || !epoch || localSlot < 0 || localSlot >= NET_SLOTS ||
-        (role == NET_HOST && (localSlot != 0 || sNet.slots[0].loadIncarnation != 1)) || (stage != VS_STAGE_CORNERIA && stage != VS_STAGE_BOLSE_INTERIOR) ||
+        (role == NET_HOST && (localSlot != 0 || sNet.slots[0].loadIncarnation != 1)) ||
+        (stage != VS_STAGE_CORNERIA && stage != VS_STAGE_BOLSE_INTERIOR && CampaignArena_Level(stage) == LEVEL_VERSUS) ||
         (rules == 1 && stage != VS_STAGE_CORNERIA) ||
         (rules != 0 && rules != 1) || Net_Enabled())
         return 0;

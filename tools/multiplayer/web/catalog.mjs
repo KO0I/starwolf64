@@ -32,10 +32,16 @@ export const VEHICLES = Object.freeze([
 ]);
 
 export const STAGES = Object.freeze([
-  {id:'corneria', name:'Corneria', rules:['points','battle']},
-  {id:'bolse_interior', name:'Bolse Interior', rules:['points']},
+  {id:'corneria', nativeId:0, name:'Corneria', rules:['points','battle']},
+  {id:'bolse_interior', nativeId:3, name:'Bolse Interior', rules:['points']},
   {id:'katina', name:'Katina', rules:['time']},
   {id:'sector_z', name:'Sector Z', rules:['points','battle','time']},
+  {id:'venom_showdown', nativeId:4, name:'Venom Showdown', rules:['points']},
+  {id:'corneria_granga', nativeId:5, name:'Corneria Granga Battlefield', rules:['points']},
+  {id:'fortuna_base', nativeId:6, name:'Fortuna Base', rules:['points']},
+  {id:'katina_base', nativeId:7, name:'Katina Frontline Base', rules:['points']},
+  {id:'sector_z_great_fox', nativeId:8, name:'Sector Z Great Fox', rules:['points']},
+  {id:'bolse_exterior', nativeId:9, name:'Bolse Exterior', rules:['points']},
 ]);
 
 export const DEFAULT_MATCH = Object.freeze({kind:'versus', stage:'corneria', rules:'points'});
@@ -105,8 +111,8 @@ export function nativeLoadout(selection) {
 export function nativeStage(match) {
   if(match?.kind==='campaign' && validMatch(match))return 0;
   if(match?.kind==='versus' && match.rules==='points'){
-    if(match.stage==='corneria')return 0;
-    if(match.stage==='bolse_interior')return 3;
+    const arena = STAGES.find(stage => stage.id === match.stage);
+    if (arena?.nativeId !== undefined) return arena.nativeId;
   }
-  throw Error('This engine build plays Corneria or Bolse Interior Points.');
+  throw Error('Choose a playable Points arena to start a battle.');
 }

@@ -55,7 +55,7 @@ Each additional stage needs a resource/work-field inventory and a real runtime c
 
 ## Scope and limits
 
-Corneria Points and Bolse Interior Points use the native four-slot simulation with a single camera per browser.
+All eight Points arenas use the native four-slot simulation with one camera per browser. Six arena IDs select the all-range campaign locations in the versus engine. The host runs the existing Points rules and each client prepares the map assets locally. Story co-op uses its own mission bootstrap.
 Bolse Interior has its own native VsStage value, 3. Both host and guest launch that value, and native scene imports reject a different arena. The scene format remains version 3 because the stage field was already present. Procedural habitat geometry is built locally and never sent through world images.
 
 The setup catalog has more pilots, aircraft, maps and room slots than this initial engine bridge can render or simulate.

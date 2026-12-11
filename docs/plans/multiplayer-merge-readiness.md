@@ -37,7 +37,7 @@ Shared local BYOROM preparation, anonymous code rain, private draft hues, automa
 
 ## Supported scope
 
-The playable routes are Corneria Points, Bolse Interior Points, and Corneria story phase zero, including rails and all-range topology.
+Eight arenas support four-player Points. The six campaign layouts are Venom Showdown, Corneria Granga Battlefield, Fortuna Base, Katina Frontline Base, Sector Z Great Fox, and Bolse Exterior. Corneria story co-op supports phase zero, including rails and all-range flight.
 Bolse Interior uses a separate native stage ID, contained 6DOF flight, authored habitat collision, and four distinct spawn points. Its procedural geometry is built locally; textures come from each player's ROM. Campaign AI, mission docking, and on-foot play are outside the battle entry.
 Other story missions keep guests waiting while the host continues through the native campaign.
 Every additional stage needs an actor work-field audit, local scene bootstrap, and real browser verification.

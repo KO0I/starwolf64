@@ -3,6 +3,7 @@ import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {STAGES} from './web/catalog.mjs';
 
 const i = process.argv.indexOf('--output');
 if (i !== -1 && !process.argv[i + 1]) throw Error('--output requires a path');
@@ -16,11 +17,20 @@ const siteDirectory=siteIndex<0?undefined:process.argv[siteIndex+1];
 if(siteIndex>=0&&!siteDirectory)throw Error('--site-dir requires an audited export directory');
 const arenaIndex=process.argv.indexOf('--stage');
 const arena=arenaIndex<0?'corneria':process.argv[arenaIndex+1];
-if(!['corneria','bolse_interior'].includes(arena))throw Error('Unsupported playable --stage');
+const arenaDefinition = STAGES.find(stage => stage.id === arena && Number.isInteger(stage.nativeId));
+if (!arenaDefinition) throw Error('Unsupported playable --stage');
+// Campaign bases use the original boss IDs with their mission callbacks disabled.
+const campaignLandmarks = {venom_showdown:312, corneria_granga:0, fortuna_base:308,
+  katina_base:317, sector_z_great_fox:313, bolse_exterior:309};
 const shipModels = process.argv.includes('--ship-models');
-const romIndex=process.argv.indexOf('--rom');
-if(romIndex<0 || !process.argv[romIndex+1])throw Error('Supply --rom with your local US 1.1 ROM for each test browser.');
-const romPath=resolve(process.argv[romIndex+1]);
+const preparedIndex = process.argv.indexOf('--prepared-zip');
+const romIndex = process.argv.indexOf('--rom');
+if (preparedIndex >= 0 && (!process.argv.includes('--four-points') || romIndex >= 0))
+  throw Error('Use --prepared-zip with --four-points and omit --rom.');
+const inputIndex = preparedIndex >= 0 ? preparedIndex : romIndex;
+if (inputIndex < 0 || !process.argv[inputIndex + 1] || process.argv[inputIndex + 1].startsWith('--'))
+  throw Error('Supply --rom with your local US 1.1 ROM or --prepared-zip with a verified Points test bundle.');
+const preparationPath = resolve(process.argv[inputIndex + 1]);
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const report = {ok:false, assertions:{}, signalKinds:[], diagnostics:{}, errors:[]};
@@ -92,16 +102,18 @@ async function page(label, url) {
   return p;
 }
 async function prepareLocal(p) {
-  await wait(p.label+' local ROM controls',()=>value(p,"Boolean(document.querySelector('[data-byorom-rom]'))"),30000);
-  const handle=await call('Runtime.evaluate',{expression:"document.querySelector('[data-byorom-rom]')"},p.sessionId);
-  if(!handle.result.objectId)throw Error('Local ROM input missing');
-  await call('DOM.setFileInputFiles',{files:[romPath],objectId:handle.result.objectId},p.sessionId);
+  const selector = preparedIndex >= 0 ? '[data-byorom-import]' : '[data-byorom-rom]';
+  const input = `document.querySelector('${selector}')`;
+  await wait(p.label+' local preparation controls',()=>value(p,`Boolean(${input})`),30000);
+  const handle=await call('Runtime.evaluate',{expression:input},p.sessionId);
+  if(!handle.result.objectId)throw Error('Local game file input missing');
+  await call('DOM.setFileInputFiles',{files:[preparationPath],objectId:handle.result.objectId},p.sessionId);
   await wait(p.label+' local preparation',async()=>{
     const state=await value(p,"({phase:window.STARWOLF_PREPARATION_SERVICE?.phase,error:window.STARWOLF_PREPARATION_SERVICE?.error})");
     if(state.phase==='error')throw Error(p.label+' preparation: '+state.error);
     return state.phase==='ready';
   },180000);
-  assert(true,p.label+' prepares its own ROM locally');
+  assert(true,p.label+(preparedIndex >= 0 ? ' imports and verifies its local game bundle' : ' prepares its own ROM locally'));
 }
 const state = p => value(p, 'window.STARWOLF_MP.state');
 const events = p => value(p, 'window.STARWOLF_MP_PROOF');
@@ -136,6 +148,106 @@ async function joinViaUI(guest,code,name) {
   await value(guest, 'document.getElementById("name").value = ' + JSON.stringify(name) +
     '; document.getElementById("code").value = ' + JSON.stringify(code) +
     '; document.getElementById("join").click()');
+}
+
+async function captureFlightView(p) {
+  const clip = await value(p, `(() => {
+    const frame = window.STARWOLF_GAME.engine.frame;
+    frame.scrollIntoView({block:'center'});
+    const bounds = frame.getBoundingClientRect();
+    const canvas = frame.contentWindow.document.getElementById('canvas').getBoundingClientRect();
+    return {x:bounds.x+canvas.x+scrollX, y:bounds.y+canvas.y+scrollY,
+            width:canvas.width, height:canvas.height, scale:1};
+  })()`);
+  const shot = await call('Page.captureScreenshot', {format:'png', clip}, p.sessionId);
+  await writeFile(resolve(output, p.label + '-flight.png'), Buffer.from(shot.data, 'base64'));
+}
+
+async function checkFourPoints(url) {
+  const loadouts = [
+    {pilot:'wolf', vehicle:'wolfen', hue:0},
+    {pilot:'fox_original', vehicle:'arwing', hue:1},
+    {pilot:'katt', vehicle:'katt_fighter', hue:2},
+    {pilot:'leon', vehicle:'vitzy_fighter', hue:3},
+  ];
+  const host = await page('host', url);
+  const clients = [host];
+  report.buildFingerprint = await value(host, 'window.STARWOLF_PREPARATION_SERVICE.fingerprint');
+  await value(host, "document.getElementById('host').click()");
+  const room = await wait('create Points room', async () => (await state(host)).room);
+  await choosePilot(host, loadouts[0]);
+  await chooseVersus(host, arena, 'points');
+  await wait('host confirms the selected Points map', async () => {
+    const match = (await state(host)).setup?.match;
+    return match?.kind === 'versus' && match.stage === arena && match.rules === 'points';
+  });
+  for (let slot = 1; slot < 4; slot++) {
+    const peer = await page('pilot-' + slot, url);
+    await joinViaUI(peer, room, 'Pilot ' + slot);
+    await wait(peer.label + ' connects', async () => (await state(peer)).phase === 'connected', 30000);
+    await choosePilot(peer, loadouts[slot]);
+    clients.push(peer);
+  }
+  await wait('four confirmed loadouts', async () => (await state(host)).setup.members.filter(m => m.selection).length === 4);
+  for (const p of clients) await value(p, 'window.STARWOLF_GAME.prepare().then(()=>true)');
+  const engineState = p => value(p, 'window.STARWOLF_GAME.engine.state');
+  report.arena = arena;
+  report.spawns = [];
+  for (const [slot, p] of clients.entries()) {
+    if (slot) await wait(p.label + ' receives invitation', () => value(p, 'Boolean(window.STARWOLF_GAME.invitation)'));
+    await value(p, 'window.STARWOLF_GAME.launch().then(()=>true)');
+    const admitted = await wait(p.label + ' enters flight', async () => {
+      const s = await engineState(p);
+      return s.ready && s.slot === slot && (s.activeMask & (1 << slot)) &&
+             (slot ? s.lastImportedTick : s.tick) > 0 && s;
+    }, 45000);
+    report.spawns.push(admitted.positions.slice(3 * slot, 3 * slot + 3));
+    if (slot === 0) {
+      report.matchId = admitted.matchId;
+      await wait('host renders the arena in flight', async () => (await engineState(p)).tick > 12);
+      await captureFlightView(p);
+    }
+  }
+  assert(report.spawns.every((pos, i) => pos.every(Number.isFinite) && report.spawns.slice(0, i).every(
+    other => Math.hypot(...pos.map((n, axis) => n - other[axis])) > 1)), 'four distinct admission positions', report.spawns);
+  report.initial = await Promise.all(clients.map(async (p, slot) => {
+    const state = await wait(p.label + ' sees all four slots', async () => {
+      const s = await engineState(p);
+      return s.activeMask === 15 && s;
+    }, 30000);
+    const native = await wait(p.label + ' reports native arena', () => value(p,
+      'window.STARWOLF_GAME.engine.frame.contentWindow.STARSHIP_GAME_STATE?.gameState===7 && window.STARWOLF_GAME.engine.frame.contentWindow.STARSHIP_GAME_STATE'));
+    assert(state.slot === slot && state.matchId === report.matchId && native.versusStage === arenaDefinition.nativeId &&
+      native.vsMatchType === 0 && native.vsPointsToWin === 3, p.label + ' runs selected three-point match', {state, native});
+    if (Object.hasOwn(campaignLandmarks, arena)) {
+      // Katina's original object list is empty. The frontline base is its standalone landmark.
+      assert(native.arenaLandmark === campaignLandmarks[arena] && (arena === 'katina_base' || native.arenaScenery > 0),
+        p.label + ' has campaign scenery and the expected landmark', native);
+    }
+    return {state, native};
+  }));
+  const sticks = [32, -42, 54, -62];
+  await Promise.all(clients.map((p, slot) => value(p,
+    'window.STARWOLF_GAME.engine.frame.contentWindow.STARSHIP_INPUT(' + JSON.stringify({buttons:0x8000,stickX:sticks[slot],stickY:0}) + ')')));
+  report.controls = await wait('four independent controllers reach host', async () => {
+    const s = await engineState(host);
+    return s.activeMask === 15 && s.controls.every((packed, slot) =>
+      (packed & 65535) === 0x8000 && (packed << 8 >> 24) === sticks[slot]) && s;
+  }, 30000);
+  assert(true, 'four independent flight and fire controls reach host');
+  report.flight = await wait('all four ships fly and guests import live frames', async () => {
+    const states = await Promise.all(clients.map(engineState));
+    const elapsed = states[0].tick - report.controls.tick;
+    return elapsed >= 15 && states.every((s, slot) => {
+      const before = report.initial[slot].state;
+      const offset = 3 * slot;
+      return s.activeMask === 15 && !s.errorCode && (slot === 0 || s.lastImportedTick > before.lastImportedTick) &&
+             Math.hypot(...s.positions.slice(offset, offset + 3).map((n, axis) => n - before.positions[offset + axis])) > 5;
+    }) && states;
+  }, 30000);
+  assert(true, 'host advances and three guests follow all four active ships');
+  await captureFlightView(clients[3]);
+  assert(report.errors.length === 0, 'no uncaught browser errors', report.errors);
 }
 
 async function captureArenaView(host) {
@@ -207,7 +319,9 @@ try {
   ws.onclose = () => { for (const entry of pending.values()) entry.reject(Error('CDP disconnected')); pending.clear(); };
 
 
-  if(process.argv.includes('--arena-preview')){
+  if(process.argv.includes('--four-points')){
+    await checkFourPoints(url);
+  } else if(process.argv.includes('--arena-preview')){
     const host=await page('host',url);
     await value(host,"document.getElementById('host').click()");
     await wait('room created',async()=>(await state(host)).room);
@@ -655,7 +769,7 @@ try {
   report.failure = String(error?.stack || error);
   report.finalStates = {};
   for (const page of pages) {
-    try { report.finalStates[page.label] = {state:await state(page), events:await events(page), runtime:await value(page,`(()=>{const game=window.STARWOLF_GAME,w=game?.engine?.frame?.contentWindow;return {last:game?.engine?.lastRuntime,engine:game?.engine?.state,error:w?.STARSHIP_GAME_ERROR,crash:w?.STARSHIP_CRASH_REPORT,logs:w?.document.getElementById('status')?.textContent?.slice(-6000)}})()`)}; }
+    try { report.finalStates[page.label] = {state:await state(page), events:await events(page), runtime:await value(page,`(()=>{const game=window.STARWOLF_GAME,w=game?.engine?.frame?.contentWindow;return {gameError:game?.error,message:game?.message,last:game?.engine?.lastRuntime,engine:game?.engine?.state,error:w?.STARSHIP_GAME_ERROR,crash:w?.STARSHIP_CRASH_REPORT,logs:w?.document.getElementById('status')?.textContent?.slice(-6000)}})()`)}; }
     catch { /* A crashed target may not be inspectable. */ }
   }
   process.exitCode = interrupted ? 130 : 1;

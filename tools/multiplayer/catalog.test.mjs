@@ -26,7 +26,11 @@ test('versus choices match the existing stage and rule registry', () => {
   for (const id of ['CORNERIA', 'KATINA', 'SECTOR_Z']) assert.match(header, new RegExp('VS_STAGE_' + id + '\\b'));
   for (const id of ['POINTS', 'BATTLE', 'TIME']) assert.match(header, new RegExp('VS_MATCH_' + id + '\\b'));
   assert.match(options, /gVersusStage = VS_STAGE_CORNERIA;[\s\S]*?sVsMenuSelection == OPTION_TT_MATCH[\s\S]*?gVersusStage = VS_STAGE_KATINA;[\s\S]*?gVersusStage = VS_STAGE_SECTOR_Z;/);
-  const allowed = {corneria: ['points', 'battle'], bolse_interior:['points'], katina: ['time'], sector_z: ['points', 'battle', 'time']};
+  const allowed = {
+    corneria: ['points', 'battle'], bolse_interior: ['points'], katina: ['time'],
+    sector_z: ['points', 'battle', 'time'], venom_showdown: ['points'], corneria_granga: ['points'],
+    fortuna_base: ['points'], katina_base: ['points'], sector_z_great_fox: ['points'], bolse_exterior: ['points'],
+  };
   assert.deepEqual(STAGES.map(stage => stage.id).sort(), Object.keys(allowed).sort());
   for (const [stage, rules] of Object.entries(allowed)) {
     for (const rule of ['points', 'battle', 'time']) {
@@ -131,4 +135,21 @@ test('playable battle stages map to distinct native arenas',()=>{
   assert.equal(nativeStage({kind:'campaign',crew:'star_fox'}),0);
   assert.throws(()=>nativeStage({kind:'versus',stage:'bolse_interior',rules:'battle'}));
   assert.throws(()=>nativeStage({kind:'versus',stage:'katina',rules:'time'}));
+});
+
+test('specific stage entries and nativeStage values', () => {
+  const entries = [
+    {id: 'venom_showdown', expected: 4},
+    {id: 'corneria_granga', expected: 5},
+    {id: 'fortuna_base', expected: 6},
+    {id: 'katina_base', expected: 7},
+    {id: 'sector_z_great_fox', expected: 8},
+    {id: 'bolse_exterior', expected: 9},
+  ];
+  for (const {id, expected} of entries) {
+    assert.equal(nativeStage({kind: 'versus', stage: id, rules: 'points'}), expected);
+    assert.equal(validMatch({kind: 'versus', stage: id, rules: 'points'}), true);
+    assert.equal(validMatch({kind: 'versus', stage: id, rules: 'battle'}), false);
+    assert.equal(validMatch({kind: 'versus', stage: id, rules: 'time'}), false);
+  }
 });

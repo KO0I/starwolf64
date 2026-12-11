@@ -397,7 +397,7 @@ s32 Versus_DrawCountdown(f32 xPos, f32 yPos, s32* countdown) {
 static s32 sVsAircraft[4];
 s32 Versus_GetAircraft(s32 slot) { return slot >= 0 && slot < 4 ? sVsAircraft[slot] : 0; }
 static bool Versus_GroundFormsAvailable(void) {
-    return gVersusStage != VS_STAGE_SECTOR_Z && gVersusStage != VS_STAGE_BOLSE_INTERIOR;
+    return gVersusStage == VS_STAGE_CORNERIA || gVersusStage == VS_STAGE_KATINA;
 }
 static void Versus_ChooseAircraft(s32 slot) {
     if (sPlayerFormOption[slot]) return;
@@ -435,7 +435,7 @@ s32 Versus_SelectStartingForm(void) {
         return ret;
     }
 
-    if ((!sUnlockLandmaster && !sUnlockOnFoot) || ((gVersusStage == VS_STAGE_SECTOR_Z) || (gVersusStage == VS_STAGE_BOLSE_INTERIOR))) {
+    if ((!sUnlockLandmaster && !sUnlockOnFoot) || !Versus_GroundFormsAvailable()) {
         for (i = 0; i < 4; i++) {
             if (gPlayerInactive[i]) {
                 continue;
@@ -593,7 +593,7 @@ s32 func_versus_800BEDDC(void) {
     s32 i;
     s32 var_s4 = 0;
 
-    if (Net_Enabled() && ((!sUnlockLandmaster && !sUnlockOnFoot) || gVersusStage == VS_STAGE_SECTOR_Z || gVersusStage == VS_STAGE_BOLSE_INTERIOR)) {
+    if (Net_Enabled() && ((!sUnlockLandmaster && !sUnlockOnFoot) || !Versus_GroundFormsAvailable())) {
         func_versus_800BED78();
         return 0;
     }
@@ -726,7 +726,7 @@ s32 Versus_UpdatePlayerStatus(void) {
                 sPlayerFormOption[i] = 1;
             }
 
-            if ((!sUnlockLandmaster && !sUnlockOnFoot) || ((gVersusStage == VS_STAGE_SECTOR_Z) || (gVersusStage == VS_STAGE_BOLSE_INTERIOR))) {
+            if ((!sUnlockLandmaster && !sUnlockOnFoot) || !Versus_GroundFormsAvailable()) {
                 D_80178850[i] = false;
                 sPlayerFormOption[i] = 1;
             }
@@ -1439,7 +1439,7 @@ bool Versus_InitViewports(void) {
                 break;
 
             default:
-                gBgColor = 0x8FBD; // 136, 240, 240
+                // Campaign arenas already have their source environment's sky color.
                 break;
         }
         ret = true;

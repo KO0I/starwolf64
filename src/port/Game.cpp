@@ -85,6 +85,12 @@ static void browserStatus(const char* phase) {
     // Pass one stack snapshot; Emscripten's main-thread proxy has a fixed argument limit.
     double title[6];
     Wasm_GetTitleStatus(title);
+    int sceneryCount = 0;
+    if (gGameState == GSTATE_PLAY && gPlayState == PLAY_UPDATE && gVersusMode && gScenery360) {
+        for (int i = 0; i < 200; ++i) {
+            if (gScenery360[i].obj.status == OBJ_ACTIVE) ++sceneryCount;
+        }
+    }
     const double state[] = {
         static_cast<double>(browserFrames), static_cast<double>(gGameState), static_cast<double>(gTitleState),
         static_cast<double>(gGameFrameCount), static_cast<double>(!emscripten_is_main_browser_thread()),
@@ -104,17 +110,20 @@ static void browserStatus(const char* phase) {
         static_cast<double>(gRadioState), static_cast<double>(gCallTimer),
         static_cast<double>(gPlayer ? gPlayer[0].camRoll : 0),
         static_cast<double>(gVersusStage),static_cast<double>(BolseInterior_VertexCount()),
-        static_cast<double>(browserFrames ? CVarGetInteger("gSixDofFlight",0) : 0)
+        static_cast<double>(browserFrames ? CVarGetInteger("gSixDofFlight",0) : 0),
+        static_cast<double>(gVsMatchType), static_cast<double>(gVsPointsToWin),
+        static_cast<double>(gBosses[0].obj.status == OBJ_ACTIVE ? gBosses[0].obj.id : 0), static_cast<double>(sceneryCount)
     };
     MAIN_THREAD_EM_ASM({
-        const state = HEAPF64.subarray($1 / 8, $1 / 8 + 37);
+        const state = HEAPF64.subarray($1 / 8, $1 / 8 + 41);
         window.STARSHIP_GAME_STATE = ({phase:UTF8ToString($0), frames:state[0],
             gameState:state[1], titleState:state[2], gameFrame:state[3], onWorker:!!state[4],
             playState:state[5], level:state[6], playerState:state[7], playerX:state[8],
             buttons:state[9], stickX:state[10], stickY:state[11], playerY:state[12],
             shields:state[13], radioDamageTimer:state[14], path:state[15], heapBytes:state[16], titleCutscene:state[17], titleScene:state[18],
             cutsceneFrame:state[19], titleCard:state[20], titleNameVisible:!!state[21], titleCardTimer:state[22], voiceBlips:!!state[23], voiceId:state[24], routedVoiceId:state[25],
-            playerPitch:state[26], playerYaw:state[27], playerRoll:state[28], levelMode:state[29], sixDof:!!state[30], radioState:state[31], callTimer:state[32], cameraRoll:state[33],versusStage:state[34],arenaVertices:state[35]});
+            playerPitch:state[26], playerYaw:state[27], playerRoll:state[28], levelMode:state[29], sixDof:!!state[30], radioState:state[31], callTimer:state[32], cameraRoll:state[33],versusStage:state[34],arenaVertices:state[35],
+            vsMatchType:state[37],vsPointsToWin:state[38],arenaLandmark:state[39],arenaScenery:state[40]});
         if (state[0] > 0) {
             try {localStorage.setItem('starship-six-dof', state[36] ? '1' : '0');} catch {}
         }

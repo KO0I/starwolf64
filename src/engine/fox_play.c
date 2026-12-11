@@ -1,6 +1,7 @@
 #include "prevent_bss_reordering.h"
 #include "global.h"
 #include "campaign_vehicle.h"
+#include "campaign_arena.h"
 #include "bolse_interior.h"
 #include "sf64net.h"
 #include "fox_map.h"
@@ -359,6 +360,10 @@ void Play_InitVsStage(void) {
     s32 j;
     s32 var_s4_2;
 
+    if (CampaignArena_Level(gVersusStage) != LEVEL_VERSUS) {
+        CampaignArena_Load();
+        return;
+    }
     switch (gVersusStage) {
         case VS_STAGE_BOLSE_INTERIOR:
             BolseInterior_Load();
@@ -566,7 +571,8 @@ Environment* D_800D2F98[21] = {
 };
 
 void Play_InitEnvironment(void) {
-    if (gVersusMode) {
+    LevelId environmentLevel = gVersusMode ? CampaignArena_Level(gVersusStage) : gCurrentLevel;
+    if (gVersusMode && environmentLevel == LEVEL_VERSUS) {
         switch (gVersusStage) {
             case 0:
                 sEnvironment = SEGMENTED_TO_VIRTUAL(&D_versus_302DD70);
@@ -580,7 +586,7 @@ void Play_InitEnvironment(void) {
                 break;
         }
     } else {
-        sEnvironment = SEGMENTED_TO_VIRTUAL(D_800D2F98[gCurrentLevel]);
+        sEnvironment = SEGMENTED_TO_VIRTUAL(D_800D2F98[environmentLevel]);
     }
 
     if (!D_ctx_8017782C) {
@@ -705,10 +711,10 @@ void Play_SetupStarfield(void) {
             gStarCount = 1000;
         }
     }
-    if (gVersusMode) {
+    if (gVersusMode && CampaignArena_Level(gVersusStage) == LEVEL_VERSUS) {
         gStarCount = 0; // No stars in versus mode
     }
-    if (gCurrentLevel == LEVEL_BOLSE) {
+    if (gCurrentLevel == LEVEL_BOLSE || (gVersusMode && gVersusStage == VS_STAGE_BOLSE_EXTERIOR)) {
         gStarCount = (s32) (300 * areaRatio);
         if (gStarCount > 1000) {
             gStarCount = 1000;
@@ -2838,6 +2844,10 @@ void Player_InitVersus(void) {
         Camera_Update360(&gPlayer[i], true);
     }
     Play_ClearObjectData();
+    if (CampaignArena_Level(gVersusStage) != LEVEL_VERSUS) {
+        // Starting or replaying a match clears the boss and sprite pools that hold these landmarks.
+        CampaignArena_Load();
+    }
 }
 
 void Play_Init(void) {
@@ -4869,6 +4879,9 @@ void Player_Setup(Player* playerx) {
         player->pos.x = D_800D3114[gPlayerNum];
         player->pos.z = D_800D3124[gPlayerNum];
         player->yRot_114 = D_800D3154[gPlayerNum];
+        if (CampaignArena_Level(gVersusStage) != LEVEL_VERSUS) {
+            CampaignArena_SetupPlayer(player);
+        }
         player->form = gPlayerForms[gPlayerNum];
         switch (player->form) {
             case FORM_ARWING:
@@ -7257,7 +7270,13 @@ void Play_SpawnVsItem(ObjectId objId, Item* item) {
             Item_Initialize(item);
             item->obj.status = OBJ_INIT;
             if(BolseInterior_Active())BolseInterior_ItemPosition(spawnIndex,&item->obj.pos);
-            else {
+            else if (CampaignArena_Level(gVersusStage) != LEVEL_VERSUS) {
+                static const Vec3f pickupPositions[5] = {
+                    { 0, 440, 3200 }, { -3200, 480, 0 }, { 0, 520, -3200 },
+                    { 3200, 480, 0 }, { 1800, 550, 1800 }
+                };
+                item->obj.pos = pickupPositions[spawnIndex];
+            } else {
                 item->obj.pos.x = gScenery360[spawnIndex].obj.pos.x;
                 item->obj.pos.y = gScenery360[spawnIndex].obj.pos.y;
                 item->obj.pos.z = gScenery360[spawnIndex].obj.pos.z;

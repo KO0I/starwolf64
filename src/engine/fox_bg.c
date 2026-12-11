@@ -1,5 +1,6 @@
 #include "global.h"
 #include "bolse_interior.h"
+#include "campaign_arena.h"
 #include "assets/ast_katina.h"
 #include "assets/ast_venom_1.h"
 #include "assets/ast_venom_2.h"
@@ -509,7 +510,7 @@ void Background_DrawBackdrop(void) {
     if (gCurrentLevel == LEVEL_TRAINING) {
         levelType = LEVELTYPE_SPACE;
     }
-    levelId = gCurrentLevel;
+    levelId = CampaignArena_VisualLevel();
 
     Matrix_Push(&gGfxMatrix);
 
@@ -532,9 +533,9 @@ void Background_DrawBackdrop(void) {
                     // Start by translating the matrix to the far left position
                     Matrix_Translate(gGfxMatrix, sp13C - 14560.0f, -2000.0f + bgYpos, -6000.0f, MTXF_APPLY);
 
-                    if (gCurrentLevel == LEVEL_FORTUNA) {
+                    if (levelId == LEVEL_FORTUNA) {
                         Matrix_Translate(gGfxMatrix, 0.0f, -2000.0f, 0, MTXF_APPLY);
-                    } else if (gCurrentLevel == LEVEL_KATINA) {
+                    } else if (levelId == LEVEL_KATINA) {
                         Matrix_Translate(gGfxMatrix, 0.0f, -2500.0f, 0, MTXF_APPLY);
                     }
 
@@ -552,7 +553,7 @@ void Background_DrawBackdrop(void) {
                             FrameInterpolation_RecordOpenChild("Backdrop", i);
                         }
 
-                        switch (gCurrentLevel) {
+                        switch (levelId) {
                             case LEVEL_VERSUS:
                                 if (gVersusStage == VS_STAGE_CORNERIA) {
                                     gSPDisplayList(gMasterDisp++, D_versus_302D4D0);
@@ -627,7 +628,7 @@ void Background_DrawBackdrop(void) {
                             FrameInterpolation_RecordOpenChild("Backdrop", i);
                         }
 
-                        switch ((s32) gCurrentLevel) {
+                        switch (levelId) {
                             case LEVEL_CORNERIA:
                                 gSPDisplayList(gMasterDisp++, D_CO_60059F0);
                                 break;
@@ -1219,12 +1220,13 @@ Vtx dynaFloor2Vtx[17 * 17];
 #endif
 
 void AllRangeGround_Draw(void) {
+    LevelId level = CampaignArena_VisualLevel();
     for (int i = 0; i < ARRAY_COUNT(sGroundPositions360x_FIX); i++) {
         const f32 maxDistZ = 0.0f;
         const f32 maxDistX = 0.0f;
 
         // UPPER LEFT QUADRANT
-        if (gPlayer[0].pos.x < maxDistX && gPlayer[0].pos.z < maxDistZ) {
+        if (gPlayer[gPlayerNum].pos.x < maxDistX && gPlayer[gPlayerNum].pos.z < maxDistZ) {
             // upper left corner piece : 8
             // side upper  left piece : 12
             // side lower left piece : 13
@@ -1236,7 +1238,7 @@ void AllRangeGround_Draw(void) {
         }
 
         // LOWER LEFT QUADRANT
-        if (gPlayer[0].pos.x < maxDistX && gPlayer[0].pos.z > maxDistZ) {
+        if (gPlayer[gPlayerNum].pos.x < maxDistX && gPlayer[gPlayerNum].pos.z > maxDistZ) {
             // lower middle left piece: 5
             // lower middle right piece : 6
             // lower left corner piece: 7
@@ -1248,7 +1250,7 @@ void AllRangeGround_Draw(void) {
         }
 
         // UPPER RIGHT QUADRANT
-        if (gPlayer[0].pos.x > maxDistX && gPlayer[0].pos.z < maxDistZ) {
+        if (gPlayer[gPlayerNum].pos.x > maxDistX && gPlayer[gPlayerNum].pos.z < maxDistZ) {
             // uppder middle left piece : 9
             // Upper middle right piece : 10
             // upper right corner piece : 11
@@ -1260,7 +1262,7 @@ void AllRangeGround_Draw(void) {
         }
 
         // LOWER RIGHT QUADRANT
-        if (gPlayer[0].pos.x > maxDistX && gPlayer[0].pos.z > maxDistZ) {
+        if (gPlayer[gPlayerNum].pos.x > maxDistX && gPlayer[gPlayerNum].pos.z > maxDistZ) {
             // lower right corner piece : 4
             // lower middle left piece : 5
             // lower middle right piece : 6
@@ -1283,7 +1285,7 @@ void AllRangeGround_Draw(void) {
         }
         Matrix_SetGfxMtx(&gMasterDisp);
 
-        switch (gCurrentLevel) {
+        switch (level) {
             case LEVEL_FORTUNA:
                 gSPDisplayList(gMasterDisp++, D_FO_6001360);
                 break;
@@ -1328,7 +1330,7 @@ void Background_DrawGround(void) {
     f32 temp_fv1;
     f32 temp_fa0;
 
-    if ((gCurrentLevel != LEVEL_VENOM_2) && ((gPlayer[0].cam.eye.y > 4000.0f) || !gDrawGround)) {
+    if ((CampaignArena_VisualLevel() != LEVEL_VENOM_2) && ((gPlayer[gPlayerNum].cam.eye.y > 4000.0f) || !gDrawGround)) {
         return;
     }
     if ((gCurrentLevel == LEVEL_BOLSE) && gBolseDynamicGround) {

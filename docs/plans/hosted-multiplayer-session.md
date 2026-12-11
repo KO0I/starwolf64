@@ -1,7 +1,7 @@
 # Hosted pilot setup and joining during play
 
 Date: 2026-11-14
-Status: Corneria Points and Bolse Interior Points launch real WASM host/guest workers with authoritative world replication and joining during play. Four native player slots and the local single-player HUD are implemented. See [the bridge reference](../multiplayer-wasm-bridge.md) for current limits.
+Eight Points arenas launch WASM host and guest workers with authoritative world replication and joining during play. Four native player slots and the local single-player HUD are implemented. See [the bridge reference](../multiplayer-wasm-bridge.md) for current limits.
 Related decisions: [ADR 0001](../adr/0001-lan-versus-multiplayer.md), [WebRTC plan](browser-webrtc-multiplayer.md).
 
 ## Player flow
@@ -15,7 +15,7 @@ Loading or timing out one guest never pauses the host or other active players.
 This replaces the earlier lobby-only admission rule.
 Each participant fixes their pilot before their first spawn in that match.
 Vehicle switching after death remains allowed.
-The host can start Corneria Points or Bolse Interior Points alone.
+The host can start any playable Points arena alone.
 
 Vitzy remains visible and unavailable with the label "portrait pending", as the user requested.
 Her existing fighter and voice do not substitute for a radio portrait.
@@ -44,7 +44,7 @@ VS choices preserve native combinations: Corneria with Points or Battle; Katina 
 Main-game setup selects one crew. Star Fox normally uses Arwings, with Katt using her own fighter. Star Wolf normally uses Wolfens, with Vitzy's separate signature fighter exception when her pilot becomes available.
 Changing the crew during setup clears incompatible unspawned choices and allows players to choose again.
 
-The Start action launches the actual WASM engine for Corneria Points or Bolse Interior Points. The accepted aircraft and hue render in the game. Other battle maps remain saved setup targets. Story co-op uses the supported mission handoff described in the bridge reference.
+The Start action launches the WASM engine for the selected playable Points arena. The accepted aircraft and hue render in the game. Other battle maps remain saved setup targets. Story co-op uses the supported mission handoff described in the bridge reference.
 
 ## Architecture decision
 

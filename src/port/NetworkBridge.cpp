@@ -10,6 +10,7 @@
 #include <emscripten.h>
 extern "C" {
 #include "sf64context.h"
+#include "campaign_arena.h"
 #include "sf64net.h"
 #include "sf64event.h"
 #include "sf64audio_provisional.h"
@@ -354,13 +355,16 @@ bool importWorld(const uint8_t* bytes, size_t size) {
         if (scene.globals.gRadioState > 0 && !radioText) return false;
     }
     bindInfo(scene.allrange);
-    if (Net_IsCampaign() && scene.globals.gLevelMode == LEVELMODE_ALL_RANGE)
+    if ((Net_IsCampaign() || scene.globals.gVersusStage == VS_STAGE_CORNERIA_GRANGA) &&
+        scene.globals.gLevelMode == LEVELMODE_ALL_RANGE)
         for (auto& scenery : scene.allrange)
             if (scenery.obj.status && scenery.obj.id == OBJ_SCENERY_CO_BUMP_1) scenery.info.dList = (Gfx*)D_CO_6020760;
     bindInfo(scene.scenery);
     bindInfo(scene.sprites);
     bindInfo(scene.actors);
     bindInfo(scene.bosses);
+    if (!Net_IsCampaign() && CampaignArena_Level(gVersusStage) != LEVEL_VERSUS)
+        scene.bosses[0].info.action = nullptr;
     bindInfo(scene.effects);
     bindInfo(scene.items);
 #include "net_apply.inc"

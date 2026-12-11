@@ -23,7 +23,7 @@ Each viewer derives confirmed portraits and hue-coordinated wireframes from thei
 
 ## Playable scope
 
-For battle, select Corneria or Bolse Interior / Points, confirm your loadout, click **Prepare game**, then **Start game**. Guests prepare their own assets and choose **Join host game**.
+For battle, choose **Points** and one of eight arenas. Corneria and Bolse Interior are joined by six campaign locations: Venom Showdown, Corneria Granga Battlefield, Fortuna Base, Katina Frontline Base, Sector Z Great Fox, and Bolse Exterior. Confirm your loadout, click **Prepare game**, then **Start game**. Guests prepare their own assets and choose **Join host game**.
 
 For story, select **Main game co-op** and one crew. Players use that crew's matching aircraft. The host chooses missions on the native story map. Guests join once and follow supported transitions. Corneria supports rails and all-range flight with up to four total players. Other missions leave guests waiting while the host continues.
 
@@ -33,7 +33,7 @@ Selected hulls are Arwing, Wolfen, Katt's fighter, and Vitzy's fighter. Lasers u
 
 Bolse Interior is a contained aerial arena with the habitat's gardens, terraces, docking decks, and entrance barrier. It uses 6DOF flight, collision with the station, and arena-specific spawns and pickups. It shares the existing Points rules and selected ships. Its campaign AI, mission docking sequence, and on-foot play are outside this battle entry.
 
-Rooms hold eight people; this engine admits the first four slots. Other VS maps, eight-player Venom, vehicle switching, distinct in-game pilot heads, and remaining campaign stages need further work.
+Rooms hold eight people; this engine admits the first four slots. The original Katina Time and Sector Z battle-menu layouts are separate from their playable campaign arenas. Those layouts, eight-player Venom team battles, vehicle switching, distinct in-game pilot heads, and remaining co-op missions need further work.
 
 ## Tailscale
 
@@ -62,6 +62,15 @@ node tools/multiplayer/check-audio-browser.mjs --rom /path/base.z64 --url http:/
 Use --arena-preview with --stage bolse_interior for a focused starting-view check, or --stage corneria for a flight smoke check. The Bolse image check requires visible garden colors and varied station surfaces; a flat fog view fails.
 
 Use --site-dir /path/to/audited/site instead of --url to have the gameplay checker start and stop its own signaling server on a free port. Reports and screenshots go to the selected directory. The campaign checkpoint starts near the end of rails. Return-map verification uses debug completion and does not prove a boss defeat. Omit those flags for an ordinary route flight. Use --native-menu to activate the actual native Multiplayer menu. The setup checker also accepts --rom and --url.
+
+To test every playable Points map with a host and three guests, set `ROM` to your local US 1.1 ROM and run the following from the repository root. Each run saves native stage and rule values, controller and movement observations, and two gameplay screenshots.
+
+```sh
+for map in corneria bolse_interior venom_showdown corneria_granga fortuna_base katina_base sector_z_great_fox bolse_exterior; do
+  node tools/multiplayer/check-game-browser.mjs --four-points --stage "$map" \
+    --site-dir build/wasm/site --rom "$ROM" --output "build/points-tests/$map" || exit 1
+done
+```
 
 ## Maintain assets
 

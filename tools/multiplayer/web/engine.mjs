@@ -1,3 +1,5 @@
+import {STAGES} from './catalog.mjs';
+
 const CAP = 262144;
 const integer = (n, a, b) => {
   if (!Number.isInteger(n) || n < a || n > b) throw Error('Invalid engine argument');
@@ -133,7 +135,10 @@ export class WasmEngine extends EventTarget {
   start({role, matchId, epoch, slot, loadout, mode = 'versus', stage = 0}) {
     this.check();
     if (!this.prepared) throw Error('Prepare game first');
-    if(stage!==0 && (mode!=='versus'||stage!==3))throw Error('Invalid stage');
+    const playable = mode === 'versus'
+      ? Number.isInteger(stage) && STAGES.some(arena => arena.nativeId === stage)
+      : stage === 0;
+    if (!playable) throw Error('Invalid stage');
     if (this.starting) return this.starting;
     integer(matchId, 1, 0xffffffff);
     integer(epoch, 1, 0xffffffff);
