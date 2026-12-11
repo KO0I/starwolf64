@@ -3,7 +3,7 @@
 	url = https://github.com/simonlindholm/asm-differ
 [submodule "tools/Torch"]
 	path = tools/Torch
-	url = https://github.com/HarbourMasters/Torch
+	url = https://github.com/KO0I/torch-web.git
 [submodule "libultraship"]
 	path = libultraship
 	url = https://github.com/KO0I/libultraship-web.git
