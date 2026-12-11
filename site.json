@@ -9,8 +9,8 @@
   "modAssetSetSha256": "d2ab88af34605e6f2942e6081fbd151d28bb1ef699ff6d5a078f9e89b25fea06",
   "files": {
     "index.html": {
-      "size": 32194,
-      "sha256": "9cc997322c4593948f81b34820dc1d4ff026ab64bc5ee8a44a604de319401317"
+      "size": 32193,
+      "sha256": "b9dacf3bee53177a31d07504c0151c65996a1d2349ed491e277c9643ca90be85"
     },
     "app.mjs": {
       "size": 19801,
