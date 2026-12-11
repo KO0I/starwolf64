@@ -246,6 +246,9 @@ async function checkFourPoints(url) {
     }) && states;
   }, 30000);
   assert(true, 'host advances and three guests follow all four active ships');
+  if (arena === 'venom_showdown') {
+    assert(report.flight.every(s => s.musicSequence === 46), 'all four engines play the standard Points sequence', report.flight.map(s => s.musicSequence));
+  }
   await captureFlightView(clients[3]);
   assert(report.errors.length === 0, 'no uncaught browser errors', report.errors);
 }

@@ -600,6 +600,10 @@ void Play_InitEnvironment(void) {
     }
 
     gBgmSeqId = sEnvironment->seqId;
+    if (gVersusMode && gBgmSeqId == SEQ_ID_NONE) {
+        // Venom's story script starts its own music. A Points match starts directly in flight.
+        gBgmSeqId = NA_BGM_BATTLE;
+    }
     gLevelType = sEnvironment->type;
     gGroundType = sEnvironment->unk04;
     gBgColor = sEnvironment->bgColor;

@@ -72,6 +72,8 @@ for map in corneria bolse_interior venom_showdown corneria_granga fortuna_base k
 done
 ```
 
+For repeat runs, replace `--rom "$ROM"` with `--prepared-zip /path/to/Starwolf-archives.zip`. Each test browser opens the local bundle through Sargasso’s import control and verifies the archive digests against the build.
+
 ## Maintain assets
 
 See [the recipe guide](../../assets/wasm/README.md) for source-bound mod freezing, [the bridge reference](../../docs/multiplayer-wasm-bridge.md) for scene ownership, and [merge readiness](../../docs/plans/multiplayer-merge-readiness.md) for campaign release checks. The offline wireframe exporter remains an authoring diagnostic. Its generated geometry is excluded from publication.
