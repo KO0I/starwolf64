@@ -13,7 +13,7 @@ python3 tools/wasm/export_site.py --build-dir build/wasm/game --output build/was
 node tools/multiplayer/server.mjs --host 127.0.0.1 --port 8670 --site-dir build/wasm/site
 ```
 
-Open http://127.0.0.1:8670/ and enter **Multiplayer / Sargasso Hideout**. Create or join a room before preparing. Choose your ROM or import a prepared ZIP, then confirm pilot, aircraft, and hue. Valid confirmations register automatically; repeated pilots receive distinct hues.
+Open http://127.0.0.1:8670/ and enter **Multiplayer / Sargasso Lounge**. Create or join a room before preparing. Choose your ROM or import a prepared ZIP, then confirm pilot, aircraft, and hue. Valid confirmations register automatically; repeated pilots receive distinct hues.
 
 A preparing member appears as **hacking**, with procedural code rain as the anonymous portrait. Selection shows **pilot signing in…** and the draft hue. Pilot and ship stay private until confirmed. Editing before spawning withdraws confirmation. Active pilots remain fixed.
 

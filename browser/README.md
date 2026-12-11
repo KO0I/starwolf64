@@ -50,7 +50,7 @@ See [character integration](../assets/characters/INTEGRATION.md), [the WASM buil
 
 ## Multiplayer and local preparation
 
-Enter Multiplayer / Sargasso Hideout to host or join through WebRTC. Each player prepares their own ROM. Main-page preparation survives entry and return. The signaling service never receives a ROM or distributes prepared assets. See [hosting instructions](../tools/multiplayer/README.md).
+Enter Multiplayer / Sargasso Lounge to host or join through WebRTC. Each player prepares their own ROM. Main-page preparation survives entry and return. The signaling service never receives a ROM or distributes prepared assets. See [hosting instructions](../tools/multiplayer/README.md).
 
 Remember this game on this device opts into prepared archive storage. Delete remembered game removes that copy. The ROM itself is never retained. Imported ZIPs must pass actual resource verification. Individual O2Rs, an archive bundle, and the complete game ZIP are generated locally.
 

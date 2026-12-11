@@ -235,13 +235,13 @@ test("audited snapshot serves the builder and canonical multiplayer while retain
   const root=await mkdtemp(join(tmpdir(),'sargasso-public-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   await writeSite(root,{'index.html':'<title>Bring your own ROM</title>',
-    'multiplayer/index.html':'<title>SARGASSO HIDEOUT</title>','multiplayer/app.mjs':'export const audited=true;'});
+    'multiplayer/index.html':'<title>SARGASSO LOUNGE</title>','multiplayer/app.mjs':'export const audited=true;'});
   await writeFile(join(root,'private.txt'),'must not be served');
   const f=await fixture(t,{siteDir:root});await f.prepare();
   assert.match(await (await fetch(f.base+'/')).text(),/Bring your own ROM/);
   const lobby=await fetch(f.base+'/multiplayer/');
   assert.equal(lobby.status,200);
-  assert.match(await lobby.text(),/SARGASSO HIDEOUT/);
+  assert.match(await lobby.text(),/SARGASSO LOUNGE/);
   assert.equal(lobby.headers.get('cross-origin-embedder-policy'),'require-corp');
   assert.equal((await fetch(f.base+'/multiplayer')).url,f.base+'/multiplayer/');
   await writeFile(join(root,'multiplayer/app.mjs'),'changed after startup');

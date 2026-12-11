@@ -38,7 +38,7 @@ $('play').addEventListener('click',async()=>{
 function openMultiplayer(){
   if(!multiplayer){
     ++generation;game?.remove();game=null;
-    multiplayer=document.createElement('iframe');multiplayer.id='multiplayer-frame';multiplayer.title='Sargasso Hideout';
+    multiplayer=document.createElement('iframe');multiplayer.id='multiplayer-frame';multiplayer.title='Sargasso Lounge';
     multiplayer.allow='autoplay; fullscreen; gamepad';multiplayer.allowFullscreen=true;
     multiplayer.src=new URL('multiplayer/',base).href;$('game-host').append(multiplayer);
   }
