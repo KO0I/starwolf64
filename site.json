@@ -1,6 +1,6 @@
 {
   "format": "starwolf64-wasm-site-v1",
-  "sourceRevision": "41da77273677499196abd8274b259f128119745a",
+  "sourceRevision": "6e9899c91aa5943b41981db51c85c8e38fad2f91",
   "rom": {
     "size": 12582912,
     "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
@@ -70,15 +70,15 @@
     },
     "runtime/Starship.html": {
       "size": 52768,
-      "sha256": "945e80c1e5ee568e4256c5445d3499f7fdbb56a15ec6e1a3ab950207f05ad341"
+      "sha256": "975575e456014f2d85839801fbd9f96e2f7a60ac4f224ca4c5f847ea9c916449"
     },
     "runtime/Starship.js": {
       "size": 459434,
       "sha256": "da2ad4417775ef4a025ae926210badf9ec93f562d25836cd66987d35751ed695"
     },
     "runtime/Starship.wasm": {
-      "size": 7232029,
-      "sha256": "8f2aea50baefdb9a708c46e5ad3f29e96931ba06afe6e59b8ad95184f18abb1d"
+      "size": 7232825,
+      "sha256": "9535a7da5c9ed130901df6c203186d5053d592bb048dd24d9c0cc0a567ce30ec"
     },
     "runtime/Starship.data": {
       "size": 610848,
