@@ -3230,8 +3230,13 @@ void Player_ArwingLaser(Player* player) {
 }
 
 void Player_SmartBomb(Player* player) {
+    u16 bombButtons = gBombButton[player->num];
 
-    if ((gBombCount[player->num] != 0) && (gBombButton[player->num] & gInputPress->button) &&
+    if ((player->form == FORM_ARWING) && Player_IsVitzy(player->num)) {
+        bombButtons |= gShootButton[player->num];
+    }
+
+    if ((gBombCount[player->num] != 0) && (bombButtons & gInputPress->button) &&
         (gPlayerShots[ARRAY_COUNT(gPlayerShots) - 1].obj.status == SHOT_FREE)) {
         CALL_CANCELLABLE_RETURN_EVENT(PlayerActionPreBombEvent, player);
 
@@ -3508,6 +3513,11 @@ bool Player_UpdateLockOn(Player* player) {
 
 void Player_Shoot(Player* player) {
     bool rapidFire = CVarGetInteger("gRapidFire", 0) == 1;
+
+    if ((player->form == FORM_ARWING) && Player_IsVitzy(player->num)) {
+        Player_SmartBomb(player);
+        return;
+    }
 
     switch (player->form) {
         case FORM_ARWING:
