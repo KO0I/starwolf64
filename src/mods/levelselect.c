@@ -111,6 +111,9 @@ void Map_LevelSelect(void) {
         }
         return;
     }
+    if (gControllerHold[gMainController].button == sLevelSelectButtons) {
+        return;
+    }
     if ((pressed & B_BUTTON) && sLevelSelectShortcut && !CVarGetInteger("gLevelSelector", 0)) {
         sLevelSelectShortcut = false;
         sLevelSelectMission = -1;

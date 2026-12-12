@@ -50,6 +50,7 @@ s32 D_menu_801CD940;
 s32 sMapState;
 s32 sMapSubState; // Another type of map state? Investigate
 static bool sLevelSelectShortcut;
+static const u16 sLevelSelectButtons = L_TRIG | R_JPAD;
 static s32 sLevelSelectMission = -1;
 s32 D_menu_801CD94C;
 PlanetId sPrevPlanetId;
@@ -1942,12 +1943,11 @@ bool Map_PlanetSaveSlot_Setup(LevelId levelId, PlanetSaveSlotTypes type) {
 }
 
 void Map_Update(void) {
-    const u16 shoulders = L_TRIG | R_TRIG;
     bool canSelect = sMapState == MAP_IDLE || sMapState == MAP_PROLOGUE || sMapState == MAP_LYLAT_CARD ||
                      sMapState == MAP_ZOOM_PLANET_PATH || (sMapState == MAP_PATH_CHANGE && D_menu_801CD94C == 0);
-    if (canSelect && !sLevelSelectShortcut &&
-        (gControllerHold[gMainController].button & shoulders) == shoulders &&
-        (gControllerPress[gMainController].button & shoulders)) {
+    if (canSelect && !sLevelSelectShortcut && sLevelSelectMission < 0 &&
+        gControllerHold[gMainController].button == sLevelSelectButtons &&
+        (gControllerPress[gMainController].button & sLevelSelectButtons)) {
         sLevelSelectShortcut = true;
         AUDIO_PLAY_SFX(NA_SE_ARWING_DECIDE, gDefaultSfxSource, 4);
         if (sMapState == MAP_PATH_CHANGE) {
