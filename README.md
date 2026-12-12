@@ -1,19 +1,23 @@
 [comment]: <> (Todo: Make Light Mode Image)
 [comment]: <> (Todo: Make Dark Mode Image)
 
-# Starship
+# Starship -- "A Wolf In Space" Edition
 
 Lead Developers: 
 * [SonicDcer](https://www.github.com/sonicdcer)
 * [Lywx](https://www.github.com/kiritodv)
+
+Unleaded Developer:
+* [KO0I](https://www.github.com/ko0i)
 
 ## Discord
 
 Official Discord: https://discord.com/invite/shipofharkinian
 
 If you're having any trouble after reading through this `README`, feel free ask for help in the Starship Support text channels. Please keep in mind that we do not condone piracy.
+For the mod, look for the "Star Wolf 64" thread in the aforelinked Discord.
 
-# Quick Start
+# Quick Start (generic Starship)
 
 Starship does not include any copyrighted assets.  You are required to provide a supported copy of the game.
 
