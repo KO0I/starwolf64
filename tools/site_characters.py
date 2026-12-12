@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from allied_roster import VITZY
+from allied_roster import VITZY, VITZY_HEAD_SCALE
 from build_wolfen import ROOT, END, cartridge_crc, commands, crc64, manifest, inverse
 from package_site_characters import DEFAULT, verify as verify_package
 from site_character_krystal import focus_eyes as focus_krystal_eyes
@@ -143,7 +143,7 @@ class SiteCharacters:
             if name == 'wolf':
                 bounds = wolf_fit_bounds
                 low, high = wolf_fit_bounds
-            fit = (roster_head_fit(low, high) if name == 'vitzy' else
+            fit = (roster_head_fit(low, high, multiplier=VITZY_HEAD_SCALE) if name == 'vitzy' else
                    head_fit(low, high, center, multiplier=1.1 if name == 'panther' else 1.0))
             scale = fit[0, 0]
             crew_head = name in ('wolf', 'panther', 'krystal', 'kami')

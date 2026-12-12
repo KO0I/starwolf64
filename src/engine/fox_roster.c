@@ -32,6 +32,14 @@ int CrewRoster_Pilot(int role) {
     return CrewRoster_SelectedPilot(CrewRoster_SelectionSlot(role));
 }
 
+bool CrewRoster_IsVitzyShip(int role) {
+    if (role < 0 || role >= CREW_ROSTER_SLOTS) {
+        return false;
+    }
+    int pilot = CrewRoster_Pilot(role);
+    return pilot == CREW_PILOT_VITZY || (role == 0 && !gVersusMode && gExpertMode && pilot < CREW_PILOT_BILL);
+}
+
 int CrewRoster_Hue(int role) {
     int hue = 0;
     if (role <= 0 || role >= CREW_ROSTER_SLOTS) {

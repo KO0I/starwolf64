@@ -11,10 +11,13 @@ from PIL import Image
 from build_wolfen import END, crc64
 
 
-def roster_head_fit(low, high):
-    scale = min(580/(high[0]-low[0]), 620/(high[1]-low[1]), 580/(high[2]-low[2]))
+def roster_head_fit(low, high, multiplier=1.0):
+    base_scale = min(580/(high[0]-low[0]), 620/(high[1]-low[1]), 580/(high[2]-low[2]))
+    scale = base_scale * multiplier
     fit = np.diag([scale]*3+[1.])
     fit[:3, 3] = -((low+high)/2)*scale + np.array([0, -70, 0])
+    # Grow forward from the seatback, keeping the rear of the head in place.
+    fit[2, 3] += (scale - base_scale) * (high[2] - low[2]) / 2
     return fit
 
 

@@ -149,6 +149,9 @@ def files(root, original_rom=None, reverse_rom=None):
                     slots = report['roster_slots']
                 else:
                     raise ValueError('Unknown cartridge crew role order')
+                from rom_roster_models import refresh_vitzy_models
+                target = patch_wolfen_exhaust(target)
+                refresh_vitzy_models(target, slots, browser_roster(root, source), source)
             else:
                 target, slots = prepare_original_cartridge(root, target, source, report)
             modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)

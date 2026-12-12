@@ -160,6 +160,9 @@ class Model:
             elif op >> 24 == 0x06:
                 raise ValueError(f'Unexpected nested display list in {name}')
             body.extend(struct.pack('>II', op, arg))
+        # vitzy_exhaust.S recognizes Vitzy's composite hull by its opening DL call.
+        if body[:4] == bytes.fromhex('06000000'):
+            raise ValueError(f'{name} has the same display-list signature as Vitzy')
         return self.put(body)
 
     def ship(self, pilot, head, allies):
@@ -197,6 +200,45 @@ def model_banks(resources, source, pilots=PILOTS):
     names = {crc64(name): name for name in resources}
     return [{(pilot, hue): Model(resources, names, slot).build(pilot, hue, allies)
              for pilot in pilots for hue in range(slot + 1)} for slot in range(4)]
+
+
+def refresh_vitzy_models(target, slots, resources, source):
+    """Repack the contiguous model banks in a prepared cartridge with the current Vitzy rigs."""
+    vitzy = model_banks(resources, source, ('vitzy',))
+    records = []
+    selections = {}
+    for slot, rows in enumerate(slots):
+        row = next(row for row in rows if row['offset'] == SELECTION + 8 * slot)
+        selected = target[row['offset']:row['offset'] + 8]
+        for pilot, addresses in row['sources'].items():
+            for hue, descriptor in enumerate(addresses):
+                start, size = struct.unpack_from('>II', target, descriptor)
+                if not (0 < size <= STRIDE and start + size == descriptor and descriptor + 16 <= ACCENT_ROM):
+                    raise ValueError('Invalid prepared cartridge model descriptor')
+                data = vitzy[slot][pilot, hue] if pilot == 'vitzy' else target[start:descriptor]
+                records.append((start, descriptor, data, addresses, hue))
+                if target[descriptor:descriptor+8] == selected:
+                    selections[slot] = addresses, hue
+    records.sort(key=lambda record: record[0])
+    if any(a[1] + 16 != b[0] for a, b in zip(records, records[1:])) or len(selections) != 4:
+        raise ValueError('Unexpected prepared cartridge model layout')
+    start = records[0][0]
+    old_end = records[-1][1] + 16
+    end = start + sum(len(record[2]) + 16 for record in records)
+    if end > ACCENT_ROM or any(target[old_end:end]):
+        raise ValueError('Updated Vitzy models exceed the cartridge model allocation')
+    for _, _, data, addresses, hue in records:
+        descriptor = start + len(data)
+        target[start:descriptor] = data
+        struct.pack_into('>II8x', target, descriptor, start, len(data))
+        addresses[hue] = descriptor
+        start = descriptor + 16
+    if end < old_end:
+        target[end:old_end] = bytes(old_end - end)
+    for slot, (addresses, hue) in selections.items():
+        descriptor = addresses[hue]
+        target[SELECTION + slot * 8:SELECTION + slot * 8 + 8] = target[descriptor:descriptor + 8]
+    struct.pack_into('>II', target, 0x10, *calculate_crcs(target))
 
 
 def install_ship_renderer(target):

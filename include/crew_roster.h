@@ -12,6 +12,7 @@ bool CrewRoster_Draw(int slot, int frame, bool running, Matrix* transform);
 bool CrewRoster_DrawGround(int slot, int frame, bool running, Matrix* transform, Vec3f* muzzle);
 int CrewRoster_FaceSlot(int face);
 bool CrewRoster_DrawShip(int slot);
+bool CrewRoster_IsVitzyShip(int slot);
 Gfx* CrewRoster_VehicleDL(int slot, const char* asset);
 int CrewRoster_ActorShipSlot(const Actor* actor);
 Gfx* CrewRoster_Head(int face);

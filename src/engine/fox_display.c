@@ -1046,9 +1046,13 @@ void Display_LandmasterEngineGlow_Draw(Player* player) {
         Matrix_Scale(gGfxMatrix, 0.9f * 0.9f, 0.9f * 0.63f, 1.0f, MTXF_APPLY);
     }
     Matrix_SetGfxMtx(&gMasterDisp);
-    bool pinkGlow = (player->form == FORM_LANDMASTER) ||
-                    ((player->form == FORM_ARWING) && (Player_IsVitzy(player->num) || (gLevelType == LEVELTYPE_SPACE)));
-    Display_DrawEngineGlow(pinkGlow ? EG_PINK : EG_GREEN);
+    EngineGlowColor color = EG_GREEN;
+    if (player->form == FORM_ARWING && Player_IsVitzy(player->num)) {
+        color = EG_BLUE;
+    } else if (player->form == FORM_LANDMASTER || (player->form == FORM_ARWING && gLevelType == LEVELTYPE_SPACE)) {
+        color = EG_PINK;
+    }
+    Display_DrawEngineGlow(color);
     Matrix_Pop(&gGfxMatrix);
 
     FrameInterpolation_RecordCloseChild();
@@ -1407,7 +1411,7 @@ void Display_PlayerFeatures(Player* player) {
 
                 src.x = 0;
                 src.y = WOLFEN_HULL_Y;
-                src.z = WOLFEN_ENGINE_Z - var_fv0;
+                src.z = WOLFEN_ENGINE_Z * (Player_IsVitzy(player->num) ? VITZY_ENGINE_DISTANCE_SCALE : 1.0f) - var_fv0;
 
                 Matrix_MultVec3f(gCalcMatrix, &src, &dest);
                 Matrix_Push(&gGfxMatrix);

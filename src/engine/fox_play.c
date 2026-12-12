@@ -3028,8 +3028,7 @@ bool Player_IsVitzy(s32 playerNum) {
     if (playerNum < 0 || playerNum >= CREW_ROSTER_SLOTS) {
         return false;
     }
-    int pilot = CrewRoster_Pilot(CrewRoster_PlayerSlot(playerNum));
-    return pilot == CREW_PILOT_VITZY || (!gVersusMode && gExpertMode && playerNum == 0 && pilot < CREW_PILOT_BILL);
+    return CrewRoster_IsVitzyShip(CrewRoster_PlayerSlot(playerNum));
 }
 
 void Player_SetupArwingShot(Player* player, PlayerShot* shot, f32 arg2, f32 arg3, PlayerShotId shotId, f32 speed) {

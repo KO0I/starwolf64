@@ -1,5 +1,6 @@
 """Match the Wolfen exhaust colors and launch alignment in US 1.1 ROM downloads."""
 from hashlib import sha256
+from pathlib import Path
 import struct
 
 from comptool import calculate_crcs
@@ -19,29 +20,22 @@ FLIGHT_GLOW = (
     ' 3c080600 ac480000 3c080102 35084ac0 ac480004 24420008 ac827e64'
     ' 8fbf0014 03e00008 27bd0018'
     ' ff0000ff 0000ffff 00ff00ff ff4000ff ff50c0ff'
-    # 0x800546FC. The call supplies form in t1. Non-Arwing forms jump to the
-    # final color test: form 1 (Landmaster) selects pink, other forms green.
-    ' 2d2a0002 15200015 8c8901c4 1000000d 3c088017'
-    # 0x80054710. The shared actor draw routine saves its caller at sp+36.
-    # James always flies Vitzy. Team Arwings and the event teammate share the
-    # space test. Only face 1 uses Vitzy on an Expert planet.
-    ' 8fa90024 254bff90 112b0011 354bb694 112b0004 3c0b8007 356b5648'
-    ' 152b000e 00000000 8c890088 39290001 3c088017'
-    # Space or solo Expert (eligible player/face) selects pink, otherwise green.
-    ' 910a7c98 15400006 8d0a78e8 012a4825 15200005 910a79f8 11400003'
-    ' 00000000 08015197 24040004 08015197 24040002'
+    # Preserve the existing player and actor entry addresses. Selection uses
+    # the same cartridge model banks as the ship renderer (vitzy_exhaust.S).
+    ' 0800b37d 00000000' + ' 00000000' * 3 +
+    ' 0800b37f 00000000' + ' 00000000' * 22 +
     # 0x80054770. The four rival engine calls pass their original color in a1.
     # Override it in space and tail-call Actor_DrawEngineGlow.
     ' 3c088017 91087c98 55000001 24050004 08016c7a 00000000 00000000'
 )
 
-# Apply the two native title colors with the retail Z distances and pulse rates.
+# Choose the phase's normal color/distance, then let the selected ship override them.
 LAUNCH_GLOW = (
     '15210008 3c128014 3c01c1f0 44816000 3c01801b c4227024'
     ' 3c0cff80 10000007 358cd8ff'
     ' 3c01c282 44816000 3c01801b c4227028 3c0cff50 358cc0ff'
-    ' 8e220000 3c0efb00 244d0008 ae2d0000 ac4e0000 ac4c0004 10000005'
-    ' 00000000 00000000 00000000 00000000 00000000'
+    ' 0c00b381 00000000 8e220000 3c0efb00 244d0008 ae2d0000 ac4e0000 ac4c0004'
+    ' 10000003 00000000 00000000 00000000'
 )
 
 
@@ -68,11 +62,15 @@ def apply_changes(target, changes):
 
 
 def patch_player_glow(target):
+    # US 1.1 RMON GetSRegs/SetSRegs are unused by the game and both campaigns.
+    hooks = (Path(__file__).parent / 'n64/vitzy_exhaust.bin').read_bytes()
     # Stock and previously exported ROMs may carry different versions of the shared renderer.
     apply_changes(target, (
+        (0x2D9E4, '1cb8ee5781ee2c63dc42faefa8b9beba63b4189f85c86f3002dd47c29c8cac0a', hooks.hex()),
         (0x5525C, ('cd1f50f06067d500f42cec339694ccf9f8d42075d4cc433a92fcacca73e27e66',
                    '8e690e73ce1796a91890d99e7f3cf8a660adf79478272fd7c5a40394baacc5f5',
-                   '58339e6db79b4a34d809df6c01ec525e796a43d8a3a4a9cab3abbc31f44e8607'), FLIGHT_GLOW),
+                   '58339e6db79b4a34d809df6c01ec525e796a43d8a3a4a9cab3abbc31f44e8607',
+                   '3612cab23014aac39ebb459e756e8a6d7bc2eed2947f4b6fa362f8c78d81b631'), FLIGHT_GLOW),
         (0x554EC, (bytes.fromhex('3c048017 0c015197 90847c98'), bytes.fromhex('3c048017 0c015197 24040002'),
                    bytes.fromhex('8fa40028 0c0151bf 00000000')), '8fa40028 0c0151bf 8c8901cc'),
     ))
@@ -91,13 +89,16 @@ def patch(rom):
         (0x5BBAC, (bytes.fromhex('3c048017 0c015197 24040002'), bytes.fromhex('8fa40060 0c0151cf 00000000')),
          '3c0a8005 0c0151c4 8fa40060'),
         *((offset, bytes.fromhex('0c016c7a'), '0c0151dc') for offset in (0x36308, 0x36350, 0x363D0, 0x363E0)),
-        (menu + 0x6064, ('a7f6f98ab7d45cb2c6a47b001fa79f1e67037771d6877b190d60344b9137c483',), LAUNCH_GLOW),
+        (menu + 0x6064, ('a7f6f98ab7d45cb2c6a47b001fa79f1e67037771d6877b190d60344b9137c483',
+                         '84faa1b607a762875b4fd64216b53abcb9497cc444899759dde43ca2f2b682f4'), LAUNCH_GLOW),
         # Title_Arwing_DrawEngineGlow uses Y=0. The hull offset applies during flight.
         (menu + 0x610C, bytes.fromhex('3c06c160'), '44061000'),
-        (0x56898, bytes.fromhex('3c01c220'), '3c01c270'),  # Player flight base Z=-60 before boost.
+        (0x56898, (bytes.fromhex('3c01c220 44818000'), bytes.fromhex('3c01c270 44818000')),
+         '0c00b379 00000000'),  # Vitzy base Z=-72 before the existing boost calculation.
         (0x568B0, bytes(4), '3c01c160'),
         (0x568DC, bytes.fromhex('e7a20050'), 'afa10050'),  # Store Y=-14 in the transformed flight vector.
         (0x5BA60, bytes.fromhex('44060000'), '3c06c160'),  # Actor flight Y=-14.
+        (0x5BA68, bytes.fromhex('0c0016c0 3c07c270'), '0c00b37b 00000000'),
     )
     target = bytearray(rom)
     patch_player_glow(target)
