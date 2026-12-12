@@ -54,6 +54,8 @@ def export(build, output, *, domain=None, original_rom=None, reverse_rom=None, c
     preload = next((line.split("=", 1)[1] for line in cache.splitlines() if line.startswith("STARSHIP_WASM_PRELOAD_DIRECTORY:")), None)
     if preload != "":
         raise ValueError("Public export requires an explicitly non-preloaded build")
+    if "STARSHIP_WASM_DIAGNOSTICS:BOOL=OFF" not in cache.splitlines():
+        raise ValueError("Public export requires a release build")
     controller = ROOT / "build/wasm/inputs/gamecontrollerdb.txt"
     if (build / "Starship.data").read_bytes() != controller.read_bytes():
         raise ValueError("Runtime data must contain only the controller database")

@@ -351,7 +351,7 @@ function stopGame(reason) {
   if (window.STARSHIP_GAME_ERROR) return;
   window.STARSHIP_GAME_ERROR=String(reason);
   enableControls(false);addLog('Game stopped: '+reason);
-  window.STARSHIP_CRASH_REPORT={diagnosticsVersion:2,recordedAt:new Date().toISOString(),url:location.href,
+  window.STARSHIP_CRASH_REPORT={diagnosticsVersion:2,wasmSha256:"__STARSHIP_WASM_SHA256__",recordedAt:new Date().toISOString(),url:location.href,
     userAgent:navigator.userAgent,isolated:crossOriginIsolated,memoryPolicy:'fixed-512MiB',
     error:window.STARSHIP_GAME_ERROR,state:window.STARSHIP_GAME_STATE,audioState:Module.SDL2?.audioContext?.state,logs:logLines.slice(-40)};
   document.getElementById('crash-panel').hidden=false;

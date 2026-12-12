@@ -4,8 +4,8 @@
   "emsdk_commit": "1693ce7359fc9694f198694f902a2cc061239b86",
   "emscripten_release": "6afbd83493d647051772d491124187d4e9a0cda9",
   "submodules": {
-    "libultraship": "eaaf9d0fc91e2c400f49ef2a1f8547a691ce4d3c",
-    "tools/Torch": "cd92cc0f161c5e79e36f5dda0d0029edd3fc8d50"
+    "libultraship": "40b2fea6669d516c2a2f25d9abdd55a22c8e6a87",
+    "tools/Torch": "1f0a26e9a04f0757d23d1d0991167b1bea65e6d6"
   },
   "sources": {
     "zlib": {
@@ -125,16 +125,6 @@
       "url": "https://raw.githubusercontent.com/nothings/stb/0bc88af4de5fb022db643c2d8e549a0927749354/stb_image.h",
       "sha256": "c54b15a689e6a1f32c75e2ec23afa442e3e0e37e894b73c1974d08679b20dd5c",
       "filename": "stb_image.h"
-    }
-  },
-  "patches": {
-    "libultraship": {
-      "path": "tools/wasm/patches/libultraship.patch",
-      "sha256": "a0e11e17bb94bd9521fe0713c4baf42a02fc0fd8eed009883ac2302b0909a2f5"
-    },
-    "tools/Torch": {
-      "path": "tools/wasm/patches/torch.patch",
-      "sha256": "a37a9eca41340c6456b870efdac0ace67023e54f1c6d05ace36bfd4f8463e7ea"
     }
   },
   "source_patches": {
