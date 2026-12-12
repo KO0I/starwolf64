@@ -1882,7 +1882,7 @@ void Audio_UpdateVoice(void) {
         AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, 4, voiceBank);
         AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, 5, voiceIdHi);
         AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, 6, voiceIdLo);
-        AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, 7, sNextVoiceLeadInstrument);
+        AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, VOICE_BLIPS_INSTRUMENT_PORT, sNextVoiceLeadInstrument);
         sSetNextVoiceId = false;
     } else if ((sMuteBgmForVoice) && (Audio_GetCurrentVoice() == 0)) {
         Audio_SetSequenceFade(SEQ_PLAYER_BGM, 2, 127, 15);

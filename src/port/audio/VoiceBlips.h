@@ -1,6 +1,9 @@
 #pragma once
 #include <stdint.h>
 
+// Channel 15 uses ports 0 and 1 for playback, 4–6 for the message, and clears 7 on dispatch.
+enum { VOICE_BLIPS_INSTRUMENT_PORT = 3 };
+
 #ifdef __cplusplus
 #include "crew_pilots.h"
 #include <algorithm>

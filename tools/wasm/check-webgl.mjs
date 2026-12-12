@@ -1,3 +1,4 @@
+import {checkPilotWaveform} from './check-pilot-waveform.mjs';
 import {benchmarkTraining} from './benchmark-training.mjs';
 import {checkCrewRoster} from './check-crew-roster.mjs';
 import {checkTitleText,checkRankingMenu} from './check-menu-text.mjs';
@@ -293,6 +294,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
           node.onaudioprocess=event=>{
             previous.call(node,event);
             const data=event.outputBuffer.getChannelData(0);stats.buffers++;
+            if(window.voiceCapture && window.voiceCapture.length<3*event.outputBuffer.sampleRate) window.voiceCapture.push(...data);
             for(const sample of data){stats.peak=Math.max(stats.peak,Math.abs(sample));stats.energy+=sample*sample;stats.samples++;}
           };
         }
@@ -373,6 +375,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if(!await value('window.STARSHIP_GAME_STATE.voiceBlips')) throw Error('Native dialogue-blip marker was not loaded');
     const phases={};result.voiceBlips=phases;
     for(const [name,expert,volume] of [['normal',0,99],['expert',1,99],['muted',1,0]]) {
+      if(name==='normal') await value('window.voiceCapture=[]');
       await value(`Module._Wasm_ProbeVoice(2050,${expert},${volume})`);
       await sleep(1100);
       await value('Object.assign(window.STARSHIP_AUDIO_STATS,{peak:0,energy:0,samples:0})');
@@ -383,6 +386,12 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         throw Error('Incorrect '+name+' voice routing: '+JSON.stringify(state));
       const rms=Math.sqrt(measured.audio.energy/measured.audio.samples);
       phases[name]={routedVoiceId:state.routedVoiceId,voiceId:state.voiceId,leadInstrument:state.leadVoiceInstrument,rms};
+      if(name==='normal') {
+        const capture=await value('({samples:window.voiceCapture,rate:Module.SDL2.audioContext.sampleRate})');
+        await value('delete window.voiceCapture');
+        const bank=await readFile(new URL('../../assets/audio/chatter/bank.bin',import.meta.url));
+        phases[name].clipCorrelations=checkPilotWaveform(bank,leadPilot,capture.samples,capture.rate);
+      }
       if(name==='muted'?rms>0.00025||rms>phases.normal.rms/100:rms<0.003)
         throw Error('Dialogue-blip output or volume failed: '+JSON.stringify(phases));
       const deadline=Date.now()+10000;
