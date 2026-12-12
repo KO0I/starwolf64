@@ -25,6 +25,7 @@
   .playfield {display:grid;grid-template-columns:144px minmax(0,1fr) 156px;gap:16px;align-items:center;}
   #screen {position:relative;justify-self:center;width:min(100%,calc((100dvh - 146px) * 4 / 3));aspect-ratio:4/3;border:2px solid #454652;border-radius:12px;background:#000;box-shadow:0 16px 45px #0009;overflow:hidden;}
   canvas {display:block;width:100%;height:100%;object-fit:contain;background:#000;touch-action:none;outline:none;}
+  canvas.gamepad-captured {pointer-events:none;}
   #boot-panel {position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:20px;background:radial-gradient(ellipse at center,#292a3f,#0b0c12);text-align:center;overflow:auto;}
   #splash {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;pointer-events:none;user-select:none;}
   #screen #boot-panel {background:#0009;}
@@ -38,6 +39,7 @@
   #asset-inputs label {display:block;margin-bottom:10px;}
   #asset-inputs input {display:block;width:100%;margin-top:4px;font-size:11px;}
   .grip {display:flex;flex-direction:column;align-items:center;gap:14px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;}
+  .playfield [inert] {opacity:.45;}
   .shoulders {display:flex;justify-content:center;gap:10px;width:100%;}
   .pad-button {display:flex;align-items:center;justify-content:center;width:var(--key);height:var(--key);padding:0;border:1px solid #ffffff25;border-radius:50%;font-weight:800;font-size:19px;color:#101017;background:linear-gradient(145deg,#a1a0b1,#777584);box-shadow:0 4px 0 #393743,0 5px 8px #0007;text-shadow:0 1px 0 #fff3;touch-action:none;-webkit-tap-highlight-color:transparent;}
   .pad-button.held {transform:translateY(3px);box-shadow:0 1px 0 #302e3b,0 1px 4px #0008;filter:brightness(1.2);}
@@ -318,6 +320,7 @@ body.club-player {
 const statusEl = document.getElementById('status');
 const launch = document.getElementById('launch');
 const padButtons = [...document.querySelectorAll('[data-button]')];
+const touchGroups = document.querySelectorAll('.grip, .start-row');
 const stick = document.getElementById('stick');
 const knob = document.getElementById('stick-knob');
 const canvas = document.getElementById('canvas');
@@ -334,6 +337,7 @@ const padButtonsByIndex = [0x8000,0x0004,0x4000,0x0002,0x2000,0x0010,0x0004,0x00
   0x0020,0x1000,0,0,0x0800,0x0400,0x0200,0x0100];
 const arrowToDpad = {ArrowUp:0x0800,ArrowDown:0x0400,ArrowLeft:0x0200,ArrowRight:0x0100};
 let gamepadButtons = 0, gamepadX = 0, gamepadY = 0, standardPadConnected = false;
+let leadPadCaptured = false;
 let lastPadState;
 const logLines = [];
 function addLog(value) {
@@ -407,6 +411,9 @@ function checkReady() {
   const selected = document.getElementById('sf64').files.length && document.getElementById('starship').files.length;
   launch.disabled = started || !runtimeReady || !(preloaded || selected);
 }
+function packedPad(buttons,x,y) {
+  return buttons + (x & 255) * 0x10000 + (y & 255) * 0x1000000;
+}
 function publishPad() {
   let buttons = gamepadButtons;
   for (const button of heldButtons.values()) buttons |= Number(button.dataset.button);
@@ -418,18 +425,46 @@ function publishPad() {
   const keyboardY = (Number(heldKeys.has('KeyW')) - Number(heldKeys.has('KeyS'))) * 85;
   const x = stickPointer!==null ? stickX : keyboardX || gamepadX;
   const y = stickPointer!==null ? stickY : keyboardY || gamepadY;
-  const state = buttons + (x & 255) * 0x10000 + (y & 255) * 0x1000000;
+  const state = packedPad(buttons,x,y);
   if (state === lastPadState || typeof Module._Wasm_SetControllerState !== 'function') return;
   lastPadState = state;
   Module._Wasm_SetControllerState(buttons,x,y);
-  for (const button of padButtons) button.classList.toggle('held',!!(buttons & Number(button.dataset.button)));
+  if (!leadPadCaptured) {
+    for (const button of padButtons) button.classList.toggle('held',!!(buttons & Number(button.dataset.button)));
+  }
+}
+const lastExtraPadStates = Array(4).fill(null);
+function publishExtraPad(slot,connected,buttons=0,x=0,y=0) {
+  const state = connected ? packedPad(buttons,x,y) : null;
+  if (state===lastExtraPadStates[slot] || !Module._Wasm_SetExtraController) return;
+  Module._Wasm_SetExtraController(slot,Number(connected),buttons,x,y);
+  lastExtraPadStates[slot]=state;
+}
+function releaseTouchControls() {
+  for (const [id,button] of heldButtons) {
+    if (typeof id==='number' && button.hasPointerCapture(id)) button.releasePointerCapture(id);
+  }
+  if (stickPointer!==null && stick.hasPointerCapture(stickPointer)) stick.releasePointerCapture(stickPointer);
+  heldButtons.clear();stickPointer=null;stickX=stickY=0;knob.style.transform='';
+}
+function setLeadPadCaptured(captured) {
+  if (leadPadCaptured===captured) return;
+  leadPadCaptured=captured;
+  if (captured) {
+    releaseTouchControls();
+    for (const button of padButtons) button.classList.remove('held');
+  }
+  for (const group of touchGroups) group.inert=captured;
+  canvas.classList.toggle('gamepad-captured',captured);
+  lastPadState=undefined;
 }
 function releaseControls() {
-  for(let i=1;i<4;i++)Module._Wasm_SetExtraController?.(i,Number(padSlots[i]!==null),0,0,0);
-  heldButtons.clear();heldKeys.clear();stickPointer=null;stickX=stickY=0;
+  setLeadPadCaptured(false);
+  for(let i=1;i<4;i++) publishExtraPad(i,padSlots[i]!==null);
+  releaseTouchControls();heldKeys.clear();
   gamepadButtons=gamepadX=gamepadY=0;
   lastPadState=undefined;
-  knob.style.transform='';publishPad();
+  publishPad();
 }
 function captureActive() {
   return controlsReady && !document.hidden && document.hasFocus() && document.activeElement===canvas;
@@ -454,10 +489,15 @@ function onGameKey(event) {
   publishPad();
 }
 for (const type of ['keydown','keyup']) window.addEventListener(type,onGameKey,{capture:true});
-document.getElementById('screen').addEventListener('pointerdown',()=>{
-  if (controlsReady) {
-    canvas.focus({preventScroll:true});
-    unlockAudio();
+document.querySelector('.playfield').addEventListener('pointerdown',event=>{
+  if (leadPadCaptured) {
+    // Keep focus on the canvas when a tap lands on the inactive deck.
+    event.preventDefault();
+  } else if (controlsReady && (event.target===canvas || event.target.id==='screen')) {
+    // A touch can enable gamepad capture before the browser synthesizes its mouse click.
+    event.preventDefault();
+    if (!captureActive()) canvas.focus({preventScroll:true});
+    if (event.target!==canvas) unlockAudio();
   }
 });
 canvas.addEventListener('blur',releaseControls);
@@ -492,10 +532,12 @@ function sampleGamepad() {
   const active=captureActive();
   const pad=pads.find(p=>p.index===padSlots[0]);
   standardPadConnected=!!pad;
+  setLeadPadCaptured(standardPadConnected && active);
   [gamepadButtons,gamepadX,gamepadY]=readPad(pad,active);
   for(let i=1;i<4;i++) {
     const extra=pads.find(p=>p.index===padSlots[i]);
-    Module._Wasm_SetExtraController?.(i,Number(!!extra),...readPad(extra,active));
+    if (extra) publishExtraPad(i,true,...readPad(extra,active));
+    else publishExtraPad(i,false);
   }
   const message=campaignSettings?.gCampaignPlayers>1?('Gamepads connected: '+pads.length):pad ? (active?'Controller captured':'Tap the game screen to capture the controller') :
     pads.length ? 'Controller detected without a standard gamepad layout' : '';
@@ -555,11 +597,10 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) stick.add
 });
 for (const grip of document.querySelectorAll('.grip')) grip.addEventListener('contextmenu',event=>event.preventDefault());
 // Safari may start page panning despite the pointer handler's preventDefault.
-// Touch targets remain the element where contact began, even outside the pad.
-document.addEventListener('touchmove',event=>{
-  const onController=touch=>touch.target instanceof Element && touch.target.closest('.grip, #pad-start');
-  if ([...event.touches].some(onController) && event.cancelable) event.preventDefault();
-},{passive:false,capture:true});
+// Touch moves keep their original target even after the finger leaves the pad.
+for (const group of touchGroups) group.addEventListener('touchmove',event=>{
+  if (!group.inert && event.cancelable) event.preventDefault();
+},{passive:false});
 window.addEventListener('blur',releaseControls);
 window.addEventListener('pagehide',releaseControls);
 window.addEventListener('orientationchange',releaseControls);

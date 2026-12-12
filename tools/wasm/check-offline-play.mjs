@@ -151,13 +151,19 @@ try {
   const interpolationTarget=`JSON.parse(${game}.Module.FS.readFile('/starship.cfg.json',{encoding:'utf8'})).CVars.gInterpolationFPS`;
   assert.equal(await page(interpolationTarget),20);
 
-  const point=await page(`(() => {
-    const frame=document.querySelector('#game');
-    const outer=frame.getBoundingClientRect(), canvas=frame.contentDocument.querySelector('#canvas').getBoundingClientRect();
-    return {x:outer.left+canvas.left+canvas.width/2,y:outer.top+canvas.top+canvas.height/2};
-  })()`);
-  await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:1}]});
-  await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  const touchDown=async selector=>{
+    const point=await page(`(() => {
+      const frame=document.querySelector('#game');
+      const control=frame.contentDocument.querySelector(${JSON.stringify(selector)});
+      control.scrollIntoView({block:'nearest'});
+      const outer=frame.getBoundingClientRect(), box=control.getBoundingClientRect();
+      return {x:outer.left+box.left+box.width/2,y:outer.top+box.top+box.height/2};
+    })()`);
+    await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:1}]});
+  };
+  const touchUp=()=>call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await touchDown('#canvas');
+  await touchUp();
   await wait('Tapping the game activates the controller capture surface',
     `(() => {const d=${game}.document;return {active:d.activeElement.id,focused:d.hasFocus()};})()`,
     state=>state?.active==='canvas'&&state.focused,10000);
@@ -166,10 +172,15 @@ try {
   assert.equal(await page(key('keydown')),true,'Gameplay navigation key was delivered to the page');
   await wait('A key-reporting controller can reach the game',`${game}.STARSHIP_GAME_STATE.buttons`,buttons=>!!(buttons&0x0001));
   await page(key('keyup'));
+  const trigger='[data-button="0x2000"]';
+  await touchDown(trigger);
+  await wait('Touch trigger works before a gamepad connects',`${game}.STARSHIP_GAME_STATE.buttons`,buttons=>buttons===0x2000);
   await page(`(${game}).testPad={id:'Standard gamepad fixture',index:0,timestamp:1,connected:true,mapping:'standard',axes:[.85,-.85,0,0],
     buttons:Array.from({length:17},(_,i)=>({pressed:[0,2,15].includes(i),value:0}))}`);
   await wait('Standard gamepad buttons and stick reach the native engine',`${game}.STARSHIP_GAME_STATE`,
     state=>(state?.buttons&0xc100)===0xc100&&state.stickX>10&&state.stickY>10);
+  assert.equal(await page(`${game}.STARSHIP_GAME_STATE.buttons`),0xc100,'Gamepad takeover left the touch trigger held');
+  await touchUp();
   assert.equal(await page(key('keydown')),true,'Controller duplicate navigation escaped capture');
   const space = type=>`(() => { const w=${game}; return !w.document.querySelector('#canvas').dispatchEvent(
     new w.KeyboardEvent('${type}',{code:'Space',key:' ',bubbles:true,cancelable:true})); })()`;
@@ -179,17 +190,52 @@ try {
     state=>state?.frames>pressedAt+4&&state.buttons===0xc100,10000);
   await page(key('keyup'));
   await page(space('keyup'));
+  await page(`(() => {
+    const w=${game};
+    w.testPad.buttons.forEach(button=>button.pressed=false);
+    w.testPad.axes.fill(0);
+    w.extraPadWrites=0;
+    w.screenTouches=0;
+    w.Module.canvas.addEventListener('pointerdown',()=>w.screenTouches++);
+    const send=w.Module._Wasm_SetExtraController;
+    w.Module._Wasm_SetExtraController=(...args)=>{w.extraPadWrites++;return send(...args);};
+  })()`);
+  const idle=await wait('Releasing physical buttons and stick reaches neutral',`${game}.STARSHIP_GAME_STATE`,
+    state=>state.buttons===0&&state.stickX===0&&state.stickY===0);
+  await wait('Game frames advance with the captured controller idle',`${game}.STARSHIP_GAME_STATE.frames`,frames=>frames>=idle.frames+40);
+  assert.equal(await page(`${game}.extraPadWrites`),0,'Idle frames resent unchanged controller slots');
+  await touchDown('#canvas');
+  await touchUp();
+  assert.equal(await page(`${game}.screenTouches`),0,'The captured game canvas still received screen input');
+  await touchDown(trigger);
+  await wait('Touching the inactive deck leaves the idle pad neutral',`${game}.STARSHIP_GAME_STATE`,
+    state=>state.frames>=idle.frames+60&&state.buttons===0);
+  await touchUp();
+  await page(`(${game}).testPad.buttons[0].pressed=true`);
+  await wait('A button works again after idling',`${game}.STARSHIP_GAME_STATE.buttons`,buttons=>buttons===0x8000);
   await page('document.getElementById("change-rom").focus()');
   await wait('Leaving the game releases held inputs',`${game}.STARSHIP_GAME_STATE`,
     state=>state?.buttons===0&&state.stickX===0&&state.stickY===0);
   assert.equal(await page(key('keydown')),false,'Unfocused game consumed a page key');
+  await touchDown('#canvas');
+  await touchUp();
+  await wait('Tapping the screen recaptures the attached controller',`${game}.STARSHIP_GAME_STATE.buttons`,buttons=>buttons===0x8000);
   await page(`(${game}).testPad=null`);
+  await wait('Disconnecting releases the physical input',`${game}.STARSHIP_GAME_STATE.buttons`,buttons=>buttons===0);
+  await touchDown(trigger);
+  await wait('Touch trigger works after disconnect',`${game}.STARSHIP_GAME_STATE.buttons`,buttons=>buttons===0x2000);
+  await touchUp();
 
   await click('change-rom');
   await wait('Offline launcher reopens from the toolbar',phase,value=>value==='ready');
   await page(`(() => { const campaign=document.querySelector('#campaign');
     campaign.value='reverse'; campaign.dispatchEvent(new Event('change')); })()`);
   await wait('Reverse uses Starship offline',`${phase}==='ready' && ${game}?.location.pathname.endsWith('/runtime/Starship.html')`);
+  for (const [id,value] of [['players','2'],['lead-input','keys']]) {
+    await page(`(() => {const select=document.getElementById('${id}');
+      select.value='${value}';select.dispatchEvent(new Event('change'));})()`);
+    await wait('Co-op setting '+id+' applied',phase,phase=>phase==='ready');
+  }
   assert(!(await page('document.getElementById("render-resolution-control").hidden')));
   await page(`(() => {
     const resolution=document.getElementById('render-resolution');
@@ -200,6 +246,21 @@ try {
   await wait('Balanced renders the game at 480 by 360',`${game}.STARSHIP_GAME_STATE`,
     state=>state?.renderWidth===480&&state.renderHeight===360,10000);
   assert.equal(await page(interpolationTarget),30);
+  await page(`(() => {
+    const w=${game},send=w.Module._Wasm_SetExtraController;
+    w.extraPadReports=[];
+    w.Module._Wasm_SetExtraController=(...args)=>{w.extraPadReports.push(args);return send(...args);};
+    w.testPad={index:0,connected:true,mapping:'standard',axes:[],buttons:[]};
+  })()`);
+  await wait('An idle second player reports connected',`${game}.extraPadReports.length`);
+  await touchDown(trigger);
+  await wait('Player 1 can use touch alongside Player 2’s gamepad',`${game}.STARSHIP_GAME_STATE.buttons`,buttons=>buttons===0x2000);
+  await touchUp();
+  await page(`(${game}).testPad.buttons=[{pressed:true}]`);
+  await wait('Player 2 button press reaches its slot',`${game}.extraPadReports.at(-1)[2]`,buttons=>buttons===0x8000);
+  await page(`(${game}).testPad=null`);
+  await wait('Player 2 disconnect releases its slot',`${game}.extraPadReports.at(-1)[1]`,connected=>connected===0);
+  assert.deepEqual(await page(`${game}.extraPadReports`),[[1,1,0,0,0],[1,1,0x8000,0,0],[1,0,0,0,0]]);
   await click('change-rom');
   await wait('Offline copy can be managed from the launcher',phase,value=>value==='ready');
   assert.equal(await page('document.getElementById("render-resolution").value'),'balanced');
