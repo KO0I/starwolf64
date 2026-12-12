@@ -2,9 +2,9 @@ import {archiveNames, validateArchives} from '../../shared/files.mjs';
 
 const CHUNK_SIZE = 16 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
-const MAX_BUFFERED = 1024 * 1024;
+const MAX_BUFFERED = 256 * 1024;
 const MAX_QUEUED = 2 * 1024 * 1024;
-const IDLE_MS = 30000;
+const IDLE_MS = 90000;
 const VERIFY_MS = 300000;
 const fingerprintPattern = /^[0-9a-f]{64}$/;
 const cancelled = () => Object.assign(new Error('Game transfer cancelled.'), {name: 'AbortError'});
@@ -85,7 +85,24 @@ function waitFor(channel, event, box, signal, timeout = IDLE_MS) {
     channel.addEventListener('close', closed, {once: true});
     channel.addEventListener('error', closed, {once: true});
     signal?.addEventListener('abort', abort, {once: true});
-    timer = setTimeout(() => { cleanup(); reject(Error('Game transfer timed out.')); }, timeout);
+    let previousAmount = channel.bufferedAmount;
+    let deadline = Date.now() + timeout;
+    const interval = event === 'bufferedamountlow' ? Math.min(1000, timeout) : timeout;
+    const checkIdle = () => {
+      if (event === 'bufferedamountlow') {
+        const amount = channel.bufferedAmount;
+        if (amount <= channel.bufferedAmountLowThreshold) return success();
+        if (amount < previousAmount) deadline = Date.now() + timeout;
+        previousAmount = amount;
+        if (Date.now() < deadline) {
+          timer = setTimeout(checkIdle, interval);
+          return;
+        }
+      }
+      cleanup();
+      reject(Error(event === 'open' ? 'The game transfer channel did not open.' : 'The connection stopped sending game files.'));
+    };
+    timer = setTimeout(checkIdle, interval);
     try { box.check(); if (channel.readyState === 'closed' || channel.readyState === 'closing') closed(); else if (event === 'open' && channel.readyState === 'open') success(); else if (event === 'bufferedamountlow' && channel.bufferedAmount <= channel.bufferedAmountLowThreshold) success(); } catch (error) { cleanup(); reject(error); }
   });
 }

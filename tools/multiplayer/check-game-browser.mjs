@@ -37,7 +37,7 @@ const report = {ok:false, assertions:{}, signalKinds:[], diagnostics:{}, errors:
 const requests = [], pending = new Map(), pages = [];
 let offlineProcess, server, chrome, ws, profile, id = 0, interrupted = false;
 process.once('SIGINT', () => { interrupted = true; });
-const deadline = Date.now() + 600000;
+const deadline = Date.now() + (process.argv.includes('--four-points') ? 1200000 : 600000);
 function assert(value, name, detail) {
   if (!value) throw Error(`${name}: ${JSON.stringify(detail)}`);
   report.assertions[name] = true;

@@ -117,3 +117,30 @@ test('shares archives owned by the parent page when the Lounge is embedded', asy
   await Promise.all([servePreparedGame(server, source), receivePreparedGame(client, target)]);
   assert.deepEqual(target.received.map(a => [...a.bytes]), archives().map(a => [...a.bytes]));
 });
+
+test('a slowly draining sender can take longer than the idle timeout', async t => {
+  t.mock.timers.enable({apis:['Date', 'setTimeout']});
+  const [server, client] = pair(), source = host();
+  source.archives[0].bytes = new Uint8Array(2 * 1024 * 1024);
+  const sent = [];
+  let congested = true;
+  server.send = data => {
+    if (typeof data === 'string') sent.push(JSON.parse(data).type);
+    else if (congested) server.bufferedAmount += data.byteLength;
+  };
+  const sending = servePreparedGame(server, source);
+  client.send(JSON.stringify({type:'hello', ready:false, fingerprint}));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(server.bufferedAmount > server.bufferedAmountLowThreshold);
+  server.bufferedAmount -= 16 * 1024;
+  t.mock.timers.tick(90000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['files']);
+  congested = false;
+  server.bufferedAmount = 0;
+  t.mock.timers.tick(1000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(sent, ['files', 'end']);
+  client.send(JSON.stringify({type:'done'}));
+  await sending;
+});

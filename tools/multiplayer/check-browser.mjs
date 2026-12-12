@@ -105,8 +105,8 @@ async function prepareLocal(p) {
 }
 async function receivedFromHost(guest, host) {
   await wait(guest.label+' receives verified archives',async()=>{
-    const status=await value(guest,"({phase:window.STARWOLF_PREPARATION_SERVICE?.phase,error:window.STARWOLF_PREPARATION_SERVICE?.error})");
-    if(status.phase==='error')throw Error(guest.label+' transfer: '+status.error);
+    const status=await value(guest,"({phase:window.STARWOLF_PREPARATION_SERVICE?.phase,error:window.STARWOLF_MP.error || window.STARWOLF_PREPARATION_SERVICE?.error})");
+    if(status.error)throw Error(guest.label+' transfer: '+status.error);
     return status.phase==='ready';
   },180000);
   const descriptor = p => value(p, `(()=>{const s=window.STARWOLF_PREPARATION_SERVICE;return {fingerprint:s.fingerprint,archives:s.archives.map(a=>({name:a.name,size:a.bytes.length,sha256:a.sha256})).sort((a,b)=>a.name.localeCompare(b.name))};})()`);
