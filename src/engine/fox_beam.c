@@ -61,7 +61,12 @@ void PlayerShot_ExplodeBomb(PlayerShot* shot) {
         shot->unk_5C = 1;
         shot->timer = 30;
         shot->unk_58 = 150;
-        Audio_PlayBombExplodeSfx(shot->sourceId, shot->sfxSource);
+        if (shot->sourceId >= NPC_SHOT_ID) {
+            Audio_KillSfxBySourceAndId(shot->sfxSource, NA_SE_SMART_BOMB_SHOT);
+            AUDIO_PLAY_SFX(NA_SE_BOMB_EXPLODE1, shot->sfxSource, 4);
+        } else {
+            Audio_PlayBombExplodeSfx(shot->sourceId, shot->sfxSource);
+        }
         gScreenFlashTimer = 4;
         if (shot->obj.pos.y < (gGroundHeight + 450.0f)) {
             gCameraShake = 15;
@@ -92,7 +97,7 @@ void PlayerShot_ExplodeBomb(PlayerShot* shot) {
                                    shot->unk_48 * (1.5f + var_fv1), var_fv0);
         }
 
-        if (gVersusMode) {
+        if (gVersusMode && shot->sourceId < NPC_SHOT_ID) {
             var_v0 = shot->sourceId + 10;
         } else {
             var_v0 = 0;
@@ -1905,7 +1910,7 @@ void PlayerShot_SetBombLight(PlayerShot* shot) {
     gLight3x = shot->obj.pos.x;
     gLight3y = shot->obj.pos.y;
     gLight3z = shot->obj.pos.z;
-    if (gVersusMode) {
+    if (gVersusMode && shot->sourceId < NPC_SHOT_ID) {
         gLight3R = sPlayerReds[shot->sourceId];
         gLight3G = sPlayerGreens[shot->sourceId];
         gLight3B = sPlayerBlues[shot->sourceId];
@@ -2098,12 +2103,13 @@ void PlayerShot_UpdateBomb(PlayerShot* shot) {
                 break;
             }
 
-            if ((gPlayer[shot->sourceId].form == FORM_LANDMASTER) || (gPlayer[shot->sourceId].form == FORM_ON_FOOT)) {
+            if (shot->sourceId < NPC_SHOT_ID &&
+                (gPlayer[shot->sourceId].form == FORM_LANDMASTER || gPlayer[shot->sourceId].form == FORM_ON_FOOT)) {
                 shot->vel.y -= 1.0f;
                 Math_SmoothStepToF(&shot->obj.rot.x, -90.0f, 0.05f, 1.0f, 0.0f);
             }
 
-            if (shot->timer < 25) {
+            if (shot->sourceId < NPC_SHOT_ID && shot->timer < 25) {
                 if (gVersusMode) {
                     if (gControllerPress[shot->sourceId].button & gBombButton[shot->sourceId]) {
                         PlayerShot_ExplodeBomb(shot);

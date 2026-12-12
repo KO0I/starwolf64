@@ -4597,7 +4597,7 @@ bool ActorTeamBoss_Shoot(ActorTeamBoss* this) {
         src.y = 0.0f;
         src.z = 100.0f;
         Matrix_MultVec3fNoTranslate(gCalcMatrix, &src, &dest);
-        Actor_SpawnPlayerLaser(this->aiType, this->obj.pos.x + (dest.x * 1.5), this->obj.pos.y + (dest.y * 1.5),
+        Actor_FirePilotShot(this, this->aiType, this->obj.pos.x + (dest.x * 1.5), this->obj.pos.y + (dest.y * 1.5),
                                this->obj.pos.z + (dest.z * 1.5), dest.x, dest.y, dest.z, this->obj.rot.x,
                                this->obj.rot.y, this->obj.rot.z);
     }

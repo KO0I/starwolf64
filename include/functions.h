@@ -230,7 +230,7 @@ void CoMoleMissile_Update(CoMoleMissile*);
 void ActorDebris_Update(Actor*);
 void MeteoTunnel_Update(Scenery*);
 void Actor_SetupPlayerShot(PlayerShotId, PlayerShot*, s32, f32, f32, f32, f32, f32, f32, f32, f32, f32);
-void Actor_SpawnPlayerLaser(s32 actorId, f32 xPos, f32 yPos, f32 zPos, f32 xVel, f32 yVel, f32 zVel, f32 xRot, f32 yRot,
+void Actor_FirePilotShot(const Actor* actor, s32 actorId, f32 xPos, f32 yPos, f32 zPos, f32 xVel, f32 yVel, f32 zVel, f32 xRot, f32 yRot,
                             f32 zRot);
 void Actor_SpawnGreatFoxLaser(s32 actorId, f32 xPos, f32 yPos, f32 zPos, f32 xVel, f32 yVel, f32 zVel, f32 xRot, f32 yRot,
                    f32 zRot);
@@ -450,6 +450,7 @@ void Play_dummy_MuteSfx(void);
 s32 Play_GetMaxShields(void);
 void Play_PlaySfxFirstPlayer(f32*, u32);
 bool Player_IsVitzy(s32 playerNum);
+bool Player_UsesSmartBombs(const Player* player);
 bool Player_Uses6DOF(const Player* player);
 bool Player_CanToggle6DOF(const Player* player);
 void Player_SetupArwingShot(Player* player, PlayerShot* shot, f32 arg2, f32 arg3, PlayerShotId shotId, f32 speed);

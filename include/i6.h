@@ -36,6 +36,7 @@ void Venom2_LoadLevelObjects(void);
 void SectorY_SyShogun_Init(Boss *);
 void SectorY_SyRobot_Update(Actor*);
 void SectorY_SyRobot_Draw(Actor*);
+void Turret_SetupShot(Player* player, PlayerShot* shot, f32 xOffset, f32 yOffset, f32 zOffset, s32 shotId, f32 speed);
 void Turret_Update(Player*);
 void Turret_UpdateCamera(Player*);
 void Turret_Draw(Player *);

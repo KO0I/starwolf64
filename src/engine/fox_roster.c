@@ -32,6 +32,10 @@ int CrewRoster_Pilot(int role) {
     return CrewRoster_SelectedPilot(CrewRoster_SelectionSlot(role));
 }
 
+bool CrewRoster_UsesSmartBombs(int role) {
+    return role >= 0 && role < CREW_ROSTER_SLOTS && CrewRoster_Pilot(role) == CREW_PILOT_VITZY;
+}
+
 bool CrewRoster_IsVitzyShip(int role) {
     if (role < 0 || role >= CREW_ROSTER_SLOTS) {
         return false;

@@ -608,7 +608,7 @@ static void Bolse_StationStrikerUpdate(Actor* actor) {
             f32 speed = 120/distance;
             f32 yaw = Math_RadToDeg(Math_Atan2F(d.x, d.z));
             f32 pitch = -Math_RadToDeg(Math_Atan2F(d.y, sqrtf(SQ(d.x)+SQ(d.z))));
-            Actor_SpawnPlayerLaser(actor->index, actor->obj.pos.x, actor->obj.pos.y, actor->obj.pos.z,
+            Actor_FirePilotShot(actor, actor->index, actor->obj.pos.x, actor->obj.pos.y, actor->obj.pos.z,
                                   d.x*speed, d.y*speed, d.z*speed, pitch, yaw, 0);
         }
     }

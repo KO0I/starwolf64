@@ -1718,7 +1718,10 @@ void Actor_SetupPlayerShot(PlayerShotId objId, PlayerShot* shot, s32 actorId, f3
     }
     shot->sourceId = actorId + NPC_SHOT_ID;
 
-    if (gLevelMode == LEVELMODE_ALL_RANGE) {
+    if (objId == PLAYERSHOT_BOMB) {
+        shot->unk_48 = 30.0f;
+        AUDIO_PLAY_SFX(NA_SE_SMART_BOMB_SHOT, shot->sfxSource, 4);
+    } else if (gLevelMode == LEVELMODE_ALL_RANGE) {
         if (actorId + NPC_SHOT_ID <= AI360_PEPPY + NPC_SHOT_ID) {
             AUDIO_PLAY_SFX(NA_SE_ARWING_SHOT_F, shot->sfxSource, 4);
         } else {
@@ -1735,13 +1738,25 @@ void Actor_SetupPlayerShot(PlayerShotId objId, PlayerShot* shot, s32 actorId, f3
     }
 }
 
-void Actor_SpawnPlayerLaser(s32 actorId, f32 xPos, f32 yPos, f32 zPos, f32 xVel, f32 yVel, f32 zVel, f32 xRot, f32 yRot,
+void Actor_FirePilotShot(const Actor* actor, s32 actorId, f32 xPos, f32 yPos, f32 zPos, f32 xVel, f32 yVel, f32 zVel, f32 xRot, f32 yRot,
                             f32 zRot) {
     s32 i;
 
+    int role = actor != NULL ? CrewRoster_ActorShipSlot(actor) : -1;
+    PlayerShotId weapon = CrewRoster_UsesSmartBombs(role) ? PLAYERSHOT_BOMB : PLAYERSHOT_TWIN_LASER;
+    if (weapon == PLAYERSHOT_BOMB) {
+        // Burst-fire AI gets one active smartbomb per shooter, independent of player inventory.
+        for (i = 0; i < 10; i++) {
+            if (gPlayerShots[i].obj.status != SHOT_FREE && gPlayerShots[i].obj.id == PLAYERSHOT_BOMB &&
+                gPlayerShots[i].sourceId == NPC_SHOT_ID + actorId) {
+                return;
+            }
+        }
+    }
+
     for (i = 0; i < 10; i++) {
         if (gPlayerShots[i].obj.status == SHOT_FREE) {
-            Actor_SetupPlayerShot(PLAYERSHOT_TWIN_LASER, &gPlayerShots[i], actorId, xPos, yPos, zPos, xVel, yVel, zVel,
+            Actor_SetupPlayerShot(weapon, &gPlayerShots[i], actorId, xPos, yPos, zPos, xVel, yVel, zVel,
                                   xRot, yRot, zRot);
             break;
         }
@@ -1870,7 +1885,7 @@ void ActorEvent_ProcessActions(ActorEvent* this) {
                     sp78.y = 0.0f;
                     sp78.z = 100.0f;
                     Matrix_MultVec3fNoTranslate(gCalcMatrix, &sp78, &sp6C);
-                    Actor_SpawnPlayerLaser(this->index, this->obj.pos.x + (sp6C.x * 1.5),
+                    Actor_FirePilotShot(this, this->index, this->obj.pos.x + (sp6C.x * 1.5),
                                            this->obj.pos.y + (sp6C.y * 1.5), this->obj.pos.z + (sp6C.z * 1.5), sp6C.x,
                                            sp6C.y, sp6C.z, this->rot_0F4.x, this->rot_0F4.y,
                                            this->vwork[29].z + this->rot_0F4.z);

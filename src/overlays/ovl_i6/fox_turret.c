@@ -74,7 +74,9 @@ void Turret_Shoot(Player* player) {
         player->shotTimer = 0;
     }
     // Fires two great fox lasers. Offsets match up with the possible guns in Draw.
-    if (gControllerHold[player->num].button & A_BUTTON) {
+    if (Player_UsesSmartBombs(player)) {
+        Player_Shoot(player);
+    } else if (gControllerHold[player->num].button & A_BUTTON) {
         if (player->shotTimer == 0) {
             Turret_GreatFoxLaser(player, -100.0f);
             Turret_GreatFoxLaser(player, 100.0f);

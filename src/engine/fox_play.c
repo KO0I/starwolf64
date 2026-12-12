@@ -3229,10 +3229,14 @@ void Player_ArwingLaser(Player* player) {
     CALL_EVENT(PlayerActionPostShootEvent, player, &gPlayerShots[i]);
 }
 
+bool Player_UsesSmartBombs(const Player* player) {
+    return CrewRoster_UsesSmartBombs(CrewRoster_PlayerSlot(player->num));
+}
+
 void Player_SmartBomb(Player* player) {
     u16 bombButtons = gBombButton[player->num];
 
-    if ((player->form == FORM_ARWING) && Player_IsVitzy(player->num)) {
+    if (Player_UsesSmartBombs(player)) {
         bombButtons |= gShootButton[player->num];
     }
 
@@ -3246,7 +3250,10 @@ void Player_SmartBomb(Player* player) {
             gBombCount[player->num]--;
         }
 
-        if (player->form == FORM_ARWING) {
+        if (gLevelMode == LEVELMODE_TURRET) {
+            Turret_SetupShot(player, &gPlayerShots[ARRAY_COUNT(gPlayerShots) - 1], 0.0f, -100.0f, 200.0f,
+                             PLAYERSHOT_BOMB, 180.0f);
+        } else if (player->form == FORM_ARWING || player->form == FORM_BLUE_MARINE) {
             Player_SetupArwingShot(player, &gPlayerShots[ARRAY_COUNT(gPlayerShots) - 1], 0.0f, 0.0f, PLAYERSHOT_BOMB,
                                    180.0f);
         } else if (player->form == FORM_LANDMASTER) {
@@ -3514,7 +3521,7 @@ bool Player_UpdateLockOn(Player* player) {
 void Player_Shoot(Player* player) {
     bool rapidFire = CVarGetInteger("gRapidFire", 0) == 1;
 
-    if ((player->form == FORM_ARWING) && Player_IsVitzy(player->num)) {
+    if (Player_UsesSmartBombs(player)) {
         Player_SmartBomb(player);
         return;
     }
@@ -5942,7 +5949,11 @@ void Player_UpdateOnRails(Player* player) {
             Play_dummy_800B41E0(player);
             Aquas_BlueMarineMove(player);
             Player_UpdatePath(player);
-            Aquas_BlueMarineShoot(player);
+            if (Player_UsesSmartBombs(player)) {
+                Player_SmartBomb(player);
+            } else {
+                Aquas_BlueMarineShoot(player);
+            }
             Player_CollisionCheck(player);
             Player_FloorCheck(player);
             Player_LowHealthAlarm(player);
