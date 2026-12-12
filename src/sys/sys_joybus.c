@@ -100,10 +100,12 @@ void Controller_ReadData(void) {
                 sNextController[i].err_no = 0;
         }
     } else {
+#ifdef __EMSCRIPTEN__
+        // The browser shell supplies every slot, including neutral and disconnected pads.
+        for (i = 0; i < 4; ++i) Wasm_ReadController(i, &sNextController[i]);
+#else
         osContStartReadData(&gSerialEventQueue);
         osContGetReadData(sNextController);
-#ifdef __EMSCRIPTEN__
-        for (i = 0; i < 4; ++i) Wasm_ReadController(i, &sNextController[i]);
 #endif
     }
 }
