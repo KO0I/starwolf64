@@ -3571,11 +3571,8 @@ void Option_DrawArwing(f32 x, f32 y, f32 z, f32 yRot, f32 zRot, f32 scale, s32 i
     Matrix_RotateZ(gGfxMatrix, M_DTOR * zRot, MTXF_APPLY);
     Matrix_RotateY(gGfxMatrix, M_DTOR * yRot, MTXF_APPLY);
 
-    Matrix_SetGfxMtx(&gMasterDisp);
-
     RCP_SetupDL_55();
-
-    gSPDisplayList(gMasterDisp++, aMapArwingDL);
+    Map_DrawShipMarker();
 
     Matrix_Pop(&gGfxMatrix);
 

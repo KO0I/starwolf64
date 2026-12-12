@@ -705,9 +705,9 @@ if(new URLSearchParams(location.search).get('mission')==='bolse') {
   launch.textContent='PLAY BOLSE';
 }
 const graphicsPresets={
-  standard:{height:0,fps:30},
-  balanced:{height:360,fps:30},
-  reduced:{height:240,fps:20}
+  standard:{height:0,fps:30,detailedMarkers:true},
+  balanced:{height:360,fps:30,detailedMarkers:false},
+  reduced:{height:240,fps:20,detailedMarkers:false}
 };
 let graphicsPreset=graphicsPresets.standard;
 window.STARSHIP_SET_GRAPHICS_QUALITY=value=>{
@@ -748,7 +748,7 @@ launch.addEventListener('click',async()=>{
     const height=graphicsPreset.height;
     Module.FS.writeFile('/starship.cfg.json', JSON.stringify({
       Window:height?{Width:height*4/3,Height:height,FixedSize:true}:{Width:640,Height:480},
-      CVars:{gDeveloperTools:{LogLevel:2},gInterpolationFPS:graphicsPreset.fps,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,gBolsePreview:Number(diagnostic.get('mission')==='bolse'),...characterView,...crewPreferences,...campaignSettings}
+      CVars:{gDetailedShipMarkers:Number(graphicsPreset.detailedMarkers),gDeveloperTools:{LogLevel:2},gInterpolationFPS:graphicsPreset.fps,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,gBolsePreview:Number(diagnostic.get('mission')==='bolse'),...characterView,...crewPreferences,...campaignSettings}
     }));
     document.getElementById('game-state').textContent='Starting game…';
     Module.callMain([]);

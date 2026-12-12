@@ -6562,6 +6562,24 @@ void Map_Path_Draw(s32 index) {
     }
 }
 
+void Map_DrawShipMarker(void) {
+    if (!CVarGetInteger("gDetailedShipMarkers", 0)) {
+        Matrix_SetGfxMtx(&gMasterDisp);
+        gSPDisplayList(gMasterDisp++, aMapArwingDL);
+        return;
+    }
+
+    static ArwingInfo ship = { .rightWingState = WINGSTATE_INTACT, .leftWingState = WINGSTATE_INTACT };
+    // Match the map mesh's scale, pivot and nose direction (tools/wolfen_lod.py).
+    Matrix_Push(&gGfxMatrix);
+    Matrix_Scale(gGfxMatrix, 0.9f, 0.9f, 0.9f, MTXF_APPLY);
+    Matrix_RotateY(gGfxMatrix, 180.0f * M_DTOR, MTXF_APPLY);
+    Matrix_RotateX(gGfxMatrix, -90.0f * M_DTOR, MTXF_APPLY);
+    Matrix_Translate(gGfxMatrix, 0.0f, 22.0f, 0.0f, MTXF_APPLY);
+    Display_ArwingWings(&ship);
+    Matrix_Pop(&gGfxMatrix);
+}
+
 void Map_Arwing_Draw(s32 index) {
     f32 dirX;
     f32 dirY;
@@ -6603,8 +6621,6 @@ void Map_Arwing_Draw(s32 index) {
 
     Matrix_Scale(gGfxMatrix, 0.8f, 0.8f, 0.8f, MTXF_APPLY);
 
-    Matrix_SetGfxMtx(&gMasterDisp);
-
     Matrix_MultVec3f(gGfxMatrix, &src, &dest);
 
     x = sPlanetPositions[PLANET_SOLAR].x - dest.x;
@@ -6628,7 +6644,7 @@ void Map_Arwing_Draw(s32 index) {
 
     Lights_SetOneLight(&gMasterDisp, dirX, dirY, dirZ, 50, 50, 40, 0, 0, 0);
 
-    gSPDisplayList(gMasterDisp++, aMapArwingDL);
+    Map_DrawShipMarker();
 
     if (sPaths[index].unk_14 == 2) {
         FrameInterpolation_ShouldInterpolateFrame(true);
