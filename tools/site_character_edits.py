@@ -38,7 +38,8 @@ def plans():
 def apply_budget(glb, character, variant):
     key = f'{character}/{variant}'
     limits = {'krystal/title': 768, 'kami/title': 768, 'krystal/pilot': 360,
-              'krystal/on_foot': 533, 'kami/on_foot': 700}
+              'krystal/on_foot': 533, 'kami/on_foot': 700,
+              'vitzy/body': 571, 'vitzy/cockpit': 802}
     if key not in limits:
         return None
     plan = plans().get(key)
