@@ -489,7 +489,7 @@ void GameEngine::RunCommands(Gfx* Commands, const std::vector<std::unordered_map
 
 static int GetRenderFPS(int originalFps) {
     const int targetFps = GameEngine::GetInterpolationFPS();
-    return targetFps == 20 ? originalFps : std::max(originalFps, targetFps);
+    return targetFps == 20 ? originalFps : (std::max)(originalFps, targetFps);
 }
 
 void GameEngine::ProcessGfxCommands(Gfx* commands) {
