@@ -154,7 +154,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
     return p;
   }
   function credentials(room, p) {
-    return { room: room.code, peer: p.peer, token: p.token, slot: p.slot, role: p.role, peers: publicPeers(room) };
+    return { room: room.code, relayOnly: room.relayOnly, peer: p.peer, token: p.token, slot: p.slot, role: p.role, peers: publicPeers(room) };
   }
   function authorized(room, peer, token) {
     const p = typeof peer === "string" ? room.peers.get(peer) : null;
@@ -204,7 +204,11 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         if (rooms.size >= roomLimit) return json(res, 429, { error: "room limit reached" });
         let code;
         do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code));
-        const room = { code, peers: new Map() };
+        const relayOnly = body.relayOnly === true;
+        if (relayOnly && !iceServers.some(server =>
+          [server?.urls].flat().some(url => typeof url === "string" && /^turns?:[^/\s]+/i.test(url))
+        )) return json(res, 409, { error: "This lounge has no TURN relay configured." });
+        const room = { code, peers: new Map(), relayOnly };
         rooms.set(code, room);
         return json(res, 200, credentials(room, addPeer(room, body.name, 0)));
       }
