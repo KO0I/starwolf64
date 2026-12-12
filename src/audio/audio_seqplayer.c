@@ -3,6 +3,7 @@
 #include "sf64audio_provisional.h"
 #include "endianness.h"
 #include "port/Engine.h"
+#include "port/audio/VoiceBlips.h"
 
 #define PORTAMENTO_IS_SPECIAL(x) ((x).mode & 0x80)
 #define PORTAMENTO_MODE(x) ((x).mode & ~0x80)
@@ -454,8 +455,8 @@ void AudioSeq_SeqLayerProcessScript(SequenceLayer* layer) {
                 cmd = AudioSeq_ScriptReadU8(state);
                 if (cmd == 123 && seqPlayer == &gSeqPlayers[SEQ_PLAYER_VOICE] &&
                     IS_SEQUENCE_CHANNEL_VALID(seqPlayer->channels[15])) {
-                    // The alternate lead program preserves the original note timing.
-                    s8 selected = seqPlayer->channels[15]->seqScriptIO[7];
+                    // Substitute the selected pilot for the alternate program’s default instrument.
+                    s8 selected = seqPlayer->channels[15]->seqScriptIO[VOICE_BLIPS_INSTRUMENT_PORT];
                     if (selected > 0 && selected < 123) cmd = selected;
                 }
                 if (cmd >= 0x7F) {
