@@ -86,6 +86,7 @@ class SiteCharacters:
         self.rom_patches = dict(AIM_PATCHES)
         self.head_patches = []
         self.head_compiler = Compiler(builder, 'ast_arwing', 'characters/pilots')
+        self.cockpit_mesh_reduction = None
 
     def read(self, path):
         with zipfile.ZipFile(DEFAULT) as archive:
@@ -191,6 +192,7 @@ class SiteCharacters:
         b = self.builder
         fighter = b.vitzy_fighter
         glb = self.read('cockpits/vitzy/bill.glb')
+        self.cockpit_mesh_reduction = apply_budget(glb, 'vitzy', 'cockpit')
         world = glb.world_matrices()
         # Recess the frame and shorten its posts to clear the closed glass.
         mount = np.diag([1/70.925, .6/70.925, 1/70.925, 1.])
@@ -352,6 +354,7 @@ class SiteCharacters:
                 'active_crew': ['wolf', 'panther', 'krystal', 'kami'],
                 'expert_pilot': 'vitzy', 'pilot_heads': self.heads,
                 'vitzy_cockpit_triangles': self.cockpit_triangles,
+                'vitzy_cockpit_mesh_reduction': self.cockpit_mesh_reduction,
                 'scene_memory': self.scene_memory,
                 'storage': self.storage.stats(),
                 'bodies': self.bodies.rigs,

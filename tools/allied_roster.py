@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 
 from crew_portraits import decode_rgba16, encode_rgba16
 from pose_portraits import bounds
+from site_character_edits import apply_budget
 from site_character_gfx import GLB
 from site_character_kami import append_accessor
 from site_character_kami_markings import _image, _write_image
@@ -157,6 +158,7 @@ def vitzy_body(head):
     node = doc['nodes'][neck]
     node['scale'] = [VITZY_HEAD_SCALE] * 3
     node['translation'] = (chin * (1 - VITZY_HEAD_SCALE)).tolist()
+    doc['asset'].setdefault('extras', {})['vitzy_body_mesh_reduction'] = apply_budget(suit, 'vitzy', 'body')
     return export_glb(suit)
 
 

@@ -294,9 +294,12 @@ def build(base):
             fit = roster_head_fit(*bounds(h), multiplier=VITZY_HEAD_SCALE if name == 'vitzy' else 1.0)
             meshes = [(i, fit@matrix) for i, matrix in h.world_matrices().items() if 'mesh' in h.doc['nodes'][i]]
             _, _, count = compiler.emit(h, ordered_meshes(h, meshes), prefix+'/head')
-            report[f'{name}/v{variant}'] = {**rig, 'head_triangles': count, 'hue_degrees': variant*90,
-                'source_sha256': hashlib.sha256(body_bytes).hexdigest(),
-                'head_source_sha256': hashlib.sha256(head_bytes).hexdigest()}
+            record = {**rig, 'head_triangles': count, 'hue_degrees': variant*90,
+                      'source_sha256': hashlib.sha256(body_bytes).hexdigest(),
+                      'head_source_sha256': hashlib.sha256(head_bytes).hexdigest()}
+            if name == 'vitzy':
+                record['body_mesh_reduction'] = body.doc['asset']['extras']['vitzy_body_mesh_reduction']
+            report[f'{name}/v{variant}'] = record
         print('Compiled roster pilot:', name, flush=True)
     resources['roster/manifest.json'] = json.dumps(report, sort_keys=True, indent=2).encode()
     return resources, report
