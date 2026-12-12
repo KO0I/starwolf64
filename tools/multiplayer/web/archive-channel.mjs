@@ -3,6 +3,7 @@ import {archiveNames, validateArchives} from '../../shared/files.mjs';
 const CHUNK_SIZE = 16 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
 const MAX_BUFFERED = 256 * 1024;
+const ACK_WINDOW = 128 * 1024;
 const MAX_QUEUED = 2 * 1024 * 1024;
 const IDLE_MS = 90000;
 const VERIFY_MS = 300000;
@@ -140,13 +141,22 @@ export async function servePreparedGame(channel, preparation, signal) {
     if (hello.fingerprint !== fingerprint) throw Error('The players have different game versions. Reload both pages and try again.');
     if (hello.ready) send(channel, {type: 'skip'});
     else {
-      send(channel, {type: 'files', files: archives.map(a => ({name: a.name, size: a.bytes.length}))});
+      const ackWindow = hello.windowed === true ? ACK_WINDOW : 0;
+      let sent = 0, acknowledged = 0;
+      send(channel, {type: 'files', ackWindow, files: archives.map(a => ({name: a.name, size: a.bytes.length}))});
       channel.bufferedAmountLowThreshold = MAX_BUFFERED / 2;
       for (const archive of archives) for (let offset = 0; offset < archive.bytes.length; offset += CHUNK_SIZE) {
         box.checkIncoming();
         if (channel.bufferedAmount > MAX_BUFFERED) await waitFor(channel, 'bufferedamountlow', box, signal);
         box.checkIncoming();
-        send(channel, archive.bytes.subarray(offset, Math.min(offset + CHUNK_SIZE, archive.bytes.length)));
+        const bytes = archive.bytes.subarray(offset, Math.min(offset + CHUNK_SIZE, archive.bytes.length));
+        send(channel, bytes);
+        sent += bytes.length;
+        if (ackWindow && sent - acknowledged >= ackWindow) {
+          const receipt = control(await box.next());
+          if (receipt.type !== 'received' || receipt.bytes !== sent) throw Error('Invalid game transfer acknowledgment.');
+          acknowledged = sent;
+        }
       }
       send(channel, {type: 'end'});
     }
@@ -165,7 +175,7 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
     checkFingerprint(fingerprint);
     const ready = prepared(preparation) && preparation.fingerprint === fingerprint;
     await openChannel(channel, box, signal);
-    send(channel, {type: 'hello', fingerprint, ready});
+    send(channel, {type: 'hello', fingerprint, ready, windowed: true});
     const start = control(await box.next());
     if (start.type === 'skip') {
       if (!ready) throw Error('The host skipped game files that are needed.');
@@ -175,7 +185,8 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
     if (start.type !== 'files' || !Array.isArray(start.files) || start.files.length !== archiveNames.length || start.files.some((file, i) => !file || file.name !== archiveNames[i] || !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > MAX_ARCHIVE)) throw Error('Invalid prepared game file description.');
     const total = start.files.reduce((sum, file) => sum + file.size, 0);
     const archives = start.files.map(file => ({name: file.name, bytes: new Uint8Array(file.size)}));
-    let received = 0, lastPercent = -1;
+    if (start.ackWindow && start.ackWindow !== ACK_WINDOW) throw Error('Invalid game transfer window.');
+    let received = 0, acknowledged = 0, lastPercent = -1;
     for (const archive of archives) for (let offset = 0; offset < archive.bytes.length;) {
       const data = await box.next();
       if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) { control(data); throw Error('Game transfer ended before all files arrived.'); }
@@ -183,6 +194,10 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
       const expected = Math.min(CHUNK_SIZE, archive.bytes.length - offset);
       if (bytes.length !== expected) throw Error('Invalid game transfer chunk.');
       archive.bytes.set(bytes, offset); offset += bytes.length; received += bytes.length;
+      if (start.ackWindow && received - acknowledged >= start.ackWindow) {
+        send(channel, {type:'received', bytes:received});
+        acknowledged = received;
+      }
       const percent = Math.floor(received * 100 / total);
       if (percent !== lastPercent) { lastPercent = percent; onProgress(`Receiving game: ${percent}%`, percent); }
     }

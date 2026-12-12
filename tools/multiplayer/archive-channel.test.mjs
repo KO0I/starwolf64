@@ -144,3 +144,27 @@ test('a slowly draining sender can take longer than the idle timeout', async t =
   client.send(JSON.stringify({type:'done'}));
   await sending;
 });
+
+test('the host waits for the receiver to acknowledge each advertised window', async () => {
+  const [server, client] = pair(), source = host(), target = guest(), pending = [];
+  source.archives[0].bytes = new Uint8Array(1024 * 1024);
+  const send = client.send.bind(client);
+  client.send = message => {
+    if (typeof message === 'string' && JSON.parse(message).type === 'received') pending.push(message);
+    else send(message);
+  };
+  const transfer = Promise.all([servePreparedGame(server, source), receivePreparedGame(client, target)]);
+  let ack = 0;
+  for (;;) {
+    await new Promise(resolve => setImmediate(resolve));
+    if (!pending.length) break;
+    const receipt = pending.shift();
+    const bytes = server.sent.filter(data => data instanceof ArrayBuffer).reduce((n, data) => n + data.byteLength, 0);
+    assert.equal(bytes, JSON.parse(receipt).bytes);
+    assert.ok(bytes - ack <= 128 * 1024 + 16 * 1024);
+    ack = bytes;
+    send(receipt);
+  }
+  await transfer;
+  assert.ok(ack >= source.archives[0].bytes.length);
+});
