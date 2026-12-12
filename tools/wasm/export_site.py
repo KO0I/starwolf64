@@ -2,13 +2,10 @@
 """Export a ROM-free browser builder from a non-preloaded WASM build."""
 import argparse
 import hashlib
-from html import escape
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
-from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 ROM = {"size": 12582912, "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
@@ -39,29 +36,7 @@ def retain_cartridges(previous, payloads, choices):
         choices[campaign] = choice
 
 
-def lounge_entry(multiplayer_url):
-    if not multiplayer_url:
-        return (
-            '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" '
-            'content="width=device-width, initial-scale=1"><title>Sargasso Lounge</title>'
-            '<h1>Sargasso Lounge</h1><p>The public co-op lobby is offline.</p>'
-            '<a href="/">Back to Starwolf 64</a></html>'
-        ).encode()
-    address = urlsplit(multiplayer_url)
-    if (address.scheme != "https" or not address.hostname or address.username is not None
-            or address.password is not None or any(ch.isspace() for ch in multiplayer_url)
-            or "\\" in multiplayer_url):
-        raise ValueError("Use a public HTTPS lounge URL without embedded credentials")
-    url = escape(multiplayer_url, quote=True)
-    return (
-        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Sargasso Lounge</title>'
-        f'<meta http-equiv="refresh" content="0;url={url}">'
-        f'<a href="{url}">Open Sargasso Lounge</a></html>'
-    ).encode()
-
-
-def export(build, output, *, domain=None, original_rom=None, reverse_rom=None, cartridge_site=None,
-           multiplayer_url=None):
+def export(build, output, *, domain=None, original_rom=None, reverse_rom=None, cartridge_site=None):
     build, output = Path(build).resolve(), Path(output).resolve()
     if output in (ROOT, ROOT / "build", ROOT / "build/wasm", build) or output in build.parents:
         raise ValueError("Choose a separate site output directory")
@@ -118,9 +93,6 @@ def export(build, output, *, domain=None, original_rom=None, reverse_rom=None, c
     except ImportError:
         from sfx_site import files as sound_files
     contents.update(sound_files(ROOT))
-    if multiplayer_url is None:
-        multiplayer_url = os.getenv("SARGASSO_LOUNGE_URL")
-    contents["coop/index.html"] = lounge_entry(multiplayer_url)
     try:
         from .downloads import files as download_files
     except ImportError:
@@ -170,10 +142,8 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build/wasm/public-build")
     parser.add_argument("--output", type=Path, default=ROOT / "build/wasm/site")
     parser.add_argument("--cartridge-site", type=Path, help="Reuse verified ROM patches from an existing site")
-    parser.add_argument("--multiplayer-url", help="Public HTTPS lounge to open from /coop/")
     args = parser.parse_args()
-    export(args.build_dir, args.output, cartridge_site=args.cartridge_site,
-           multiplayer_url=args.multiplayer_url)
+    export(args.build_dir, args.output, cartridge_site=args.cartridge_site)
 
 
 if __name__ == "__main__":
