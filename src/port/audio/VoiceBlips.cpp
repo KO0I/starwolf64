@@ -38,9 +38,16 @@ extern "C" int VoiceBlips_IsActive(void) {
 
 extern "C" uint16_t VoiceBlips_ResolveVoice(uint16_t message, int expertMode, uint8_t* leadInstrument) {
     const auto& settings = Settings();
-    int pilot = settings ? CrewRoster_Pilot(0) : 0;
-    uint8_t instrument = pilot ? LeadInstruments()[pilot] : 0;
-    uint16_t resolved = settings ? settings->Resolve(message, expertMode || instrument != 0) : message;
-    *leadInstrument = resolved != message ? instrument : 0;
-    return resolved;
+    *leadInstrument = 0;
+    const auto* route = settings ? settings->Find(message) : nullptr;
+    if (!route) return message;
+    if (route->role >= 0) {
+        int pilot = CrewRoster_Pilot(route->role);
+        if (pilot == route->role) return message;
+        *leadInstrument = settings->Instrument(pilot);
+        return route->alternate;
+    }
+    // Older add-ons contain alternate programs only for the lead.
+    *leadInstrument = LeadInstruments()[CrewRoster_Pilot(0)];
+    return expertMode || *leadInstrument ? route->alternate : message;
 }

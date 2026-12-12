@@ -43,6 +43,29 @@ class RomTests(unittest.TestCase):
         self.assertGreater(report['removed_original_union_bytes'],0)
         print('ROM compacting:',report)
 
+    def test_cartridge_slots_select_each_pilots_audio_and_loop(self):
+        from rom_roster_voices import install_voices, pilot_resources
+        from roster_portraits import PILOTS
+
+        slots = [[], [], [], []]
+        template = install_voices(ROOT, (ROOT / w.BASE_NAME).read_bytes(), slots)
+        _, banks, _ = pilot_resources(ROOT)
+        for lead in range(len(PILOTS)):
+            rom = template.copy()
+            # Include a repeated lead in the Falco slot.
+            crew = [PILOTS[(lead + n) % len(PILOTS)] for n in (0, 1, 2, 0)]
+            for pilot, writes in zip(crew, slots):
+                for write in writes:
+                    offset, size = write['offset'], write['size']
+                    source = write['sources'][pilot][crew.count(pilot) - 1]
+                    rom[offset:offset + size] = template[source:source + size]
+            instruments = w.parse_rom_audio(rom)['fonts'][3]['instruments']
+            for pilot, instrument in zip(crew, (5, 3, 4, 2)):
+                payload, frames = banks[pilot]
+                for sound in filter(None, instruments[instrument]['regions']):
+                    self.assertEqual(sound['data'][:len(payload)], payload)
+                    self.assertEqual(struct.unpack_from('>III', sound['loop']), (0, frames, 0xffffffff))
+
     def test_narration_and_radio_effects_cannot_be_replaced_by_chirps(self):
         rom=(ROOT/w.BASE_NAME).read_bytes()
         sample=dict(data=bytes(9),frames=16,order=2,predictors=1,book=(0,)*16,loop_state=(0,)*16)
