@@ -9,8 +9,8 @@
   "modAssetSetSha256": "5912c591379950099bd484009761a2588bcf7743df5dbb2c2eff25e59f56e395",
   "files": {
     "index.html": {
-      "size": 33652,
-      "sha256": "9111bd37c2c654e1563dacadd66f5f546c87f72570a9ad501fe4ccb1271e17ac"
+      "size": 33607,
+      "sha256": "63342a236c7afddfe2504e947660d16b437dccd0f6f4bd680b096720eb02c9c9"
     },
     "app.mjs": {
       "size": 24471,
@@ -171,6 +171,10 @@
     "licenses/characters/Vitzy_README.md": {
       "size": 1432,
       "sha256": "52b2853c79bd9b5847b4495940e12870bb8b33312ed8dec8eed89dca859878d8"
+    },
+    "coop/index.html": {
+      "size": 258,
+      "sha256": "f8198fdf6716d6c4e3b66ec62aa88f5822a1dc5231ac6bde2d2a4f770821120a"
     }
   },
   "download": [
@@ -204,7 +208,8 @@
     "README.txt",
     "licenses/characters/CREDITS.md",
     "licenses/characters/README_TheRegressor.txt",
-    "licenses/characters/Vitzy_README.md"
+    "licenses/characters/Vitzy_README.md",
+    "coop/index.html"
   ],
   "romDownloads": {
     "original": {
