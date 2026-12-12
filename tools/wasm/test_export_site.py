@@ -16,6 +16,14 @@ class PublicExportTests(unittest.TestCase):
                 export_site.export(build, root / "build/wasm/site")
             self.assertFalse((root / "build/wasm/site").exists())
 
+    def test_diagnostic_build_cannot_be_published(self):
+        with TemporaryDirectory() as directory:
+            build = Path(directory)
+            (build / "CMakeCache.txt").write_text(
+                "STARSHIP_WASM_PRELOAD_DIRECTORY:PATH=\nSTARSHIP_WASM_DIAGNOSTICS:BOOL=ON\n")
+            with self.assertRaisesRegex(ValueError, "release build"):
+                export_site.export(build, build / "site")
+
     def test_unexpected_runtime_payload_cannot_be_published(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -23,7 +31,7 @@ class PublicExportTests(unittest.TestCase):
             build.mkdir(parents=True)
             (root / "build/wasm/inputs").mkdir()
             (root / "build/wasm/inputs/gamecontrollerdb.txt").write_bytes(b"controller data")
-            (build / "CMakeCache.txt").write_text("STARSHIP_WASM_PRELOAD_DIRECTORY:PATH=\n")
+            (build / "CMakeCache.txt").write_text("STARSHIP_WASM_PRELOAD_DIRECTORY:PATH=\nSTARSHIP_WASM_DIAGNOSTICS:BOOL=OFF\n")
             (build / "Starship.data").write_bytes(b"unexpected game assets")
             with patch.object(export_site, "ROOT", root), self.assertRaisesRegex(ValueError, "controller database"):
                 export_site.export(build, root / "build/wasm/site")

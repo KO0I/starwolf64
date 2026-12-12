@@ -1,3 +1,4 @@
+import {benchmarkTraining} from './benchmark-training.mjs';
 import {checkCrewRoster} from './check-crew-roster.mjs';
 import {checkTitleText,checkRankingMenu} from './check-menu-text.mjs';
 import {checkSixDofFlight} from './check-6dof-flight.mjs';
@@ -483,7 +484,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if(menu?.gameState!==3) throw Error('Start key did not reach the menu: '+JSON.stringify(menu));
     result.afterStart=menu;
     if(process.argv.includes('--menu-text')) result.menuText.list=await checkRankingMenu({call,value,sleep,output});
-    if(process.argv.includes('--training')||process.argv.includes('--six-dof')||touch||collision) {
+    if(process.argv.includes('--training')||process.argv.includes('--benchmark-training')||process.argv.includes('--six-dof')||touch||collision) {
       const menuShot=await call('Page.captureScreenshot',{format:'png'});
       await writeFile(resolve(output,'menu.png'),Buffer.from(menuShot.data,'base64'));
       const key=async(code,key,value,down)=>call('Input.dispatchKeyEvent',{
@@ -513,6 +514,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       }
       if(training?.gameState!==7||training.level!==10||training.playerState!==3)
         throw Error('Training did not become active: '+JSON.stringify(training));
+      if(process.argv.includes('--benchmark-training')) {
+        result.benchmark = await benchmarkTraining(browserUrl, call, training);
+        console.log('Training benchmark', JSON.stringify(result.benchmark));
+      }
       if(collision) {
         const samples=[];
         result.collision={samples};
@@ -617,9 +622,18 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   const shot = await call('Page.captureScreenshot', {format:'png'});
   await writeFile(resolve(output, 'screenshot.png'), Buffer.from(shot.data, 'base64'));
   if(game&&process.argv.includes('--crash-report')) {
+    const symbolMap = option('--symbol-map');
+    const frameIndex = symbolMap ? await value('Module._Wasm_SetControllerState.name') : '1604';
+    if(symbolMap) {
+      if(!/^\d+$/.test(frameIndex)) throw Error('Expected a stripped WASM function index');
+      const symbols = await readFile(symbolMap, 'utf8');
+      if(!symbols.split('\n').includes(frameIndex + ':Wasm_SetControllerState'))
+        throw Error('Symbol map does not resolve the running controller function');
+    }
+    const stack = `wasm-function[${frameIndex}] synthetic delayed worker stack`;
     const recovery=await value(`(()=>{
       stopGame('Synthetic recovery check');stopGame('Secondary error must not replace the first');
-      addLog('wasm-function[1604] synthetic delayed worker stack');
+      addLog(${JSON.stringify(stack)});
       return {error:window.STARSHIP_GAME_ERROR,report:window.STARSHIP_CRASH_REPORT,
         visible:!document.getElementById('crash-panel').hidden,
         disabled:[...document.querySelectorAll('[data-button]')].every(button=>button.disabled)};
@@ -634,8 +648,11 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       try {saved=JSON.parse(await readFile(resolve(downloadPath,'starship-crash-report.json'),'utf8'));break;} catch {}
       await sleep(100);
     }
-    if(saved?.recordedAt!==recovery.report.recordedAt||saved?.error!==recovery.error||!saved?.userAgent||!saved?.state?.heapBytes||saved?.stack!=='wasm-function[1604] synthetic delayed worker stack'||saved?.diagnosticsVersion!==2)
+    if(saved?.recordedAt!==recovery.report.recordedAt||saved?.error!==recovery.error||!saved?.userAgent||!saved?.state?.heapBytes||saved?.stack!==stack||saved?.diagnosticsVersion!==2)
       throw Error('Crash report download missing or incomplete');
+    const wasm = await fetch(new URL('Starship.wasm', saved.url));
+    if(!wasm.ok || saved.wasmSha256 !== createHash('sha256').update(new Uint8Array(await wasm.arrayBuffer())).digest('hex'))
+      throw Error('Crash report does not identify the served WASM binary');
     const shot=await call('Page.captureScreenshot',{format:'png'});
     await writeFile(resolve(output,'recovery.png'),Buffer.from(shot.data,'base64'));
     result.recovery={firstError:recovery.error,disabled:recovery.disabled,download:resolve(downloadPath,'starship-crash-report.json')};

@@ -9,7 +9,7 @@ target_link_options(Starship PRIVATE
     # Avoid Safari shared-memory growth faults (emscripten-core/emscripten#25905).
     # Training already grows to about 370 MiB; retain the existing 512 MiB ceiling.
     -sALLOW_MEMORY_GROWTH=0 -sINITIAL_MEMORY=536870912 -sMAXIMUM_MEMORY=536870912
-    -sSTACK_SIZE=8388608 -sEXIT_RUNTIME=0 -sASSERTIONS=2 --profiling-funcs
+    -sSTACK_SIZE=8388608 -sEXIT_RUNTIME=0
     "-sEXPORTED_RUNTIME_METHODS=['FS','callMain']"
     "SHELL:--preload-file \"${STARSHIP_WASM_DEPS}/inputs/gamecontrollerdb.txt@/gamecontrollerdb.txt\""
     "--shell-file" "${PROJECT_SOURCE_DIR}/tools/wasm/game-shell.html")

@@ -718,7 +718,25 @@ set(CPACK_PROJECT_CONFIG_FILE ${CMAKE_SOURCE_DIR}/cmake/configure-packaging.cmak
 include(cmake/packaging.cmake)
 
 if(EMSCRIPTEN)
+    option(STARSHIP_WASM_DIAGNOSTICS "Enable Emscripten assertions and embedded function names" OFF)
     include(cmake/wasm/renderer-probe.cmake)
     include(cmake/wasm/game.cmake)
     include(cmake/wasm/extractor.cmake)
+    foreach(module IN ITEMS Starship wasm-extractor)
+        target_link_options(${module} PRIVATE --emit-symbol-map)
+        if(STARSHIP_WASM_DIAGNOSTICS)
+            target_link_options(${module} PRIVATE -sASSERTIONS=2 --profiling-funcs)
+        else()
+            target_link_options(${module} PRIVATE -sASSERTIONS=0)
+        endif()
+        set_property(TARGET ${module} APPEND PROPERTY LINK_DEPENDS "${CMAKE_SOURCE_DIR}/cmake/wasm/symbols.cmake")
+        get_target_property(name ${module} OUTPUT_NAME)
+        if(NOT name)
+            set(name ${module})
+        endif()
+        add_custom_command(TARGET ${module} POST_BUILD
+            BYPRODUCTS "symbols/${name}.symbols" "symbols/${name}.wasm.sha256"
+            COMMAND "${CMAKE_COMMAND}" "-Dmodule=$<TARGET_FILE:${module}>"
+                -P "${CMAKE_SOURCE_DIR}/cmake/wasm/symbols.cmake" VERBATIM)
+    endforeach()
 endif()

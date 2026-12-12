@@ -56,10 +56,8 @@ python3 tools/wasm/run.py build
 ```
 
 Bootstrap installs Emscripten 7.0.0 and its bundled Node. It populates the pinned
-submodules and applies exactly the patches listed in `lock.json`. It rejects
-other tracked dependency edits. Patch comparisons use full object IDs and explicit
-diff options, independent of host Git abbreviation and color settings. The patches are stored in this repository so a
-fresh worktree can reproduce them without a separate submodule commit.
+libultraship and Torch forks at the commits recorded in `lock.json` and checks
+their tracked files against those revisions.
 
 `dependencies` downloads the SHA-256-checked source archives and data files,
 checks the extracted and patched source trees, then builds the static target
@@ -324,6 +322,37 @@ Crash reports use diagnostics version 2 and retain worker stack lines printed
 after the first error. The crash-report check verifies those later lines survive
 the downloaded JSON. Browser checks here use Chromium; iPhone Safari still needs
 device confirmation.
+
+### Release diagnostics
+
+`run.py public` links both the game and the extractor with Emscripten assertions
+off. It writes function-index maps and SHA-256 checksums into
+`build/wasm/public-build/symbols/`. CI archives this directory with the source
+revision for 90 days. Keep the artifact with each published release that you
+want to support beyond that window.
+
+A downloaded game crash report includes `wasmSha256`. Match it to
+`Starship.wasm.sha256` in the archive, then look up each stack index in the
+adjacent map. For example, `awk -F: '$1 == 1604' Starship.symbols` resolves
+`wasm-function[1604]`. The Chromium release check accepts
+`--crash-report --symbol-map build/wasm/public-build/symbols/Starship.symbols`
+to verify a running function's index and the downloaded report's hash.
+
+Run `python3 tools/wasm/run.py diagnostic` for level 2 assertions and named
+WASM stacks in DevTools. The outputs live in `build/wasm/diagnostic-build/`.
+This command measures active Training in the public build.
+
+```sh
+node tools/wasm/check-webgl.mjs --game --benchmark-training --build-dir build/wasm/public-build \
+  --base /path/sf64.o2r --port /path/starship.o2r --mod /path/wolfen.o2r
+```
+
+The check samples 120 game updates after warm-up and records elapsed time and
+Chromium renderer-process CPU milliseconds per update in `build/wasm/game-check/result.json`.
+It uses desktop Chromium with SwiftShader. The GPU process is outside the CPU sample.
+For an assertions-only comparison, relink the public game from the same object
+files with `-sASSERTIONS=2` in place of `-sASSERTIONS=0`, keeping
+`--emit-symbol-map` on both links. Alternate builds between trials.
 
 ## Public browser builder
 

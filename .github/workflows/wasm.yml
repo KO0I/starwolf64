@@ -62,6 +62,13 @@ jobs:
             /rom/*.patch.json
       - name: Preserve both N64 downloads
         run: python3 tools/wasm/export_site.py --cartridge-site published-cartridges
+      - name: Archive symbol maps for this build
+        uses: actions/upload-artifact@v4
+        with:
+          name: starwolf-wasm-symbols-${{ github.sha }}
+          path: build/wasm/public-build/symbols/
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload browser builder
         uses: actions/upload-artifact@v4
         with:
