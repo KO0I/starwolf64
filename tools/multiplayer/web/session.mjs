@@ -1,3 +1,4 @@
+import {receivePreparedGame, servePreparedGame} from './archive-channel.mjs';
 import {WORLD_MAGIC,worldFrames,WorldReceiver} from './world-protocol.mjs';
 import {encodeMessage, decodeMessage, VERSION} from './protocol.mjs';
 import {DEFAULT_MATCH, validMatch, selectionProblem, assignSelection} from './catalog.mjs';
@@ -5,12 +6,15 @@ import {DEFAULT_MATCH, validMatch, selectionProblem, assignSelection} from './ca
 const MAX_BUFFER = 256 * 1024;
 
 export class BrowserSession extends EventTarget {
-  constructor({baseURL = location.origin, iceServers, forceRelay = false, isPrepared = () => true, timeoutMs = 15000} = {}) {
+  constructor({baseURL = location.origin, iceServers, forceRelay = false, preparation = null, timeoutMs = 15000} = {}) {
     super();
     this.baseURL = baseURL.replace(/\/$/, '');
     this.iceServers = iceServers;
     this.forceRelay = forceRelay;
-    this.isPrepared = isPrepared;
+    this.preparation = preparation;
+    this.activity = {activity: 'logging-in', percent: null};
+    this.activityTimer = null;
+    this.sendingActivity = false;
     this.timeoutMs = timeoutMs;
     this.phase = 'idle';
     this.role = this.room = this.slot = this.peer = this.token = null;
@@ -71,8 +75,8 @@ export class BrowserSession extends EventTarget {
         this.forceRelay ||= config.iceTransportPolicy === 'relay';
       }
       const path = role === 'host' ? '/api/rooms' : `/api/rooms/${encodeURIComponent(code)}/join`;
-      const prepared = this.isPrepared();
-      const result = await this.request(path, {name, prepared});
+      const prepared = this.preparation?.phase === 'ready';
+      const result = await this.request(path, {name, prepared, polling:true});
       if (epoch !== this.epoch) return;
       this.room = result.room;
       this.peer = result.peer;
@@ -80,19 +84,80 @@ export class BrowserSession extends EventTarget {
       this.token = result.token;
       this.peers = result.peers;
       if (role === 'host') this.setup = {revision:0, match:{...DEFAULT_MATCH}, members:result.peers.map(p => ({peer:p.peer, slot:p.slot, selection:null,status:'hacking',hue:0}))};
-      this.openEvents(epoch);
-      if (!prepared && this.isPrepared()) await this.reportPrepared();
+      if (result.polling) void this.pollEvents(epoch);
+      else this.openEvents(epoch);
+      if (!prepared && this.preparation?.phase === 'ready') await this.reportPrepared();
       this.changed();
     } catch (error) {
       if (epoch !== this.epoch) return;
+      if (role === 'guest' && error.message === 'room not found') {
+        error = new Error('Room not found. Open the same lounge URL as the host and copy the code from their active room.');
+      }
       this.fail(error.message);
       throw error;
     }
   }
 
+  reportActivity(activity, percent = null) {
+    if (!this.token || this.abort.signal.aborted || this.preparation?.phase === 'ready') return;
+    if (this.activity.activity === activity && this.activity.percent === percent) return;
+    this.activity = {activity, percent};
+    if (!this.sendingActivity && this.activityTimer === null) void this.sendActivity();
+  }
+
+  async sendActivity() {
+    this.activityTimer = null;
+    if (this.abort.signal.aborted || this.preparation?.phase === 'ready') return;
+    const latest = this.activity;
+    this.sendingActivity = true;
+    let retry = false;
+    try {
+      await this.request(`/api/rooms/${encodeURIComponent(this.room)}/activity`, {peer:this.peer, token:this.token, ...latest});
+    } catch { retry = true; }
+    this.sendingActivity = false;
+    if (!this.abort.signal.aborted && this.preparation?.phase !== 'ready')
+      this.activityTimer = setTimeout(() => {
+        this.activityTimer = null;
+        if (retry || latest !== this.activity) void this.sendActivity();
+      }, retry ? 2000 : 300);
+  }
+
   async reportPrepared() {
-    if (!this.token || this.abort.signal.aborted || !this.isPrepared()) return;
+    if (!this.token || this.abort.signal.aborted || this.preparation?.phase !== 'ready') return;
     await this.request(`/api/rooms/${encodeURIComponent(this.room)}/prepared`, {peer:this.peer, token:this.token});
+  }
+
+  async pollEvents(epoch) {
+    let ack = 0;
+    let roster;
+    let lastSuccess = Date.now();
+    const poll = async () => {
+      if (epoch !== this.epoch) return;
+      try {
+        const result = await this.request(`/api/rooms/${encodeURIComponent(this.room)}/poll`, {
+          peer: this.peer, token: this.token, ack
+        });
+        if (epoch !== this.epoch) return;
+        const nextRoster = JSON.stringify(result.peers);
+        if (nextRoster !== roster) {
+          this.updateRoster(result.peers);
+          roster = nextRoster;
+        }
+        for (const signal of result.signals) {
+          if (signal.id <= ack) continue;
+          this.receiveSignal(signal);
+          ack = signal.id;
+        }
+        lastSuccess = Date.now();
+      } catch (error) {
+        if (epoch !== this.epoch) return;
+        if (error.message === 'room not found') return void this.finish('closed');
+        if (error.message === 'auth failed') return this.fail('Your room membership expired. Join again with the current room code.');
+        if (Date.now() - lastSuccess >= 90000) return this.fail('Could not reach the lounge for 90 seconds. Reconnect and join again.');
+      }
+      if (epoch === this.epoch) this.eventTimer = setTimeout(poll, 1000);
+    };
+    await poll();
   }
 
   openEvents(epoch) {
@@ -102,8 +167,8 @@ export class BrowserSession extends EventTarget {
     const arm = () => {
       clearTimeout(this.eventTimer);
       this.eventTimer = setTimeout(() => {
-        if (epoch === this.epoch) this.fail('Signaling connection timed out');
-      }, this.timeoutMs);
+        if (epoch === this.epoch) this.fail('Lost the room connection. Rejoin with the code, or create a new room.');
+      }, Math.max(this.timeoutMs, 45000));
     };
     arm();
     events.onopen = () => {
@@ -112,7 +177,11 @@ export class BrowserSession extends EventTarget {
         this.eventTimer = null;
       }
     };
-    events.onerror = () => { if (epoch === this.epoch && this.eventTimer === null) arm(); };
+    events.onerror = () => {
+      if (epoch !== this.epoch) return;
+      if (events.readyState === EventSource.CLOSED) this.fail('The room connection ended. Rejoin with the code, or create a new room.');
+      else if (this.eventTimer === null) arm();
+    };
     events.addEventListener('roster', event => {
       if (epoch !== this.epoch) return;
       try { this.updateRoster(JSON.parse(event.data).peers); }
@@ -132,8 +201,10 @@ export class BrowserSession extends EventTarget {
     if (!Array.isArray(peers)) throw new Error('Invalid room roster');
     this.peers = peers;
     for(const [peer,timer] of this.departureTimers){if(!peers.some(member=>member.peer===peer)){clearTimeout(timer);this.departureTimers.delete(peer);}}
-    const localReady = peers.find(p => p.peer === this.peer)?.prepared !== false;
-    const wanted = peers.filter(p => localReady && p.prepared !== false && p.peer !== this.peer && (this.role === 'host' ? p.role === 'guest' : p.role === 'host'));
+    const host = peers.find(peer => peer.role === 'host');
+    const wanted = host && host.prepared !== false
+      ? peers.filter(peer => peer.peer !== this.peer && (this.role === 'host' || peer === host))
+      : [];
     for (const link of this.links.values()) {
       if (!wanted.some(p => p.peer === link.peer && p.slot === link.slot)) this.removeLink(link);
     }
@@ -166,6 +237,7 @@ export class BrowserSession extends EventTarget {
     if (this.role === 'host') {
       this.attachChannel(link, pc.createDataChannel('control', {ordered: true}));
       this.attachChannel(link, pc.createDataChannel('state', {ordered: false, maxRetransmits: 0}));
+      this.attachChannel(link, pc.createDataChannel('archives', {ordered:true}));
       this.offer(link).catch(error => this.linkError(link, error.message));
     }
     return link;
@@ -208,6 +280,20 @@ export class BrowserSession extends EventTarget {
   }
 
   attachChannel(link, channel) {
+    if (channel.label === 'archives' && !link.archives) {
+      link.archives = channel;
+      const signal = link.abort.signal;
+      const transfer = this.role === 'host'
+        ? servePreparedGame(channel, this.preparation, signal)
+        : receivePreparedGame(channel, this.preparation, signal, (message, percent) => {
+          this.reportActivity('synchronizing', percent);
+          this.emit('transfer', {message});
+        });
+      transfer.catch(error => {
+        if (!signal.aborted) this.linkError(link, error.message);
+      });
+      return;
+    }
     if (channel.label === 'control' && !link.control) link.control = channel;
     else if (channel.label === 'state' && !link.stateChannel) link.stateChannel = channel;
     else { channel.close(); return this.linkError(link, 'Unexpected data channel'); }
@@ -473,6 +559,7 @@ export class BrowserSession extends EventTarget {
   closeTransport(link) {
     link.control?.close();
     link.stateChannel?.close();
+    link.archives?.close();
     link.pc.close();
   }
 
@@ -535,6 +622,7 @@ export class BrowserSession extends EventTarget {
     const room = this.room, peer = this.peer, token = this.token;
     ++this.epoch;
     this.abort.abort();
+    clearTimeout(this.activityTimer);
     this.rejectSelections('Room connection ended');
     this.events?.close();
     this.events = null;

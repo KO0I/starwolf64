@@ -308,3 +308,38 @@ test("room membership survives preparation and each pilot reports their own read
     assert.deepEqual((await hostEvents.next()).data.peers.map(p => p.prepared), [p === host, true]);
   }
 });
+
+test("a waiting guest sees extraction progress before connecting to the host", async t => {
+  const f = await fixture(t);
+  const host = (await f.request('/api/rooms', {name:'Host', prepared:false})).body;
+  const guest = (await f.request(`/api/rooms/${host.room}/join`, {name:'Guest', prepared:false})).body;
+  const events = await f.events(guest);
+  t.after(events.close);
+  const update = (player, activity, percent) => f.request(`/api/rooms/${host.room}/activity`, {peer:player.peer, token:player.token, activity, percent});
+  assert.deepEqual((await events.next()).data.peers.map(p => p.activity), ['logging-in', 'logging-in']);
+  assert.equal((await update(host, 'hacking', 37)).status, 200);
+  const progress = (await events.next()).data.peers[0];
+  assert.equal(progress.activity, 'hacking');
+  assert.equal(progress.percent, 37);
+  assert.equal((await update(guest, 'hacking', 12)).status, 400);
+  assert.equal((await update(guest, 'synchronizing', 105)).status, 400);
+  assert.equal((await update(guest, 'synchronizing', 82)).status, 200);
+  assert.equal((await events.next()).data.peers[1].percent, 82);
+  await f.request(`/api/rooms/${host.room}/prepared`, {peer:guest.peer, token:guest.token});
+  assert.equal((await events.next()).data.peers[1].activity, 'ready');
+  await update(guest, 'synchronizing', 90);
+  const newcomer = await f.join(host);
+  assert.equal(newcomer.peers[1].activity, 'ready');
+});
+
+test('polling keeps signals until the receiving browser acknowledges them', async t => {
+  const f = await fixture(t);
+  const host = (await f.request('/api/rooms', {name:'Host', polling:true})).body;
+  const guest = (await f.request(`/api/rooms/${host.room}/join`, {name:'Guest', polling:true})).body;
+  const poll = ack => f.request(`/api/rooms/${host.room}/poll`, {peer:guest.peer, token:guest.token, ack});
+  await f.signal(host, guest, {type:'offer', sdp:'test'});
+  const first = await poll(0);
+  assert.equal(first.body.signals[0].from, host.peer);
+  assert.deepEqual((await poll(0)).body.signals, first.body.signals);
+  assert.deepEqual((await poll(first.body.signals[0].id)).body.signals, []);
+});

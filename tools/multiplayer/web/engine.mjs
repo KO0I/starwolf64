@@ -77,12 +77,17 @@ export class WasmEngine extends EventTarget {
     const e = this.frame?.contentWindow?.STARSHIP_GAME_ERROR;
     if (e) throw Error(String(e));
   }
-  async wait(test, label, ms = 10000, current = () => true) {
-    const end = Date.now() + ms;
+  async wait(test, label, ms = 10000, current = () => true, progress) {
+    let end = Date.now() + ms;
+    let previous = progress?.();
     while (true) {
       this.check();
       if (!current()) throw new StaleStageError();
       if (test()) return;
+      if (progress) {
+        const value = progress();
+        if (value !== previous) { previous = value; end = Date.now() + ms; }
+      }
       if (Date.now() > end) throw Error(label + ' timed out');
       await new Promise(resolve => setTimeout(resolve, 15));
     }
@@ -148,8 +153,13 @@ export class WasmEngine extends EventTarget {
     this.match = {role:r,matchId,epoch,slot,mode,stage};
     this.frame.contentWindow.document.getElementById('launch').click();
     return this.starting = (r===1?this.setLoadout(slot,1,loadout):Promise.resolve()).then(()=>this.command(1,[r,matchId,epoch,slot,stage,mode === 'campaign' ? 1 : 0],0)).then(async () => {
-      await this.wait(
-          () => this.state.matchId === matchId && this.state.role === r && (mode === 'campaign' || this.state.ready), 'Stage initialization', 90000);
+      // The engine admits a network match after the opening title cards finish.
+      const bootFrame = () => {
+        const state = this.frame.contentWindow.STARSHIP_GAME_STATE;
+        return state?.gameState >= 100 && state.gameState <= 105 ? state.frames : undefined;
+      };
+      await this.wait(() => this.state.matchId === matchId && this.state.role === r &&
+        (mode === 'campaign' || this.state.ready), 'Stage initialization', 90000, undefined, bootFrame);
       return this.state;
     });
   }

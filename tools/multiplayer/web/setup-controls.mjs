@@ -30,7 +30,7 @@ function poll(){
     else{
       if(pressed[0]&&!previous[0])document.activeElement?.click();
       if(pressed[1]&&!previous[1]){
-        const focus=()=>document.getElementById('name').focus();
+        const focus=()=>document.getElementById('enter-selection').focus({preventScroll:true});
         if(document.fullscreenElement)document.exitFullscreen().then(focus).catch(()=>{});else focus();
         return stop();
       }

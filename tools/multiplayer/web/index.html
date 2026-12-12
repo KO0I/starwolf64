@@ -23,26 +23,34 @@
       <h1 class="logo">SARGASSO LOUNGE</h1>
       <span class="badge">A WOLF IN SPACE // MULTIPLAYER</span>
     </header>
-    <h2 class="subtitle">One browser hosts. Friends join the room.</h2>
-    <p class="intro">Select your pilot, invite some friends. One browser hosts. No screen peeking!</p>
+    <p class="intro">Host a game with your ROM, or join a friend with their room code.</p>
     <hr class="star-rule">
     <section id="setup" class="setup" aria-labelledby="setup-title">
-      <h2 id="setup-title" class="panel-title">01 // PILOT SIGN-IN <small>&lt; JOIN THE PACK &gt;</small></h2>
+      <h2 id="setup-title" class="panel-title">Host or join</h2>
       <div class="name-field">
         <label for="name">Pilot name</label>
         <input id="name" maxlength="32" value="Wolf" autocomplete="nickname">
       </div>
       <div class="actions">
         <button id="host" class="primary">Host a room</button>
-        <span class="or">or</span>
+        <span id="join-or" class="or">or</span>
         <label class="sr-only" for="code">Room code</label>
         <input id="code" placeholder="Room code" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false">
         <button id="join">Join room</button>
       </div>
-      <p class="connection-steps"><em>Hosting: open a room and share its code. Prepare your own ROM, choose a mode and confirm your pilot, ship and hue, then launch.<br>Joining: enter the host's room code, prepare your own ROM and confirm your pilot, ship and hue, then join. WebRTC connects your browser to the host; keep this page open. Use the same build and stay on the tailnet.</em></p>
+      <p class="connection-steps">Anyone with your room code can receive your prepared game files. Guests enter the code and choose a pilot once the transfer finishes.</p>
     </section>
     <p id="notice"  role="alert" hidden></p>
-    <section id="preparation-panel"><h2 class="panel-title">BRING YOUR OWN ROM</h2><div id="local-preparation"></div></section>
+    <section id="room" hidden class="room" aria-labelledby="room-title">
+      <h2 id="room-title" class="panel-title">Your room</h2>
+      <div class="room-heading">
+        <div><span class="eyebrow">YOUR ROOM CODE</span><strong id="room-code">No room yet</strong></div>
+        <button id="leave" disabled>Leave room</button>
+      </div>
+      <p id="status" role="status" aria-live="polite">Create a room, or enter a friend's code.</p>
+      <ul id="peers" aria-label="Players"></ul>
+    </section>
+    <section id="preparation-panel" hidden><h2 class="panel-title">Prepare the host game</h2><div id="local-preparation"></div></section>
     <div id="selection-screen">
     <section id="match-panel" aria-labelledby="match-title" hidden>
       <h2 id="match-title" class="panel-title">MISSION SELECT</h2>
@@ -52,8 +60,7 @@
           <button id="choose-versus" type="button" aria-pressed="true"><strong>Classic VS</strong><small>Fight your wingmates on the battle maps.</small></button>
           <button id="choose-campaign" type="button" aria-pressed="false"><strong>Main game co-op</strong><small>Four total pilots. The host chooses the story mission. Corneria is the first networked mission.</small></button>
         </div>
-        <label for="mode">Mode</label>
-        <select id="mode"><option value="versus">Classic VS</option><option value="campaign">Main game co-op / host-led story</option></select>
+        <select id="mode" hidden aria-label="Mode"><option value="versus">Classic VS</option><option value="campaign">Main game co-op / host-led story</option></select>
         <div id="vs-fields" class="match-fields">
           <div><label for="map">Map</label><select id="map"></select></div>
           <div><label for="rules">Match type</label><select id="rules"></select></div>
@@ -66,9 +73,9 @@
       <p class="game-readiness">Choose a Points arena for up to four pilots, or fly Corneria together in host-led story co-op. Other story missions keep guests waiting.</p>
     </section>
     <section id="pilot-panel" aria-labelledby="pilot-title" hidden>
-      <h2 id="pilot-title" class="panel-title">02 // SELECT YOUR PILOT</h2>
+      <h2 id="pilot-title" class="panel-title">Select your pilot</h2>
       <button id="enter-selection" type="button">Full-screen pilot select</button>
-      <p class="connection-steps"><em>Arrow keys choose a pilot. On a standard controller, use the D-pad to select, A to confirm, shoulder buttons to move between pilot, ship and hue, and B to return to host/join controls.</em></p>
+      <p class="connection-steps"><em>Arrow keys choose a pilot. On a standard controller, use the D-pad to select, A to confirm, shoulder buttons to move between pilot, ship and hue, and B to exit full-screen selection.</em></p>
       <p id="crew-rule"></p>
       <form id="loadout-form">
         <fieldset><legend>Crew roster</legend><div id="pilot-cards" class="pilot-grid"></div></fieldset>
@@ -89,27 +96,17 @@
       </form>
       <p id="selection-status" role="status" aria-live="polite"></p>
     </section>
-    <section id="room" class="room" aria-labelledby="room-title">
-      <h2 id="room-title" class="panel-title">03 // SQUADRON ROSTER</h2>
-      <div class="room-heading">
-        <div><span class="eyebrow">YOUR ROOM CODE</span><strong id="room-code">No room yet</strong></div>
-        <button id="leave" disabled>Leave room</button>
-      </div>
-      <p id="status" role="status" aria-live="polite">Create a room, or enter a friend's code.</p>
-      <ul id="peers" aria-label="Players"></ul>
-    </section>
     </div>
-    <section id="game-panel" aria-labelledby="game-title">
-      <h2 id="game-title" class="panel-title">04 // LAUNCH BAY</h2>
-      <p>Host a room, select an arena and Points, prepare the game, then start. Guests can prepare and join while the host flies.</p>
+    <section id="game-panel" hidden aria-labelledby="game-title">
+      <h2 id="game-title" class="panel-title">Launch</h2>
       <p>Arrow keys or WASD steer. Z or Space fires. X drops a bomb. Shift boosts, Ctrl brakes, Q and E roll.</p>
-      <button id="prepare-game">Prepare game</button><button id="launch-game" disabled>Start game</button>
+      <button id="launch-game" disabled>Start game</button>
       <p id="launch-availability" role="status"></p>
-      <p id="game-status" role="status">Game is not loaded.</p>
+      <p id="game-status" role="status"></p>
       <div id="game-container"></div>
     </section>
     <details id="proof" class="proof"><summary>Connection diagnostics</summary>
-      <h2 id="proof-title" class="panel-title">05 // SUBSPACE LINK TEST</h2>
+      <h2 id="proof-title" class="panel-title">Test connection</h2>
       <p>A guest sends a control sample to the host. The host sends a world snapshot back to every connected guest.</p>
       <div class="actions">
         <button id="send-input" disabled>Send control sample</button>

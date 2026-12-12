@@ -12,7 +12,8 @@ const lastInputs = new Map();
 const rosterViews = new Map();
 const shipPreview = window.STARWOLF_SHIP_PREVIEW = new ShipPreview($('ship-preview'),$('ship-preview-caption'));
 let session, inputSequence = 0, snapshotTick = 0, draftSelection, draftMatch;
-let selectionBusy = false, matchBusy = false;
+let selectionBusy = false, matchBusy = false, launching = false;
+let transferMessage = '';
 let autoName = 'Wolf', customName = false, requestedName = null;
 let presenceKey=null,presenceTransport=null,disposed=false;
 
@@ -117,7 +118,7 @@ function renderSelection(state,active) {
   const loadoutLocked=Boolean(session.lockedLoadouts.has(session.peer));
   const setup = state.setup;
   $('pilot-panel').hidden = !active || !setup || preparation.phase!=='ready';
-  $('match-panel').hidden = !active || !setup;
+  $('match-panel').hidden = !active || !setup || preparation.phase !== 'ready';
   if (!setup || !active) return;
   if (!draftSelection) draftSelection = defaultSelection(setup.match);
   const campaign = setup.match.kind === 'campaign';
@@ -180,12 +181,30 @@ function render() {
   const connections = state.connections || [];
   const live = connections.filter(connection => connection.state === 'connected').length;
   const active = !['idle','closed','error'].includes(state.phase);
-  $('room-code').textContent = state.room || 'No room yet';
+  $('room').hidden = !state.room || !active;
+  $('preparation-panel').hidden = !active || !state.room || state.role !== 'host';
+  if (state.role === 'host' && preparation.phase !== 'ready')
+    session.reportActivity(preparation.phase === 'preparing' ? 'hacking' : 'logging-in', preparation.percent ?? null);
+  const confirmed = state.setup?.members.some(member => member.peer === state.peer && member.selection);
+  $('game-panel').hidden = !active || !confirmed;
+  const hosting = active && state.role === 'host';
+  const code = $('code');
+  if (hosting) {
+    if (code.value !== (state.room || '')) code.value = state.room || '';
+  } else if (code.readOnly) {
+    code.value = '';
+  }
+  code.readOnly = hosting;
+  $('join').hidden = hosting;
+  $('join-or').hidden = hosting;
+  $('room-code').textContent = active && state.room ? state.room : 'No room yet';
   $('status').textContent = state.phase === 'idle' ? 'Create a room, or enter a friend’s code.' :
     state.phase === 'closed' ? 'Room connection ended. You can create or join another room.' :
     state.phase === 'error' ? (state.error || 'The connection stopped. Try another room.') :
-    state.room && !live && state.peers.some(p => p.prepared === false) ?
-      (preparation.phase === 'ready' ? 'In room. Waiting for the other pilot to prepare their ROM.' : 'In room. Prepare your ROM to connect.') :
+    !state.room ? 'Connecting to the room…' :
+    state.role === 'host' && preparation.phase !== 'ready' ? 'Share the code and choose your game file below.' :
+    state.role === 'guest' && preparation.phase !== 'ready' ?
+      (transferMessage || (state.peers.some(p => p.role === 'host' && p.prepared) ? 'Connecting to receive the host’s game…' : 'Waiting for the host to prepare the game…')) :
     state.role === 'host' ? 'Hosting / ' + live + ' guest connection' + (live === 1 ? '' : 's') + ' open' :
     live ? 'Connected to host' : 'Connecting to host…';
   $('host').disabled = active; $('join').disabled = active; $('leave').disabled = !active;
@@ -199,8 +218,10 @@ function render() {
       const item=document.createElement('li'),identity=document.createElement('div'),image=document.createElement('img'),text=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('small'),status=document.createElement('span'),canvas=document.createElement('canvas'),caption=document.createElement('figcaption'),rainCanvas=document.createElement('canvas');
       item.className='squadron-card';item.dataset.peer=peer.peer;identity.className='roster-identity';image.className='roster-portrait';image.width=image.height=44;detail.className='roster-detail';
       rainCanvas.className='radio-rain';rainCanvas.setAttribute('role','img');rainCanvas.setAttribute('aria-label','Anonymous radio transmission');canvas.className='roster-ship';
-      text.append(name,detail);identity.append(rainCanvas,image,text);item.append(identity,canvas,caption,status);$('peers').append(item);
-      view={item,image,name,detail,status,canvas,caption,rainCanvas,rain:new RadioRain(rainCanvas),preview:null};rosterViews.set(peer.peer,view);
+      const progress = document.createElement('progress');
+      progress.className = 'roster-progress'; progress.max = 100; progress.hidden = true;
+      text.append(name,detail);identity.append(rainCanvas,image,text,progress);item.append(identity,canvas,caption,status);$('peers').append(item);
+      view={item,image,name,detail,status,canvas,caption,progress,rainCanvas,rain:new RadioRain(rainCanvas),preview:null};rosterViews.set(peer.peer,view);
     }
     view.name.textContent=peer.name+(peer.peer===state.peer?' / you':'');
     const member=state.setup?.members.find(member=>member.peer===peer.peer),selected=member?.selection;
@@ -208,7 +229,19 @@ function render() {
     const hasPortrait=preparation.phase==='ready' && Boolean(selected&&preparation.presentation?.portraits?.[selected.pilot]);
     const hasShip=preparation.phase==='ready' && Boolean(selected&&preparation.presentation?.meshes?.[selected.vehicle]);
     view.rainCanvas.hidden=hasPortrait;
-    view.rain.setColor(member?.status==='hacking'&&member.hue===0?'#79e98e':hue.color);view.rain.update();
+    const activity = peer.peer === state.peer
+      ? (preparation.phase === 'ready' ? 'ready' : session.activity.activity)
+      : peer.activity;
+    const percent = peer.peer === state.peer ? session.activity.percent : peer.percent;
+    view.item.dataset.activity = selected ? 'confirmed' : activity;
+    view.progress.hidden = Boolean(selected) || (activity !== 'hacking' && activity !== 'synchronizing');
+    if (!view.progress.hidden) {
+      view.progress.setAttribute('aria-label', peer.name + (activity === 'hacking' ? ' extraction progress' : ' transfer progress'));
+      if (Number.isInteger(percent)) view.progress.value = percent;
+      else view.progress.removeAttribute('value');
+    }
+    view.rain.setMode(activity);
+    view.rainCanvas.setAttribute('aria-label', activity === 'ready' ? 'Unknown pilot' : activity === 'synchronizing' ? 'Synchronizing' : activity === 'hacking' ? 'Hacking' : 'Logging in');
     view.canvas.hidden=!hasShip;view.caption.hidden=!hasShip;
     if(selected){
       if(hasPortrait)setPortrait(view.image,pilotById(selected.pilot),selected.hue);
@@ -218,7 +251,10 @@ function render() {
       if(hasShip){view.preview??=new ShipPreview(view.canvas,view.caption);view.preview.select(selected.vehicle,vehicleById(selected.vehicle).name,hue.color);}
     }else{
       view.image.hidden=true;view.image.removeAttribute('src');
-      view.detail.textContent=member?.status==='signing-in'?'pilot signing in…':'hacking';
+      const label = activity === 'ready' ? 'Choosing a pilot' : activity === 'hacking' ? 'Hacking' :
+        activity === 'synchronizing' ? 'Synchronizing' : 'Logging in';
+      view.detail.textContent = (activity === 'hacking' || activity === 'synchronizing') && Number.isInteger(percent)
+        ? label + ' ' + percent + '%' : label;
       view.item.style.setProperty('--pilot-hue',hue.color);
     }
     if(!hasShip){view.preview?.destroy();view.preview=null;}
@@ -228,27 +264,35 @@ function render() {
   }
   const availability=window.STARWOLF_GAME?.launchAvailability(state.setup);
   $('launch-availability').textContent=availability?.reason||'';
-  $('prepare-game').disabled=preparation.phase!=='ready'||Boolean(window.STARWOLF_GAME?.engine)||Boolean(window.STARWOLF_GAME?.closed);
-  $('launch-game').disabled=!availability?.available || !window.STARWOLF_GAME?.engine?.state.prepared || window.STARWOLF_GAME.running || window.STARWOLF_GAME.closed;
+  const game = window.STARWOLF_GAME;
+  const waitingForHost = state.role === 'guest' && !game?.invitation;
+  $('launch-game').textContent = launching ? 'Loading game…' : state.role === 'guest' ? 'Join game' : 'Start game';
+  $('launch-game').disabled = launching || !availability?.available || waitingForHost || preparation.phase !== 'ready' || game.running || game.closed;
+  if (confirmed && waitingForHost) $('launch-availability').textContent = 'Your pilot is ready. Waiting for the host to start.';
   $('choose-campaign').setAttribute('aria-pressed',String(draftMatch?.kind==='campaign'));
   $('choose-versus').setAttribute('aria-pressed',String(draftMatch?.kind!=='campaign'));
   renderSelection(state,active);
 }
 function newSession() {
   requestedName = null;presenceKey=presenceTransport=null;
+  transferMessage = '';launching = false;
   for(const view of rosterViews.values()){view.preview?.destroy();view.rain?.destroy();view.item.remove();}rosterViews.clear();
   inputSequence = snapshotTick = 0; lastInputs.clear();
   draftSelection = draftMatch = null; selectionBusy = matchBusy = false;
   window.STARWOLF_GAME?.close();
-  $('prepare-game').disabled=false;
   $('launch-game').disabled=true;
-  $('game-status').textContent='Game is not loaded.';
+  $('game-status').textContent='';
   $('game-container').replaceChildren();
-  const created = session = new BrowserSession({isPrepared: () => preparation.phase === 'ready'});
+  const created = session = new BrowserSession({preparation});
   const game=window.STARWOLF_GAME=new NetworkGame(created,$('game-container'));
-  game.addEventListener('status',event=>{if(session!==created)return;render();$('game-status').textContent=event.detail.message;$('launch-game').textContent=created.role==='host'?'Start game':'Join host game';});
+  game.addEventListener('status',event=>{if(session!==created)return;render();$('game-status').textContent=event.detail.message;});
   game.addEventListener('error',event=>{if(session===created)notice(event.detail.message);});
   window.STARWOLF_MP = created;
+  created.addEventListener('transfer', event => {
+    if (session !== created) return;
+    transferMessage = event.detail.message;
+    render();
+  });
   created.addEventListener('statechange',() => { if (session === created) render(); });
   created.addEventListener('error',event => {
     if (session !== created) return;
@@ -339,10 +383,22 @@ window.STARWOLF_DISPOSE=dispose;
 window.addEventListener('pagehide',event=>{if(!event.persisted)dispose();});
 for(const link of document.querySelectorAll('a[href="/"]'))link.addEventListener('click',async event=>{if(window.parent===window)return;event.preventDefault();await session.close();window.parent.postMessage({type:'starwolf-back-to-setup'},location.origin);});
 
-$('prepare-game').addEventListener('click',async()=>{const game=window.STARWOLF_GAME;try{$('prepare-game').disabled=true;await game.prepare();}catch(e){if(game===window.STARWOLF_GAME)notice(e.message);}});
-$('launch-game').addEventListener('click',()=>{try{window.STARWOLF_GAME.launch().catch(e=>notice(e.message));}catch(e){notice(e.message);}});
+$('launch-game').addEventListener('click', async () => {
+  if (launching) return;
+  const game = window.STARWOLF_GAME;
+  launching = true;
+  render();
+  try {
+    await game.prepare();
+    if (game === window.STARWOLF_GAME && !game.closed) await game.launch();
+  } catch (error) {
+    if (game === window.STARWOLF_GAME) notice(error.message);
+  } finally {
+    if (game === window.STARWOLF_GAME) { launching = false; render(); }
+  }
+});
 
 for(const [id,kind]of [['choose-versus','versus'],['choose-campaign','campaign']])$(id).addEventListener('click',()=>{$('mode').value=kind;$('mode').dispatchEvent(new Event('change',{bubbles:true}));});
 window.addEventListener('message',event=>{
-  if(event.origin===location.origin && event.source===window.STARWOLF_GAME?.engine?.frame?.contentWindow && event.data?.type==='starwolf-open-multiplayer'){$('pilot-panel').scrollIntoView({block:'start'});document.querySelector('#pilot-cards input:checked')?.focus();}
+  if(event.origin===location.origin && event.source===window.STARWOLF_GAME?.engine?.frame?.contentWindow && event.data?.type==='starwolf-open-multiplayer'){document.querySelector('#pilot-cards input:checked')?.focus({preventScroll:true});}
 });

@@ -1,6 +1,8 @@
 import {restoreModel} from './shared/restoration.mjs';
 import {readRomFile} from './rom-file.mjs';
 import {fetchVerified,sha256,archiveNames} from './shared/files.mjs';
+// Torch logs one processed record per resource in the supported US 1.1 extraction.
+const expectedAssetCount = 13_043;
 let busy=false;
 self.onmessage=async({data})=>{
   if(busy) return;
@@ -17,9 +19,21 @@ self.onmessage=async({data})=>{
         .map(path=>fetchVerified(base,path,manifest.files[path])));
     const model=await restoreModel(rom,restoration);
     const {default:createExtractor}=await import(new URL('extractor/extractor.mjs',base));
-    const print=text=>{
-      text=String(text);logs.push(text);if(logs.length>40) logs.shift();
-      if(text.startsWith('STARWOLF_STAGE:')) self.postMessage({type:'progress',message:text.slice(15)});
+    let stage, percent = null, processed = 0;
+    const print = line => {
+      const text = String(line);
+      logs.push(text);
+      if (logs.length > 40) logs.shift();
+      if (text.startsWith('STARWOLF_STAGE:')) {
+        stage = text.slice(15);
+        if (stage === 'Extracting game assets') percent = 0;
+        if (stage === 'Preparing the game runtime') percent = 100;
+      } else if (stage === 'Extracting game assets' && text.includes('] > Processed ')) {
+        const next = Math.min(99, Math.floor(++processed * 100 / expectedAssetCount));
+        if (percent === next) return;
+        percent = next;
+      } else return;
+      self.postMessage({type: 'progress', message: stage, percent});
     };
     const engine=await createExtractor({wasmBinary:wasm,print,printErr:print,
       locateFile:name=>new URL('extractor/'+name,base).href,

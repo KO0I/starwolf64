@@ -147,6 +147,7 @@ button:disabled { color: #636174; background: #9291a7; border-color: #b3b1c4; cu
 .name-field input { width: 100%; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .or { color: #cfbadc; font-style: italic; }
+#code[readonly] { color: #ff9ed8; font-weight: bold; }
 #code { width: 180px; text-transform: uppercase; letter-spacing: 2px; }
 
 .room-heading { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
@@ -191,7 +192,8 @@ footer { padding: 4px 0 0; text-align: center; color: #c7bed9; font-size: 13px; 
   .name-field { max-width: none; }
   .setup .actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .setup .actions .or { display: none; }
-  .setup .actions button, #code { width: 100%; }
+  .setup .actions button, #code[readonly] { color: #ff9ed8; font-weight: bold; }
+#code { width: 100%; }
   .room-heading { flex-wrap: wrap; }
   input { font-size: 16px; }
   .proof .actions button { width: 100%; }
@@ -289,3 +291,7 @@ main {background:#030318cc;width:min(1120px,100%);}
 
 .web-badges .sound-effects-badge{text-decoration:none;min-height:44px}.web-badges .sound-effects-badge:hover{background:#3d0967;color:#fff075}
 .web-badges .multiplayer-badge{text-decoration:none;min-height:44px;background:#075347;color:#d5fff2;border-color:#a2ebd1 #14443c #14443c #a2ebd1}.web-badges .multiplayer-badge:hover{background:#0b6c5e;color:#fff5a3}
+
+[data-byorom-progress] progress { display:block; width:100%; height:8px; accent-color:#75ffff; }
+.squadron-card .roster-identity { position:relative; min-height:44px; }
+.squadron-card .roster-progress { position:absolute; left:54px; bottom:0; width:calc(100% - 54px); height:4px; accent-color:#75ffff; }

@@ -79,7 +79,6 @@ async function page(label, url) {
     try { return await value(p, 'Boolean(window.STARWOLF_MP && window.STARWOLF_MP_PROOF)'); }
     catch (error) { if (/context|navigat/i.test(String(error))) return false; throw error; }
   });
-  await prepareLocal(p);
   return p;
 }
 async function prepareLocal(p) {
@@ -169,6 +168,7 @@ try {
   const host=await page('host',url);
   await value(host,"document.getElementById('host').click()");
   await wait('room',async()=>(await state(host)).room);
+  await prepareLocal(host);
   await choosePilot(host,{pilot:'wolf',vehicle:'wolfen',hue:0});
   await value(host,"window.STARWOLF_GAME.prepare()");
   await value(host,"window.STARWOLF_GAME.launch()");

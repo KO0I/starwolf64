@@ -42,8 +42,16 @@ async function presentationURLs(raw){
 function revoke(p){for(const url of Object.values(p?.portraits||{}))URL.revokeObjectURL(url);}
 function saveBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
 export class Preparation extends EventTarget{
-  constructor(){super();this.phase='loading';this.error='';this.message='Loading game information';this.manifest=null;this.archives=[];this.presentation=null;this.fingerprint=null;this.remember=false;this.pending=null;}
-  state(phase,message,error=''){this.phase=phase;this.message=message;this.error=error;this.dispatchEvent(new Event('statechange'));}
+  constructor(){super();this.phase='loading';this.percent=null;this.startedAt=null;this.error='';this.message='Loading game information';this.manifest=null;this.archives=[];this.presentation=null;this.fingerprint=null;this.remember=false;this.pending=null;}
+  state(phase, message, error = '', percent = null) {
+    if (phase === 'preparing' && this.phase !== 'preparing') this.startedAt = Date.now();
+    if (phase !== 'preparing') this.startedAt = null;
+    this.phase = phase;
+    this.message = message;
+    this.error = error;
+    this.percent = percent;
+    this.dispatchEvent(new Event('statechange'));
+  }
   async init(){if(this.pending)return this.pending;return this.pending=this.load();}
   async load(){try{
     const response=await fetch(new URL('site.json',base),{cache:'no-cache'});if(!response.ok)throw Error('Game information could not be loaded.');
@@ -59,21 +67,28 @@ export class Preparation extends EventTarget{
     }}
     this.state('selecting','Choose your ROM or a prepared game.');return this;
   }catch(error){this.state('error','Could not load the game.',error.message||String(error));return this;}}
-  async accept(input){
+  async accept(input, {signal, remember = this.remember} = {}){
+    signal?.throwIfAborted();
     const archives=input.map(a=>({name:a.name,bytes:a.bytes instanceof Uint8Array?a.bytes:new Uint8Array(a.bytes)}));validateArchives(archives);
-    for(const archive of archives){if(await archiveDigest(archive.bytes)!==this.manifest.archiveDigests[archive.name])throw Error('These game files do not match this version.');archive.sha256=await sha256(archive.bytes);}
+    for(const archive of archives){
+      signal?.throwIfAborted();
+      if(await archiveDigest(archive.bytes)!==this.manifest.archiveDigests[archive.name])throw Error('These game files do not match this version.');
+      archive.sha256=await sha256(archive.bytes);
+    }
+    signal?.throwIfAborted();
     const next=await presentationURLs(await derivePresentation(archives));
+    if(signal?.aborted){revoke(next);signal.throwIfAborted();}
     revoke(this.presentation);this.presentation=next;this.archives=archives;this.fingerprint=this.manifest.buildFingerprint;
     this.state('ready','Your game is ready.');this.dispatchEvent(new Event('ready'));
-    if(this.remember)try{await cache('put',{remember:true,archives});}catch{this.state('ready','Your game is ready.','Could not save the game on this device.');}
+    if(remember && this.remember)try{await cache('put',{remember:true,archives});}catch{this.state('ready','Your game is ready.','Could not save the game on this device.');}
   }
   async prepare(file){if(!file||this.phase==='preparing')return;this.state('preparing','Checking your ROM');
     try{const result=await new Promise((resolve,reject)=>{
       const worker=new Worker(new URL('prepare-worker.mjs',base),{type:'module'});
       worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Preparation stopped.'));};
-      worker.onmessage=({data})=>{if(data.type==='progress')this.state('preparing',data.message);else if(data.type==='error'){worker.terminate();reject(Error(data.message));}else if(data.type==='complete'){worker.terminate();resolve(data.archives);}};
+      worker.onmessage=({data})=>{if(data.type==='progress')this.state('preparing',data.message,'',data.percent);else if(data.type==='error'){worker.terminate();reject(Error(data.message));}else if(data.type==='complete'){worker.terminate();resolve(data.archives);}};
       worker.postMessage({file,manifest:this.manifest,base:base.href});
-    });await this.accept(result);}catch(error){this.state(this.archives.length?'ready':'error','Preparation stopped.',error.message||String(error));}
+    });this.state('preparing','Verifying the game files…','',this.percent);await this.accept(result);}catch(error){this.state(this.archives.length?'ready':'error','Preparation stopped.',error.message||String(error));}
   }
   async importPrepared(file){if(!file||this.phase==='preparing')return;this.state('preparing','Opening your game');
     try{if(file.size>256*1024*1024)throw Error('The selected file is too large.');
@@ -112,13 +127,42 @@ if(typeof window!=='undefined')try{if(window.parent!==window)inherited=window.pa
 export const preparation=inherited||new Preparation();
 if(typeof window!=='undefined')window.STARWOLF_PREPARATION_SERVICE=preparation;
 export function mountPreparation(container){
-  container.innerHTML='<div class="byorom-controls"><label>Choose ROM <input data-byorom-rom type="file" accept=".z64,.v64,.n64,.zip"></label><small>Supports .z64, .v64, .n64, or a ZIP containing one ROM. Your ROM is never uploaded.</small><label>Open a prepared game <input data-byorom-import type="file" accept=".zip,application/zip"></label><label><input data-byorom-remember type="checkbox"> Remember this game on this device</label><button type="button" data-byorom-forget>Delete remembered game</button><p data-byorom-status role="status" aria-live="polite"></p><p data-byorom-error role="alert" hidden></p><div data-byorom-downloads><button type="button" data-download="game">Download game</button> <button type="button" data-download="archives">Download archives</button> <button type="button" data-download="sf64.o2r">Download sf64.o2r</button> <button type="button" data-download="starship.o2r">Download starship.o2r</button> <button type="button" data-download="wolfen.o2r">Download wolfen.o2r</button></div></div>';
+  container.innerHTML='<div class="byorom-controls"><label>Choose ROM <input data-byorom-rom type="file" accept=".z64,.v64,.n64,.zip"></label><small>Supports .z64, .v64, .n64, or a ZIP containing one ROM. Your ROM is never uploaded.</small><label>Open a prepared game <input data-byorom-import type="file" accept=".zip,application/zip"></label><label><input data-byorom-remember type="checkbox"> Remember this game on this device</label><button type="button" data-byorom-forget>Delete remembered game</button><p data-byorom-status role="status" aria-live="polite"></p><div data-byorom-progress hidden><progress max="100" aria-label="Base game assets extracted"></progress> <span data-byorom-percent></span> <span data-byorom-elapsed></span></div><p data-byorom-error role="alert" hidden></p><div data-byorom-downloads><button type="button" data-download="game">Download game</button> <button type="button" data-download="archives">Download archives</button> <button type="button" data-download="sf64.o2r">Download sf64.o2r</button> <button type="button" data-download="starship.o2r">Download starship.o2r</button> <button type="button" data-download="wolfen.o2r">Download wolfen.o2r</button></div></div>';
   const rom=container.querySelector('[data-byorom-rom]'),importer=container.querySelector('[data-byorom-import]'),remember=container.querySelector('[data-byorom-remember]'),forget=container.querySelector('[data-byorom-forget]'),status=container.querySelector('[data-byorom-status]'),error=container.querySelector('[data-byorom-error]');
-  const render=()=>{const busy=preparation.phase==='loading'||preparation.phase==='preparing';rom.disabled=importer.disabled=remember.disabled=busy;remember.checked=preparation.remember;forget.disabled=busy;status.textContent=preparation.message;error.textContent=preparation.error;error.hidden=!preparation.error;for(const button of container.querySelectorAll('[data-download]'))button.disabled=preparation.phase!=='ready';};
+  const progress = container.querySelector('[data-byorom-progress]');
+  const bar = progress.querySelector('progress');
+  const percent = progress.querySelector('[data-byorom-percent]');
+  const elapsed = progress.querySelector('[data-byorom-elapsed]');
+  let timer = null;
+  function updateElapsed() {
+    const seconds = Math.max(0, Math.floor((Date.now() - preparation.startedAt) / 1000));
+    elapsed.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} elapsed`;
+  }
+  const render = () => {
+    const preparing = preparation.phase === 'preparing';
+    const busy = preparation.phase === 'loading' || preparing;
+    rom.disabled = importer.disabled = remember.disabled = forget.disabled = busy;
+    remember.checked = preparation.remember;
+    if (status.textContent !== preparation.message) status.textContent = preparation.message;
+    error.textContent = preparation.error;
+    error.hidden = !preparation.error;
+    progress.hidden = !preparing;
+    if (preparing) {
+      if (Number.isInteger(preparation.percent)) {
+        bar.value = preparation.percent;
+        percent.textContent = preparation.percent + '% of base assets extracted';
+      } else {
+        bar.removeAttribute('value');
+        percent.textContent = '';
+      }
+      if (timer === null) { updateElapsed(); timer = setInterval(updateElapsed, 1000); }
+    } else if (timer !== null) { clearInterval(timer); timer = null; }
+    for (const button of container.querySelectorAll('[data-download]')) button.disabled = preparation.phase !== 'ready';
+  };
   rom.addEventListener('change',()=>{if(rom.files[0])preparation.prepare(rom.files[0]);rom.value='';});
   importer.addEventListener('change',()=>{if(importer.files[0])preparation.importPrepared(importer.files[0]);importer.value='';});
   remember.addEventListener('change',()=>preparation.setRemember(remember.checked));forget.addEventListener('click',()=>preparation.forget());
   for(const button of container.querySelectorAll('[data-download]'))button.addEventListener('click',()=>preparation.download(button.dataset.download));
   preparation.addEventListener('statechange',render);render();preparation.init();
-  return ()=>preparation.removeEventListener('statechange',render);
+  return () => { clearInterval(timer); preparation.removeEventListener('statechange',render); };
 }

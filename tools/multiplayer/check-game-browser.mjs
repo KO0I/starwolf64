@@ -98,7 +98,6 @@ async function page(label, url) {
     try { return await value(p, label.endsWith('main')?'Boolean(window.STARWOLF_PREPARATION_SERVICE)': 'Boolean(window.STARWOLF_MP && window.STARWOLF_MP_PROOF)'); }
     catch (error) { if (/context|navigat/i.test(String(error))) return false; throw error; }
   });
-  if(!process.argv.includes('--sign-in'))await prepareLocal(p);
   return p;
 }
 async function prepareLocal(p) {
@@ -144,10 +143,18 @@ const chooseVersus = (page,stage,rules) => value(page, `(() => {
   rules.value = ${JSON.stringify(rules)}; rules.dispatchEvent(new Event('change',{bubbles:true}));
   document.getElementById('save-match').click();
 })()`);
+async function waitReceived(guest) {
+  await wait(guest.label+' receives game archives',async()=>{
+    const status=await value(guest,"({phase:window.STARWOLF_PREPARATION_SERVICE?.phase,error:window.STARWOLF_PREPARATION_SERVICE?.error})");
+    if(status.phase==='error')throw Error(guest.label+' transfer: '+status.error);
+    return status.phase==='ready';
+  },180000);
+}
 async function joinViaUI(guest,code,name) {
   await value(guest, 'document.getElementById("name").value = ' + JSON.stringify(name) +
     '; document.getElementById("code").value = ' + JSON.stringify(code) +
     '; document.getElementById("join").click()');
+  if(!process.argv.includes('--sign-in'))await waitReceived(guest);
 }
 
 async function captureFlightView(p) {
@@ -172,9 +179,10 @@ async function checkFourPoints(url) {
   ];
   const host = await page('host', url);
   const clients = [host];
-  report.buildFingerprint = await value(host, 'window.STARWOLF_PREPARATION_SERVICE.fingerprint');
   await value(host, "document.getElementById('host').click()");
   const room = await wait('create Points room', async () => (await state(host)).room);
+  await prepareLocal(host);
+  report.buildFingerprint = await value(host, 'window.STARWOLF_PREPARATION_SERVICE.fingerprint');
   await choosePilot(host, loadouts[0]);
   await chooseVersus(host, arena, 'points');
   await wait('host confirms the selected Points map', async () => {
@@ -189,18 +197,21 @@ async function checkFourPoints(url) {
     clients.push(peer);
   }
   await wait('four confirmed loadouts', async () => (await state(host)).setup.members.filter(m => m.selection).length === 4);
-  for (const p of clients) await value(p, 'window.STARWOLF_GAME.prepare().then(()=>true)');
+
   const engineState = p => value(p, 'window.STARWOLF_GAME.engine.state');
   report.arena = arena;
   report.spawns = [];
   for (const [slot, p] of clients.entries()) {
     if (slot) await wait(p.label + ' receives invitation', () => value(p, 'Boolean(window.STARWOLF_GAME.invitation)'));
-    await value(p, 'window.STARWOLF_GAME.launch().then(()=>true)');
+    await call('Page.bringToFront',{},p.sessionId);
+    await value(p,"document.getElementById('launch-game').scrollIntoView({block:'center'});document.getElementById('launch-game').click()");
+    await wait(p.label+' engine mounted',()=>value(p,'!!window.STARWOLF_GAME.engine?.state.prepared'),90000);
+    await value(p,"window.STARWOLF_GAME.engine.frame.scrollIntoView({block:'center'})");
     const admitted = await wait(p.label + ' enters flight', async () => {
       const s = await engineState(p);
       return s.ready && s.slot === slot && (s.activeMask & (1 << slot)) &&
              (slot ? s.lastImportedTick : s.tick) > 0 && s;
-    }, 45000);
+    }, 180000);
     report.spawns.push(admitted.positions.slice(3 * slot, 3 * slot + 3));
     if (slot === 0) {
       report.matchId = admitted.matchId;
@@ -295,7 +306,7 @@ try {
   const url = hostedURL?.href ?? `http://127.0.0.1:${server.server.address().port}/multiplayer/`;
   report.url = url;
   profile = await mkdtemp(resolve(tmpdir(), 'starship-mp-game-'));
-  chrome = spawn('/usr/bin/chromium', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], {stdio:['ignore','ignore','pipe']});
+  chrome = spawn('/usr/bin/chromium', ['--headless', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], {stdio:['ignore','ignore','pipe']});
   const debuggerUrl = await bound(new Promise((done, reject) => {
     let stderr = '';
     chrome.once('error', reject);
@@ -328,6 +339,7 @@ try {
     const host=await page('host',url);
     await value(host,"document.getElementById('host').click()");
     await wait('room created',async()=>(await state(host)).room);
+    await prepareLocal(host);
     await choosePilot(host,{pilot:'wolf',vehicle:'wolfen',hue:0});
     await chooseVersus(host,arena,'points');
     await value(host,"window.STARWOLF_GAME.prepare()");
@@ -365,9 +377,8 @@ try {
     assert(draft.selection===null && !('pilot' in draft) && !('vehicle' in draft),'only draft hue crosses the network before confirmation',draft);
     await choosePilot(host,{pilot:'krystal',vehicle:'wolfen',hue:4});
     const remote=JSON.stringify(hostPeer);
-    const art=await value(guest,"(()=>{const card=[...document.querySelectorAll('.squadron-card')].find(c=>c.dataset.peer==="+remote+");return {rain:!card.querySelector('.radio-rain').hidden,portrait:!card.querySelector('.roster-portrait').hidden,ship:!card.querySelector('.roster-ship').hidden};})()");
-    assert(art.rain&&!art.portrait&&!art.ship,'unprepared viewer keeps code rain for confirmed peers',art);
-    await prepareLocal(guest);
+    await waitReceived(guest);
+    assert(await value(guest,"document.getElementById('preparation-panel').hidden"),'guest receives game without preparation controls');
     await wait('local artwork appears',()=>value(guest,"(()=>{const c=[...document.querySelectorAll('.squadron-card')].find(c=>c.dataset.peer==="+remote+");return c.querySelector('.radio-rain').hidden&&!c.querySelector('.roster-portrait').hidden&&!c.querySelector('.roster-ship').hidden;})()"));
     assert(true,'prepared viewer derives confirmed portrait and ship locally');
     await value(host,"document.getElementById('hue-2').click()");
@@ -458,6 +469,7 @@ try {
   const host=await page('host',url);
   await value(host,"document.getElementById('host').click()");
   await wait('room',async()=>(await state(host)).room);
+  await prepareLocal(host);
   await value(host,"window.STARWOLF_GAME.prepare()");
   await value(host,"window.STARWOLF_MENU_OPENED=false;window.addEventListener('message',e=>{if(e.origin===location.origin && e.data?.type==='starwolf-open-multiplayer')window.STARWOLF_MENU_OPENED=true;});window.STARWOLF_GAME.engine.frame.contentWindow.document.getElementById('launch').click()");
   const gameState=()=>value(host,"window.STARWOLF_GAME.engine.frame.contentWindow.STARSHIP_GAME_STATE");
@@ -489,6 +501,7 @@ try {
   const host=await page('host',url),guest=await page('guest',url);
   await value(host,"document.getElementById('host').click()");
   const room=await wait('room created',async()=>(await state(host)).room);
+  await prepareLocal(host);
   await value(host,`(()=>{
     const mode=document.getElementById('mode');mode.value='campaign';mode.dispatchEvent(new Event('change',{bubbles:true}));
     const crew=document.getElementById('crew');crew.value=${JSON.stringify(wolfenCampaign?'star_wolf':'star_fox')};crew.dispatchEvent(new Event('change',{bubbles:true}));
@@ -635,6 +648,7 @@ try {
   const host=await page('host',url), guest=await page('guest',url);
   await value(host,"document.getElementById('host').click()");
   const room=await wait('room created',async()=>{const s=await state(host);return s.room?s.room:false;});
+  await prepareLocal(host);
   await choosePilot(host,{pilot:'wolf',vehicle:'wolfen',hue:0});
   await chooseVersus(host,arena,'points');
   await value(host,"window.STARWOLF_GAME.prepare()");
@@ -653,6 +667,7 @@ try {
   report.hostFlying=await value(host,"window.STARWOLF_GAME.engine.state");
   assert(report.hostFlying.tick>report.hostLaunch.tick,'host simulation advances');
   await value(guest,"document.getElementById('code').value="+JSON.stringify(room)+";document.getElementById('join').click()");
+  await waitReceived(guest);
   await wait('RTC connected',async()=>(await state(guest)).phase==='connected',30000);
   await choosePilot(guest,{pilot:'wolf',vehicle:'arwing',hue:0});
   await wait('game invitation',()=>value(guest,"Boolean(window.STARWOLF_GAME.invitation)"),15000);
@@ -694,6 +709,7 @@ try {
   const canceled=await page('canceled',url);
   await value(host,"window.STARWOLF_GAME.session.originalSendWorld=window.STARWOLF_GAME.session.sendWorld;window.STARWOLF_GAME.session.sendWorld=async function(link,bytes,reliable){if(reliable){window.STARWOLF_CANCEL_TRANSFER=true;await new Promise(r=>setTimeout(r,700));}return this.originalSendWorld(link,bytes,reliable);}");
   await value(canceled,"document.getElementById('code').value="+JSON.stringify(room)+";document.getElementById('join').click()");
+  await waitReceived(canceled);
   await wait('canceled guest connected',async()=>(await state(canceled)).phase==='connected');
   await choosePilot(canceled,{pilot:'wolf',vehicle:'arwing',hue:0});
   await wait('canceled guest invited',()=>value(canceled,"Boolean(window.STARWOLF_GAME.invitation)"));
@@ -708,6 +724,7 @@ try {
 
   const replacement=await page('replacement',url);
   await value(replacement,"document.getElementById('code').value="+JSON.stringify(room)+";document.getElementById('join').click()");
+  await waitReceived(replacement);
   await wait('replacement connected',async()=>(await state(replacement)).phase==='connected');
   await choosePilot(replacement,{pilot:'wolf',vehicle:'arwing',hue:0});
   await wait('replacement invitation',()=>value(replacement,"Boolean(window.STARWOLF_GAME.invitation)"));
@@ -723,6 +740,7 @@ try {
   for(const [name,slot] of [['third',2],['fourth',3]]){
     const peer=await page(name,url);
     await value(peer,"document.getElementById('code').value="+JSON.stringify(room)+";document.getElementById('join').click()");
+    await waitReceived(peer);
     await wait(name+' connected',async()=>(await state(peer)).phase==='connected');
     await choosePilot(peer,{pilot:'wolf',vehicle:shipModels?(slot===2?'katt_fighter':'vitzy_fighter'):(slot===2?'wolfen':'arwing'),hue:0});
     await wait(name+' invitation',()=>value(peer,"Boolean(window.STARWOLF_GAME.invitation)"));

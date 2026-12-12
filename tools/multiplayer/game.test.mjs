@@ -175,3 +175,16 @@ for(const role of ['host','guest'])for(const [match,stage] of [
   game.hostStage=()=>{};game.offer=()=>{};
   await game.launch();assert.equal(started.stage,stage);assert.equal(started.mode,match.kind);
 });
+
+test('campaign guests can steer and fire while Start stays with the host', () => {
+  const game = gameFor({kind:'campaign', crew:'star_fox'});
+  game.running = true;
+  game.mode = 'campaign';
+  game.members.set('wingmate', {active:true, incarnation:3, epoch:2});
+  const inputs = [];
+  game.engine = {async submitInput(input) { inputs.push(input); }};
+  game.session.dispatchEvent(new CustomEvent('input', {detail:{
+    peer:'wingmate', slot:1, message:{spawn:3, seq:1, buttons:0x9000, stickX:1, stickY:0}
+  }}));
+  assert.deepEqual(inputs, [{slot:1, incarnation:3, seq:1, buttons:0x8000, stickX:85, stickY:0, epoch:2}]);
+});

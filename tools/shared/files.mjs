@@ -19,6 +19,6 @@ export const archiveNames=['sf64.o2r','starship.o2r','wolfen.o2r'];
 export function validateArchives(archives) {
   if(!Array.isArray(archives)||archives.length!==archiveNames.length||
       new Set(archives.map(a=>a?.name)).size!==archiveNames.length||
-      archives.some(a=>!archiveNames.includes(a?.name)||!(a.bytes instanceof Uint8Array)||!a.bytes.length))
+      archives.some(a=>!archiveNames.includes(a?.name)||(!ArrayBuffer.isView(a.bytes)||Object.prototype.toString.call(a.bytes)!=='[object Uint8Array]')||!a.bytes.length))
     throw Error('Prepared game files are incomplete. Please prepare the ROM again.');
 }

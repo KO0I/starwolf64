@@ -80,15 +80,18 @@ async function page(label, url) {
     try { return await value(p, 'Boolean(window.STARWOLF_MP && window.STARWOLF_MP_PROOF)'); }
     catch (error) { if (/context|navigat/i.test(String(error))) return false; throw error; }
   });
-  const input=await call('Runtime.evaluate',{expression:"document.querySelector('[data-byorom-rom]')"},sessionId);
-  await call('DOM.setFileInputFiles',{files:[romPath],objectId:input.result.objectId},sessionId);
-  await wait(label+' local preparation',()=>value(p,"window.STARWOLF_PREPARATION_SERVICE?.phase==='ready'"),180000);
   return p;
+}
+async function prepareHost(p) {
+  const input=await call('Runtime.evaluate',{expression:"document.querySelector('[data-byorom-rom]')"},p.sessionId);
+  await call('DOM.setFileInputFiles',{files:[romPath],objectId:input.result.objectId},p.sessionId);
+  await wait(p.label+' local preparation',()=>value(p,"window.STARWOLF_PREPARATION_SERVICE?.phase==='ready'"),180000);
 }
 const state = p => value(p, 'window.STARWOLF_MP.state');
 const events = p => value(p, 'window.STARWOLF_MP_PROOF');
 const invoke = (p, method, ...args) => value(p, `window.STARWOLF_MP.${method}(...${JSON.stringify(args)})`);
 const choosePilot = async (page,selection) => {
+  await wait(page.label+' has verified archives',()=>value(page,"window.STARWOLF_PREPARATION_SERVICE?.phase==='ready' && !document.getElementById('save-pilot').disabled"),180000);
   await value(page, `(() => {
   const choice = ${JSON.stringify(selection)};
   document.getElementById('pilot-' + choice.pilot).click();
@@ -159,6 +162,7 @@ try {
   const host=await page('host',url),guest=await page('guest',url);
   await value(host,"document.getElementById('host').click()");
   const room=await wait('room',async()=>(await state(host)).room);
+  await prepareHost(host);
   await choosePilot(host,{pilot:'wolf',vehicle:'wolfen',hue:0});
   await value(host,"window.STARWOLF_GAME.prepare()");await value(host,"window.STARWOLF_GAME.launch()");
   await value(host,"window.STARWOLF_GAME.engine.pad={buttons:0x8000,stickX:0,stickY:0}");

@@ -64,6 +64,15 @@ async function page(label, url) {
   await call('Emulation.setDeviceMetricsOverride', {width:1000,height:1100,deviceScaleFactor:1,mobile:false}, sessionId);
   if (label === 'guest2') {
     await call('Page.addScriptToEvaluateOnNewDocument', {source: `
+      const fetchResponse = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await fetchResponse(...args);
+        if (new URL(response.url).pathname.endsWith('/poll') && response.status === 404) {
+          window.STARWOLF_DELAYED_CLOSE_TEST = true;
+          await new Promise(resolve => setTimeout(resolve, 300));
+        }
+        return response;
+      };
       const original = EventSource.prototype.addEventListener;
       EventSource.prototype.addEventListener = function(type, listener, options) {
         if (type === 'room-closed') {
@@ -74,12 +83,12 @@ async function page(label, url) {
       };
     `}, sessionId);
   }
+  await call('Page.addScriptToEvaluateOnNewDocument', {source: `window.TEST_FILE_CHANGES=0;document.addEventListener('change',e=>{if(e.target.matches('input[type=file]'))window.TEST_FILE_CHANGES++;},true);`}, sessionId);
   await call('Page.navigate', {url}, sessionId);
   await wait(`${label} page`, async () => {
     try { return await value(p, 'Boolean(window.STARWOLF_MP && window.STARWOLF_MP_PROOF)'); }
     catch (error) { if (/context|navigat/i.test(String(error))) return false; throw error; }
   });
-  await prepareLocal(p);
   return p;
 }
 async function prepareLocal(p) {
@@ -93,6 +102,20 @@ async function prepareLocal(p) {
     return state.phase==='ready';
   },180000);
   assert(true,p.label+' prepares its own ROM locally');
+}
+async function receivedFromHost(guest, host) {
+  await wait(guest.label+' receives verified archives',async()=>{
+    const status=await value(guest,"({phase:window.STARWOLF_PREPARATION_SERVICE?.phase,error:window.STARWOLF_PREPARATION_SERVICE?.error})");
+    if(status.phase==='error')throw Error(guest.label+' transfer: '+status.error);
+    return status.phase==='ready';
+  },180000);
+  const descriptor = p => value(p, `(()=>{const s=window.STARWOLF_PREPARATION_SERVICE;return {fingerprint:s.fingerprint,archives:s.archives.map(a=>({name:a.name,size:a.bytes.length,sha256:a.sha256})).sort((a,b)=>a.name.localeCompare(b.name))};})()`);
+  const [expected,actual]=await Promise.all([descriptor(host),descriptor(guest)]);
+  assert(expected.archives.length===3 && /^[a-f0-9]{64}$/.test(expected.fingerprint) &&
+    expected.archives.every(a=>a.size>0 && /^[a-f0-9]{64}$/.test(a.sha256)) && JSON.stringify(actual)===JSON.stringify(expected),
+    guest.label+' receives matching verified fingerprint and archives',{expected,actual});
+  assert(await value(guest, "document.getElementById('preparation-panel').hidden && window.TEST_FILE_CHANGES===0"),
+    guest.label+' has no preparation UI or file selection');
 }
 const state = p => value(p, 'window.STARWOLF_MP.state');
 const events = p => value(p, 'window.STARWOLF_MP_PROOF');
@@ -166,9 +189,41 @@ try {
     return current.room ? current : false;
   });
   assert(hostState.room, 'host created room', hostState);
+  assert(await value(host, "!document.getElementById('preparation-panel').hidden"), 'host sees preparation controls');
+  await value(host, "window.scrollTo(0,document.documentElement.scrollHeight);window.TEST_SCROLL_START=scrollY;window.TEST_SCROLL_MIN=scrollY;addEventListener('scroll',()=>window.TEST_SCROLL_MIN=Math.min(window.TEST_SCROLL_MIN,scrollY))");
+  await joinViaUI(guest1,hostState.room,'Guest 1');
+  await wait('early guest joins before host preparation',async()=>{
+    const [h,g]=await Promise.all([state(host),state(guest1)]);
+    return h.setup?.members.length===2 && g.room===hostState.room;
+  });
+  assert(await value(guest1, "document.getElementById('preparation-panel').hidden && window.STARWOLF_PREPARATION_SERVICE.phase!=='ready' && window.TEST_FILE_CHANGES===0"),
+    'early guest waits without preparation controls');
+  await value(guest1, `(() => {
+    window.testActivity = new Set();
+    const observe = () => {
+      for (const card of document.querySelectorAll('#peers .squadron-card')) {
+        window.testActivity.add(card.dataset.activity + ' ' + card.querySelector('.roster-detail').textContent);
+        const bar = card.querySelector('progress');
+        if (card.dataset.activity === 'hacking' && bar && !bar.hidden && bar.value > 0 && bar.value < 100)
+          window.testActivity.add('remote progress bar');
+      }
+    };
+    observe();
+    new MutationObserver(observe).observe(document.getElementById('peers'), {subtree:true,childList:true,attributes:true});
+  })()`);
+  await prepareLocal(host);
+  await receivedFromHost(guest1,host);
+  await wait('early guest receives setup',async()=> (await state(guest1)).phase==='connected',30000);
+  const activity = await value(guest1,'[...window.testActivity]');
+  assert(activity.includes('remote progress bar') && activity.includes('logging-in Logging in') && activity.some(text => /^hacking Hacking [1-9]\d?%$/.test(text)) &&
+    activity.some(text => /^synchronizing Synchronizing /.test(text)) && activity.includes('ready Choosing a pilot'),
+    'waiting guest sees login, host extraction percentage, synchronization and unknown pilot', activity);
+  await sleep(500);
+  const scroll=await value(host,'({start:window.TEST_SCROLL_START,min:window.TEST_SCROLL_MIN,end:scrollY})');
+  assert(scroll.min>=scroll.start-2,'room and roster activity does not scroll host upward',scroll);
   await choosePilot(host,{pilot:'wolf',vehicle:'wolfen',hue:0});
   await wait('host confirms pilot alone',async () => (await state(host)).setup?.members[0].selection?.pilot === 'wolf');
-  report.assertions['host configures a pilot without guests'] = true;
+  report.assertions['host configures a pilot before guest selections'] = true;
   await value(host,"document.getElementById('ship-preview').scrollIntoView({block:'center'})");
   await wait('ship geometry ready',async () => value(host,'window.STARWOLF_SHIP_PREVIEW.state.ready'));
   const startFrame = await value(host,'window.STARWOLF_SHIP_PREVIEW.state.frames');
@@ -191,7 +246,6 @@ try {
   await wait('host configures existing versus map',async () => (await state(host)).setup.match.stage === 'sector_z');
   assert((await state(host)).setup.members[0].selection===null,'preview edits withdraw the old confirmed loadout');
   await choosePilot(host,{pilot:'wolf',vehicle:'wolfen',hue:0});
-  await joinViaUI(guest1,hostState.room,'Guest 1');
   await wait('first guest receives setup',async () => {
     const s = await state(guest1);
     return s.phase === 'connected' && s.setup?.match.stage === 'sector_z';
@@ -206,13 +260,20 @@ try {
   assert(wolfChoices.length === 2 && new Set(wolfChoices.map(choice => choice.hue)).size === 2 &&
     wolfChoices.some(choice => choice.vehicle === 'arwing') && wolfChoices.some(choice => choice.vehicle === 'wolfen'),
     'host confirms mixed aircraft and distinct duplicate-pilot hues',wolfChoices);
+  for (const p of [host,guest1]) await value(p, "window.scrollTo(0,document.documentElement.scrollHeight);window.TEST_SCROLL_START=scrollY;window.TEST_SCROLL_MIN=scrollY;addEventListener('scroll',()=>window.TEST_SCROLL_MIN=Math.min(window.TEST_SCROLL_MIN,scrollY))");
   await joinViaUI(guest2,hostState.room,'Guest 2');
+  await receivedFromHost(guest2,host);
   await wait('late guest receives current setup',async () => {
     const s = await state(guest2);
     return s.phase === 'connected' && s.setup?.match.stage === 'sector_z' &&
       s.setup.match.rules === 'time' && s.setup.members.filter(member => member.selection?.pilot === 'wolf').length === 2;
   });
   report.assertions['late guest receives current selections and map'] = true;
+  await sleep(500);
+  for (const p of [host,guest1]) {
+    const lateScroll=await value(p,'({start:window.TEST_SCROLL_START,min:window.TEST_SCROLL_MIN,end:scrollY})');
+    assert(lateScroll.min>=lateScroll.start-2,'late roster activity does not scroll '+p.label+' upward',lateScroll);
+  }
   for(const p of [host,guest1,guest2]) {
     await wait(p.label+' confirmed roster wireframes',()=>value(p,`(()=>{
       const setup=window.STARWOLF_MP.state.setup;
@@ -311,6 +372,7 @@ try {
   report.assertions['remaining guest exchanges after departure'] = true;
   const replacement = await page('replacement',url);
   await joinViaUI(replacement,hostState.room,'Replacement');
+  await receivedFromHost(replacement,host);
   await wait('replacement receives room setup',async () => {
     const s = await state(replacement);
     return s.phase === 'connected' && s.setup?.members.some(member => member.peer === s.peer);

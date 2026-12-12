@@ -7,7 +7,7 @@ import { VERSION } from "./web/protocol.mjs";
 import { resolve, join } from "node:path";
 const webDir = new URL("./web/", import.meta.url);
 const files = new Map([
-  ...["engine.mjs","game.mjs","world-protocol.mjs","setup-controls.mjs"].map(name => ["/"+name,[name,"text/javascript; charset=utf-8"]]),
+  ...["engine.mjs","game.mjs","world-protocol.mjs","setup-controls.mjs","archive-channel.mjs","radio-rain.mjs"].map(name => ["/"+name,[name,"text/javascript; charset=utf-8"]]),
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/app.mjs", ["app.mjs", "text/javascript; charset=utf-8"]],
@@ -105,7 +105,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   siteFiles.catch(() => {});
   const rooms = new Map();
   let closing = false;
-  const publicPeers = room => [...room.peers.values()].map(({ peer, slot, role, name, prepared }) => ({ peer, slot, role, name, prepared }));
+  const publicPeers = room => [...room.peers.values()].map(({ peer, slot, role, name, prepared, activity, percent }) => ({ peer, slot, role, name, prepared, activity, percent }));
   const event = (stream, type, data) => {
     if (!stream || stream.destroyed || stream.writableEnded) return;
     stream.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -142,19 +142,19 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   }
   function scheduleRemoval(room, p) {
     clearTimeout(p.timer);
-    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), graceMs);
+    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? Math.max(graceMs, 90000) : graceMs);
     p.timer.unref();
   }
-  function addPeer(room, name, slot, prepared) {
+  function addPeer(room, name, slot, prepared, polling) {
     let peer;
     do peer = randomBytes(16).toString("hex"); while (room.peers.has(peer));
-    const p = { peer, prepared, token: randomBytes(32).toString("hex"), name, slot, role: slot === 0 ? "host" : "guest", stream: null, timer: null, heartbeat: null, pending: [], pendingBytes: 0 };
+    const p = { peer, prepared, activity: prepared ? "ready" : "logging-in", percent: null, polling, lastSignal: 0, token: randomBytes(32).toString("hex"), name, slot, role: slot === 0 ? "host" : "guest", stream: null, timer: null, heartbeat: null, pending: [], pendingBytes: 0 };
     room.peers.set(peer, p);
     scheduleRemoval(room, p);
     return p;
   }
   function credentials(room, p) {
-    return { room: room.code, peer: p.peer, token: p.token, slot: p.slot, role: p.role, peers: publicPeers(room) };
+    return { room: room.code, polling: p.polling, peer: p.peer, token: p.token, slot: p.slot, role: p.role, peers: publicPeers(room) };
   }
   function authorized(room, peer, token) {
     const p = typeof peer === "string" ? room.peers.get(peer) : null;
@@ -206,9 +206,9 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code));
         const room = { code, peers: new Map() };
         rooms.set(code, room);
-        return json(res, 200, credentials(room, addPeer(room, body.name, 0, body.prepared !== false)));
+        return json(res, 200, credentials(room, addPeer(room, body.name, 0, body.prepared !== false, body.polling === true)));
       }
-      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|signal|leave|name|prepared)$/.exec(url.pathname);
+      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|poll|signal|leave|name|prepared|activity)$/.exec(url.pathname);
       if (!match) return json(res, 404, { error: "not found" });
       const room = rooms.get(match[1]);
       if (!room) return json(res, 404, { error: "room not found" });
@@ -216,12 +216,14 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       if (req.method === "GET" && action === "events") {
         const p = authorized(room, url.searchParams.get("peer"), url.searchParams.get("token"));
         if (!p) return json(res, 403, { error: "auth failed" });
+        if (p.polling) return json(res, 409, { error: "polling session" });
         clearTimeout(p.timer);
         clearInterval(p.heartbeat);
         const previous = p.stream;
         p.stream = res;
         previous?.end();
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", "x-accel-buffering": "no" });
+        res.flushHeaders();
         event(res, "roster", { peers: publicPeers(room) });
         for (const item of p.pending) event(res, "signal", { from: item.from, data: item.data });
         p.pending = [];
@@ -245,19 +247,45 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         let slot = 1;
         while (slot < maxPeers && used.has(slot)) slot++;
         if (slot >= maxPeers) return json(res, 403, { error: "room full" });
-        const p = addPeer(room, body.name, slot, body.prepared !== false);
+        const p = addPeer(room, body.name, slot, body.prepared !== false, body.polling === true);
         roster(room);
         return json(res, 200, credentials(room, p));
       }
       const p = authorized(room, body.peer, body.token);
       if (!p) return json(res, 403, { error: "auth failed" });
+      if (action === "poll") {
+        if (!p.polling || !Number.isSafeInteger(body.ack) || body.ack < 0 || body.ack > p.lastSignal)
+          return json(res, 400, { error: "invalid signal acknowledgement" });
+        scheduleRemoval(room, p);
+        while (p.pending.length && p.pending[0].id <= body.ack)
+          p.pendingBytes -= p.pending.shift().bytes;
+        return json(res, 200, {
+          peers: publicPeers(room),
+          signals: p.pending.map(({id, from, data}) => ({id, from, data}))
+        });
+      }
       if (action === "leave") {
         remove(room, p, "host left");
         return json(res, 200, { ok: true });
       }
+      if (action === "activity") {
+        const {activity, percent} = body;
+        const working = p.role === "host" ? "hacking" : "synchronizing";
+        if ((activity !== working && activity !== "logging-in") ||
+            (percent !== null && (activity !== working || !Number.isInteger(percent) || percent < 0 || percent > 100)))
+          return json(res, 400, {error: "Invalid preparation progress"});
+        if (!p.prepared && (p.activity !== activity || p.percent !== percent)) {
+          p.activity = activity;
+          p.percent = percent;
+          roster(room);
+        }
+        return json(res, 200, {ok: true});
+      }
       if (action === "prepared") {
         if (!p.prepared) {
           p.prepared = true;
+          p.activity = "ready";
+          p.percent = null;
           roster(room);
         }
         return json(res, 200, { ok: true });
@@ -276,7 +304,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       if (target.stream) event(target.stream, "signal", { from: p.peer, data: body.data });
       else {
         if (target.pending.length >= MAX_PENDING || target.pendingBytes + bytes > MAX_PENDING_BYTES) return json(res, 429, { error: "signal queue full" });
-        target.pending.push({ from: p.peer, data: body.data, bytes });
+        target.pending.push({ id: ++target.lastSignal, from: p.peer, data: body.data, bytes });
         target.pendingBytes += bytes;
       }
       return json(res, 200, { ok: true });

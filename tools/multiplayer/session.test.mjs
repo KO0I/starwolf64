@@ -62,3 +62,25 @@ test('an unexplained lost transport still reports an error after its bounded mem
   assert.deepEqual(errors,['Data channel failed']);
   assert.equal(session.departureTimers.size,0);
 });
+
+test('an unprepared guest can connect as soon as the host has game files', t => {
+  const host = {peer:'host', slot:0, role:'host', prepared:false};
+  const first = {peer:'first', slot:1, role:'guest', prepared:false};
+  const late = {peer:'late', slot:2, role:'guest', prepared:false};
+  for (const [local, expected] of [[host, [first.peer, late.peer]], [first, [host.peer]]]) {
+    const session = new BrowserSession({baseURL:'https://example.test', iceServers:[]});
+    Object.assign(session, {peer:local.peer, role:local.role});
+    const connected = [];
+    t.mock.method(session, 'createLink', peer => {
+      connected.push(peer.peer);
+      session.links.set(peer.peer, {peer:peer.peer, slot:peer.slot});
+    });
+    t.mock.method(session, 'refresh', () => {});
+    session.updateRoster([host, first]);
+    assert.deepEqual(connected, []);
+    const readyHost = {...host, prepared:true};
+    session.updateRoster([readyHost, first]);
+    session.updateRoster([readyHost, first, late]);
+    assert.deepEqual(connected, expected);
+  }
+});

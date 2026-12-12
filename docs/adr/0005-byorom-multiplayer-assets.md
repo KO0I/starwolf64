@@ -9,7 +9,7 @@ The main browser page extracts a visitor's ROM locally. Sargasso previously down
 
 ## Decision
 
-BYOROM means bring your own ROM. Each browser prepares its own game. The ROM is validated locally and is never uploaded, stored by the site, or sent to another player. A host supplies gameplay state and admission decisions, not game assets.
+The host validates and extracts the ROM locally or imports an existing prepared game. Joining a room authorizes the guest to receive the three runtime archives from its host. Guests verify the archive contents against their local build manifest before use. A guest with a matching verified game can skip the transfer.
 
 One preparation service serves the main page and Sargasso. Entering Sargasso from the main page keeps its in-memory preparation owner alive. Direct entry can prepare independently. Generated archives may be stored on the device only after the player opts in. Deletion clears these archives; the ROM itself is never retained.
 
@@ -23,7 +23,7 @@ The published site contains project code, extraction tools and schemas, reviewed
 
 New names do not establish original authorship. Mixed resources retain verified source lineage and are reconstructed locally using source-relative changes. Original material embedded in character packs must not pass through as an unexplained literal payload. Unknown provenance fails the release gate. Integrity and provenance are separate checks.
 
-Radio portraits and ship wireframes are derived from each viewer's verified local archives. WebRTC carries identities, status, hue, confirmed choices, and gameplay state; it never carries ROM or archive bytes.
+Radio portraits and ship wireframes are derived from each viewer's verified local archives. WebRTC carries identities, status, hue, confirmed choices, and gameplay state. A separate reliable channel carries the three prepared archives to each guest. The original ROM stays on the host device.
 
 ## Presence and registration
 
@@ -31,11 +31,13 @@ A connected member can prepare while the host keeps playing. Room membership, ro
 
 | State | Presentation |
 | --- | --- |
-| Preparing | The label is "hacking". The anonymous portrait is procedural raining glyphs. |
-| Choosing | The label is "pilot signing in…". The glyphs follow the draft hue. Draft pilot and ship remain private. |
+| Logging in | Periods and colons fill the anonymous portrait. |
+| Extracting | The host shows Hacking, falling colored glyphs and extraction progress. |
+| Synchronizing | A receiving guest shows Synchronizing with rising rainbow glyphs. |
+| Choosing | A question mark fills the portrait until confirmation. Draft pilot and ship remain private. |
 | Registered | The host validates confirmed pilot, ship, and hue using existing crew and duplicate-hue rules, then shares the accepted selection. Each viewer renders its own local portrait and coordinated ship wireframe. |
 
-A viewer who has not prepared their own assets uses the code rain for remote portraits. Reduced-motion preferences show static glyphs.
+A viewer still waiting for game files uses the code rain for remote portraits. Reduced-motion preferences show static glyphs.
 
 Editing a confirmed choice before spawning withdraws registration and requires confirmation again. A spawned pilot stays fixed for the match. Vehicle changes remain reserved for the existing respawn-selection scope. Timeouts, departure, or disconnection remove registration without stopping other players.
 

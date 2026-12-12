@@ -56,3 +56,21 @@ test('unknown or campaign battle-stage values fail before starting the runtime',
   assert.throws(()=>engine.start({role:'host',slot:0,matchId:1,epoch:1,stage:1}),/Invalid stage/);
   assert.throws(()=>engine.start({role:'host',slot:0,matchId:1,epoch:1,stage:3,mode:'campaign'}),/Invalid stage/);
 });
+
+test('stage startup stays live while the intro advances and times out if it stalls', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout']});
+  const engine = new WasmEngine({});
+  let frame = 0, ready = false;
+  const wait = () => engine.wait(() => ready, 'Stage initialization', 30, undefined, () => frame);
+  const advance = async () => { t.mock.timers.tick(15); await Promise.resolve(); };
+  const started = wait();
+  for (let i = 0; i < 4; i++) { frame++; await advance(); }
+  ready = true;
+  await advance();
+  await started;
+
+  ready = false;
+  const stalled = assert.rejects(wait(), /Stage initialization timed out/);
+  for (let i = 0; i < 3; i++) await advance();
+  await stalled;
+});

@@ -1,6 +1,8 @@
 import {preparation} from '../../shared/preparation.mjs';
 import {nativeLoadout,nativeStage,STAGES} from './catalog.mjs';
 import {WasmEngine,StaleStageError} from './engine.mjs';
+const START_BUTTON = 0x1000;
+
 export class NetworkGame extends EventTarget {
   constructor(session, container, provider = preparation) {
     const localPreparation=provider;
@@ -33,7 +35,7 @@ export class NetworkGame extends EventTarget {
               slot: e.detail.slot,
               incarnation: m.spawn,
               seq: m.seq,
-              buttons: m.buttons,
+              buttons: this.mode === 'campaign' ? m.buttons & ~START_BUTTON : m.buttons,
               stickX: Math.round(m.stickX * 85),
               stickY: Math.round(m.stickY * 85),epoch:this.mode==='campaign'?member.epoch:0
             })
@@ -137,7 +139,7 @@ export class NetworkGame extends EventTarget {
     });
     this.status('Loading game archives');
     await this.engine.prepare();
-    this.status('Prepared. Start the selected mode or join the host game.');
+    this.status('Game files loaded.');
     return this.engine.state;
   }
   control(op, incarnation = 0, tick = 0, winner = 0) {
@@ -210,6 +212,7 @@ export class NetworkGame extends EventTarget {
       this.match=crypto.getRandomValues(new Uint32Array(1))[0]||1;this.epoch=1;this.running=true;
       this.session.lockedLoadouts.add(this.session.peer);
       const selection=this.session.setup.members.find(member=>member.peer===this.session.peer)?.selection;
+      this.status('Starting the game…');
       return this.engine.start({role:'host',matchId:this.match,epoch:this.epoch,slot:0,mode:this.mode,stage,loadout:nativeLoadout(selection)}).then(()=>{
         this.active=true;
         this.status(this.mode==='campaign'?'Choose a mission on the story map. Enter is Start; Z confirms.':'Hosting '+STAGES.find(item=>item.id===selectedMatch.stage).name+' Points. Friends can join while you fly.');
@@ -221,6 +224,7 @@ export class NetworkGame extends EventTarget {
     const invitation=this.invitation;
     if(invitation.fingerprint!==this.descriptor.fingerprint)throw Error('Host and guest game builds differ');
     this.match=invitation.match;this.epoch=invitation.epoch;this.running=true;
+    this.status('Joining the host’s game…');
     return this.engine.start({role:'guest',matchId:this.match,epoch:this.epoch,slot:this.session.slot,mode:this.mode,stage}).then(()=>{
       if(this.closed||this.invitation!==invitation||!this.session.setup?.members.find(member=>member.peer===this.session.peer)?.selection)return;
       if(this.mode==='campaign'){
@@ -299,7 +303,7 @@ export class NetworkGame extends EventTarget {
         await this.engine.starting;
         if(this.closed||this.invitation!==invitation||!link||link.closed||!this.session.setup?.members.find(member=>member.peer===this.session.peer)?.selection)return;
         if(this.mode!=='campaign')this.session.sendGame(link,this.control('ready',m.incarnation));
-      }else this.status('Host has started. Prepare and join the game.');
+      }else this.status('The host has started. Join when you’re ready.');
       return;
     }
     if(!this.running||m.match!==this.match||m.epoch!==this.epoch||m.fingerprint!==this.descriptor.fingerprint)return;

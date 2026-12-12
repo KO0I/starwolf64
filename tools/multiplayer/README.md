@@ -1,6 +1,6 @@
 # Play a browser-hosted match
 
-Every browser brings its own unmodified Star Fox 64 US v1.1 ROM. Preparation, portraits, wireframes, and downloads happen locally. The signaling server never receives a ROM or serves prepared archives.
+The host prepares a Star Fox 64 US v1.1 ROM or imports a prepared game. Guests enter the room code and receive the three prepared archives over WebRTC. Each guest verifies the files and runs their own game view. The signaling server handles room membership and connection setup.
 
 ## Build and host
 
@@ -13,9 +13,9 @@ python3 tools/wasm/export_site.py --build-dir build/wasm/game --output build/was
 node tools/multiplayer/server.mjs --host 127.0.0.1 --port 8670 --site-dir build/wasm/site
 ```
 
-Open http://127.0.0.1:8670/ and enter **Multiplayer / Sargasso Lounge**. Create or join a room before preparing. Choose your ROM or import a prepared ZIP, then confirm pilot, aircraft, and hue. Valid confirmations register automatically; repeated pilots receive distinct hues.
+Open http://127.0.0.1:8670/ and enter **Multiplayer / Sargasso Lounge**. Create a room, share the code with your guests, then choose your ROM or import a prepared ZIP. Guests can enter the room while you prepare. Once their files arrive, each player confirms a pilot, aircraft, and hue. Valid confirmations register automatically; repeated pilots receive distinct hues.
 
-A preparing member appears as **hacking**, with procedural code rain as the anonymous portrait. Selection shows **pilot signing in…** and the draft hue. Pilot and ship stay private until confirmed. Editing before spawning withdraws confirmation. Active pilots remain fixed.
+The roster shows **Logging in** on entry. During extraction, guests see the host’s **Hacking** progress. Guests receiving files appear as **Synchronizing** with rising rainbow glyphs. Verified players have a **?** portrait until they confirm a pilot. Pilot and ship stay private until confirmed. Editing before spawning withdraws confirmation. Active pilots remain fixed.
 
 Each viewer derives confirmed portraits and hue-coordinated wireframes from their own archives. Unprepared viewers see code rain. Reduced-motion preferences use static glyphs. Main-page preparation survives entry into Sargasso and return.
 
@@ -23,9 +23,9 @@ Each viewer derives confirmed portraits and hue-coordinated wireframes from thei
 
 ## Playable scope
 
-For battle, choose **Points** and one of eight arenas. Corneria and Bolse Interior are joined by six campaign locations: Venom Showdown, Corneria Granga Battlefield, Fortuna Base, Katina Frontline Base, Sector Z Great Fox, and Bolse Exterior. Confirm your loadout, click **Prepare game**, then **Start game**. Guests prepare their own assets and choose **Join host game**.
+For battle, choose **Points** and one of eight arenas. Corneria and Bolse Interior are joined by six campaign locations: Venom Showdown, Corneria Granga Battlefield, Fortuna Base, Katina Frontline Base, Sector Z Great Fox, and Bolse Exterior. Confirm your loadout and choose **Start game**. Guests confirm their pilots and choose **Join game** once the host starts.
 
-For story, select **Main game co-op** and one crew. Players use that crew's matching aircraft. The host chooses missions on the native story map. Guests join once and follow supported transitions. Corneria supports rails and all-range flight with up to four total players. Other missions leave guests waiting while the host continues.
+For story, select **Main game co-op** and one crew. Players use that crew's matching aircraft. The host chooses missions on the native story map and controls supported cutscene skips. Guest Start presses stay local. Guests join once and follow supported transitions. Corneria supports rails and all-range flight with up to four total players. Other missions leave guests waiting while the host continues.
 
 Each browser uses one camera and the single-player HUD. Arrow keys or WASD steer, Z or Space fires, X drops a bomb, Shift boosts, Ctrl brakes, and Q/E roll. Loading, timeout, or departure never pauses the host.
 
@@ -78,4 +78,4 @@ For repeat runs, replace `--rom "$ROM"` with `--prepared-zip /path/to/Starwolf-a
 
 See [the recipe guide](../../assets/wasm/README.md) for source-bound mod freezing, [the bridge reference](../../docs/multiplayer-wasm-bridge.md) for scene ownership, and [merge readiness](../../docs/plans/multiplayer-merge-readiness.md) for campaign release checks. The offline wireframe exporter remains an authoring diagnostic. Its generated geometry is excluded from publication.
 
-The authored habitat import is repeatable with python3 -B tools/multiplayer/import-bolse-interior.py --source-root /path/to/authoring/worktree. Its source receipt is tools/multiplayer/bolse-interior-source.json. The multiplayer implementation imports geometry and collision only. Textures still resolve from each browser's locally prepared ROM. Imported C geometry and source tracking do not add extracted assets to the hosted site.
+The authored habitat import is repeatable with python3 -B tools/multiplayer/import-bolse-interior.py --source-root /path/to/authoring/worktree. Its source receipt is tools/multiplayer/bolse-interior-source.json. The multiplayer implementation imports geometry and collision only. Textures still resolve from each browser's verified game archives. Imported C geometry and source tracking do not add extracted assets to the hosted site.
