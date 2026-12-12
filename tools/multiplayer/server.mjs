@@ -105,7 +105,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   siteFiles.catch(() => {});
   const rooms = new Map();
   let closing = false;
-  const publicPeers = room => [...room.peers.values()].map(({ peer, slot, role, name }) => ({ peer, slot, role, name }));
+  const publicPeers = room => [...room.peers.values()].map(({ peer, slot, role, name, prepared }) => ({ peer, slot, role, name, prepared }));
   const event = (stream, type, data) => {
     if (!stream || stream.destroyed || stream.writableEnded) return;
     stream.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -145,10 +145,10 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
     p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), graceMs);
     p.timer.unref();
   }
-  function addPeer(room, name, slot) {
+  function addPeer(room, name, slot, prepared) {
     let peer;
     do peer = randomBytes(16).toString("hex"); while (room.peers.has(peer));
-    const p = { peer, token: randomBytes(32).toString("hex"), name, slot, role: slot === 0 ? "host" : "guest", stream: null, timer: null, heartbeat: null, pending: [], pendingBytes: 0 };
+    const p = { peer, prepared, token: randomBytes(32).toString("hex"), name, slot, role: slot === 0 ? "host" : "guest", stream: null, timer: null, heartbeat: null, pending: [], pendingBytes: 0 };
     room.peers.set(peer, p);
     scheduleRemoval(room, p);
     return p;
@@ -206,9 +206,9 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code));
         const room = { code, peers: new Map() };
         rooms.set(code, room);
-        return json(res, 200, credentials(room, addPeer(room, body.name, 0)));
+        return json(res, 200, credentials(room, addPeer(room, body.name, 0, body.prepared !== false)));
       }
-      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|signal|leave|name)$/.exec(url.pathname);
+      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|signal|leave|name|prepared)$/.exec(url.pathname);
       if (!match) return json(res, 404, { error: "not found" });
       const room = rooms.get(match[1]);
       if (!room) return json(res, 404, { error: "room not found" });
@@ -245,7 +245,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         let slot = 1;
         while (slot < maxPeers && used.has(slot)) slot++;
         if (slot >= maxPeers) return json(res, 403, { error: "room full" });
-        const p = addPeer(room, body.name, slot);
+        const p = addPeer(room, body.name, slot, body.prepared !== false);
         roster(room);
         return json(res, 200, credentials(room, p));
       }
@@ -253,6 +253,13 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       if (!p) return json(res, 403, { error: "auth failed" });
       if (action === "leave") {
         remove(room, p, "host left");
+        return json(res, 200, { ok: true });
+      }
+      if (action === "prepared") {
+        if (!p.prepared) {
+          p.prepared = true;
+          roster(room);
+        }
         return json(res, 200, { ok: true });
       }
       if (action === "name") {
