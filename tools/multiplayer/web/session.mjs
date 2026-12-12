@@ -5,11 +5,12 @@ import {DEFAULT_MATCH, validMatch, selectionProblem, assignSelection} from './ca
 const MAX_BUFFER = 256 * 1024;
 
 export class BrowserSession extends EventTarget {
-  constructor({baseURL = location.origin, iceServers, forceRelay = false, timeoutMs = 15000} = {}) {
+  constructor({baseURL = location.origin, iceServers, forceRelay = false, isPrepared = () => true, timeoutMs = 15000} = {}) {
     super();
     this.baseURL = baseURL.replace(/\/$/, '');
     this.iceServers = iceServers;
     this.forceRelay = forceRelay;
+    this.isPrepared = isPrepared;
     this.timeoutMs = timeoutMs;
     this.phase = 'idle';
     this.role = this.room = this.slot = this.peer = this.token = null;
@@ -67,9 +68,11 @@ export class BrowserSession extends EventTarget {
         if (epoch !== this.epoch) return;
         if (config.protocol !== VERSION) throw new Error('Unsupported signaling protocol');
         this.iceServers = config.iceServers;
+        this.forceRelay ||= config.iceTransportPolicy === 'relay';
       }
       const path = role === 'host' ? '/api/rooms' : `/api/rooms/${encodeURIComponent(code)}/join`;
-      const result = await this.request(path, {name});
+      const prepared = this.isPrepared();
+      const result = await this.request(path, {name, prepared});
       if (epoch !== this.epoch) return;
       this.room = result.room;
       this.peer = result.peer;
@@ -78,12 +81,18 @@ export class BrowserSession extends EventTarget {
       this.peers = result.peers;
       if (role === 'host') this.setup = {revision:0, match:{...DEFAULT_MATCH}, members:result.peers.map(p => ({peer:p.peer, slot:p.slot, selection:null,status:'hacking',hue:0}))};
       this.openEvents(epoch);
+      if (!prepared && this.isPrepared()) await this.reportPrepared();
       this.changed();
     } catch (error) {
       if (epoch !== this.epoch) return;
       this.fail(error.message);
       throw error;
     }
+  }
+
+  async reportPrepared() {
+    if (!this.token || this.abort.signal.aborted || !this.isPrepared()) return;
+    await this.request(`/api/rooms/${encodeURIComponent(this.room)}/prepared`, {peer:this.peer, token:this.token});
   }
 
   openEvents(epoch) {
@@ -123,7 +132,8 @@ export class BrowserSession extends EventTarget {
     if (!Array.isArray(peers)) throw new Error('Invalid room roster');
     this.peers = peers;
     for(const [peer,timer] of this.departureTimers){if(!peers.some(member=>member.peer===peer)){clearTimeout(timer);this.departureTimers.delete(peer);}}
-    const wanted = peers.filter(p => p.peer !== this.peer && (this.role === 'host' ? p.role === 'guest' : p.role === 'host'));
+    const localReady = peers.find(p => p.peer === this.peer)?.prepared !== false;
+    const wanted = peers.filter(p => localReady && p.prepared !== false && p.peer !== this.peer && (this.role === 'host' ? p.role === 'guest' : p.role === 'host'));
     for (const link of this.links.values()) {
       if (!wanted.some(p => p.peer === link.peer && p.slot === link.slot)) this.removeLink(link);
     }

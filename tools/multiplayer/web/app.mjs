@@ -184,6 +184,8 @@ function render() {
   $('status').textContent = state.phase === 'idle' ? 'Create a room, or enter a friend’s code.' :
     state.phase === 'closed' ? 'Room connection ended. You can create or join another room.' :
     state.phase === 'error' ? (state.error || 'The connection stopped. Try another room.') :
+    state.room && !live && state.peers.some(p => p.prepared === false) ?
+      (preparation.phase === 'ready' ? 'In room. Waiting for the other pilot to prepare their ROM.' : 'In room. Prepare your ROM to connect.') :
     state.role === 'host' ? 'Hosting / ' + live + ' guest connection' + (live === 1 ? '' : 's') + ' open' :
     live ? 'Connected to host' : 'Connecting to host…';
   $('host').disabled = active; $('join').disabled = active; $('leave').disabled = !active;
@@ -242,7 +244,7 @@ function newSession() {
   $('launch-game').disabled=true;
   $('game-status').textContent='Game is not loaded.';
   $('game-container').replaceChildren();
-  const created = session = new BrowserSession();
+  const created = session = new BrowserSession({isPrepared: () => preparation.phase === 'ready'});
   const game=window.STARWOLF_GAME=new NetworkGame(created,$('game-container'));
   game.addEventListener('status',event=>{if(session!==created)return;render();$('game-status').textContent=event.detail.message;$('launch-game').textContent=created.role==='host'?'Start game':'Join host game';});
   game.addEventListener('error',event=>{if(session===created)notice(event.detail.message);});
@@ -316,11 +318,17 @@ $('send-state').addEventListener('click',() => {
 });
 newSession();
 const preparationChanged=()=>{syncPresence();render();};
+const reportPrepared = () => {
+  const current = session;
+  current.reportPrepared().catch(error => { if (current === session && !current.abort.signal.aborted) notice(error.message); });
+};
+preparation.addEventListener('ready',reportPrepared);
 preparation.addEventListener('statechange',preparationChanged);
 const unmountPreparation=mountPreparation($('local-preparation'));
 function dispose(){
   if(disposed)return;
   disposed=true;
+  preparation.removeEventListener('ready',reportPrepared);
   preparation.removeEventListener('statechange',preparationChanged);
   unmountPreparation();
   shipPreview.destroy();

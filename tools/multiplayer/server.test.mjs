@@ -292,3 +292,19 @@ test("a publication flag cannot substitute for a content-bound audit receipt",as
   await writeFile(join(root,'asset-audit.json'),'{"policy":"byorom"}');
   const f=await fixture(t,{siteDir:root});await assert.rejects(f.prepare(),/receipt failed verification/);
 });
+
+test("room membership survives preparation and each pilot reports their own readiness", async t => {
+  const f = await fixture(t);
+  const host = (await f.request("/api/rooms", {name: "Host", prepared: false})).body;
+  const hostEvents = await f.events(host);
+  t.after(() => hostEvents.close());
+  await hostEvents.next();
+  const guest = (await f.request(`/api/rooms/${host.room}/join`, {name: "Guest", prepared: false})).body;
+  assert.deepEqual((await hostEvents.next()).data.peers.map(p => p.prepared), [false, false]);
+  const path = `/api/rooms/${host.room}/prepared`;
+  assert.equal((await f.request(path, {peer: host.peer, token: guest.token})).status, 403);
+  for (const p of [guest, host]) {
+    assert.equal((await f.request(path, {peer: p.peer, token: p.token})).status, 200);
+    assert.deepEqual((await hostEvents.next()).data.peers.map(p => p.prepared), [p === host, true]);
+  }
+});
