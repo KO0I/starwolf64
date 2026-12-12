@@ -1338,6 +1338,7 @@ void HUD_Bolse_Area6_SaveData(void) {
         }
 
         gMissionNumber++;
+        gMissionPlanet[gMissionNumber] = PLANET_VENOM;
         gHitCount = 0;
 
         Save_Write();

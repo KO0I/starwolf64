@@ -49,6 +49,8 @@ MissionStatus sPrevMissionStatus;
 s32 D_menu_801CD940;
 s32 sMapState;
 s32 sMapSubState; // Another type of map state? Investigate
+static bool sLevelSelectShortcut;
+static s32 sLevelSelectMission = -1;
 s32 D_menu_801CD94C;
 PlanetId sPrevPlanetId;
 PlanetId sCurrentPlanetId; // sCurrentPlanetId
@@ -1249,6 +1251,7 @@ void Map_PlanetCleared_Draw(PlanetId planetId);
 void Map_PositionCursor(void);
 void Map_TotalHits_Draw(void);
 void Map_Idle_Update(void);
+static void Map_LevelSelect_Draw(void);
 void Map_SetCamRot(f32, f32, f32, f32*, f32*, f32*, f32, f32, f32);
 PlanetId Map_GetPlanetId(LevelId level);
 void Map_PlanetMedal_Draw(PlanetId planetId);
@@ -1450,6 +1453,8 @@ void Map_Setup(void) {
     Map_Starfield_Setup();
 
     sLevelStartState = 0;
+    sLevelSelectShortcut = false;
+    sLevelSelectMission = -1;
     sWipeHeight = 0;
     sMapTimer1 = 0;
     sMapTimer2 = 0;
@@ -1666,13 +1671,29 @@ void Map_Setup_GameOver(void) {
     sMapState = MAP_GAME_OVER;
 }
 
+static void Map_ResetRoute(PlanetId firstPlanet) {
+    gMissionNumber = 0;
+    gTotalHits = 0;
+    gHitCount = 0;
+    for (s32 i = 0; i < ARRAY_COUNT(gMissionPlanet); i++) {
+        gMissionPlanet[i] = PLANET_NONE;
+        gMissionMedal[i] = 0;
+        gMissionHitCount[i] = 0;
+        gMissionTeamStatus[i] = TEAMSTATUS_ALIVE;
+    }
+    gMissionPlanet[0] = firstPlanet;
+    for (s32 i = 0; i < ARRAY_COUNT(sPaths); i++) {
+        gPlanetPathStatus[i] = 0;
+        sPaths[i].alpha = 255;
+        sPaths[i].unk_14 = 0;
+        gTexturedLines[i].zScale = 0.0f;
+    }
+}
+
 void Map_Setup_Menu(void) {
     s32 i;
     s32 path1;
     s32 path2;
-
-    gTotalHits = 0;
-    gHitCount = 0;
 
     gTeamShields[TEAM_ID_FALCO] = 255;
     gTeamShields[TEAM_ID_SLIPPY] = 255;
@@ -1694,50 +1715,12 @@ void Map_Setup_Menu(void) {
     }
 
     D_menu_801CD970 = 0;
-    //! @bug gPlanetPathStatus is 2 shorter than sPaths
-    for (i = 0; i < ARRAY_COUNT(sPaths); i++) {
-        gPlanetPathStatus[i] = 0;
-        gTexturedLines[i].zScale = 0.0f;
-    }
-
-    for (i = 0; i < ARRAY_COUNT(gMissionMedal); i++) {
-        gMissionMedal[i] = 0;
-        gMissionHitCount[i] = 0;
-        gMissionTeamStatus[i] = 0x00FFFFFF;
-    }
-
-    if (Campaign_IsReverse()) {
-        gMissionPlanet[0] = PLANET_VENOM;
-    } else {
-        gMissionPlanet[0] = PLANET_CORNERIA;
-    }
-    gMissionPlanet[1] = PLANET_NONE;
-    gMissionPlanet[2] = PLANET_NONE;
-    gMissionPlanet[3] = PLANET_NONE;
-    gMissionPlanet[4] = PLANET_NONE;
-    gMissionPlanet[5] = PLANET_NONE;
-    if (Campaign_IsReverse()) {
-        gMissionPlanet[6] = PLANET_NONE;
-    } else {
-        gMissionPlanet[6] = PLANET_VENOM;
-    }
-
-    for (i = 0; i < ARRAY_COUNT(sPaths); i++) {
-        sPaths[i].alpha = 255;
-    }
-
     Multilock_Reset();
-    gMissionNumber = 0;
-    if (Campaign_IsReverse()) {
-        gCurrentLevel = LEVEL_VENOM_2;
-    } else {
-        gCurrentLevel = LEVEL_CORNERIA;
-    }
-
-    if (Campaign_IsReverse()) {
-        sCurrentPlanetId = PLANET_VENOM;
-    } else {
-        sCurrentPlanetId = PLANET_CORNERIA;
+    sCurrentPlanetId = Campaign_IsReverse() ? PLANET_VENOM : PLANET_CORNERIA;
+    Map_CurrentLevel_Setup();
+    Map_ResetRoute(sCurrentPlanetId);
+    if (!Campaign_IsReverse()) {
+        gMissionPlanet[6] = PLANET_VENOM;
     }
     D_menu_801CEA9C = 0.0f;
     D_menu_801CD9B0 = 0.002f;
@@ -1846,6 +1829,7 @@ bool Map_PlanetSaveSlot_Setup(LevelId levelId, PlanetSaveSlotTypes type) {
             planetSaveSlot = PLANET_METEO;
             break;
 
+        case LEVEL_UNK_4: // Alternate Area 6 start in level select
         case LEVEL_AREA_6:
             planetSaveSlot = PLANET_AREA_6;
             break;
@@ -1958,6 +1942,19 @@ bool Map_PlanetSaveSlot_Setup(LevelId levelId, PlanetSaveSlotTypes type) {
 }
 
 void Map_Update(void) {
+    const u16 shoulders = L_TRIG | R_TRIG;
+    bool canSelect = sMapState == MAP_IDLE || sMapState == MAP_PROLOGUE || sMapState == MAP_LYLAT_CARD ||
+                     sMapState == MAP_ZOOM_PLANET_PATH || (sMapState == MAP_PATH_CHANGE && D_menu_801CD94C == 0);
+    if (canSelect && !sLevelSelectShortcut &&
+        (gControllerHold[gMainController].button & shoulders) == shoulders &&
+        (gControllerPress[gMainController].button & shoulders)) {
+        sLevelSelectShortcut = true;
+        AUDIO_PLAY_SFX(NA_SE_ARWING_DECIDE, gDefaultSfxSource, 4);
+        if (sMapState == MAP_PATH_CHANGE) {
+            D_menu_801CEFC4 = 0;
+            sMapState = MAP_IDLE;
+        }
+    }
     Map_PositionPlanets();
     Map_PlanetOrderZpos();
     Map_Fade_Update();
@@ -1975,6 +1972,9 @@ void Map_Update(void) {
 
         case MAP_IDLE:
             Map_Idle_Update();
+            if (gGameState != GSTATE_MAP) {
+                return;
+            }
             D_menu_801CDA1C += 0.03f;
             break;
 
@@ -2009,10 +2009,6 @@ void Map_Update(void) {
         Camera_SetStarfieldPos(sMapCamEyeX, sMapCamEyeY, sMapCamEyeZ, sMapCamAtX, sMapCamAtY, sMapCamAtZ);
     }
     gGameFrameCount++;
-
-    if (CVarGetInteger("gLevelSelector", 0)) {
-        Map_LevelSelect();
-    }
 }
 
 void Map_Draw(void) {
@@ -2081,6 +2077,9 @@ void Map_Draw(void) {
     Map_801A9DE8();
 
     Map_RestartLevelLifeDown_Draw();
+    if ((sMapState == MAP_IDLE) && (sLevelSelectMission >= 0)) {
+        Map_LevelSelect_Draw();
+    }
 
     if ((sMapState == MAP_GAME_OVER) && (sMapSubState == 1)) {
         Map_GameOver_Draw();
@@ -2201,8 +2200,23 @@ void Map_Texture_Sphere(u8* textureDest, u8* textureSrc, f32* offset) {
 #endif
 }
 
+static void Map_RevealPlanets(void) {
+    if (!sLevelSelectShortcut) {
+        AUDIO_PLAY_SFX(NA_SE_MAP_MOVE_STOP, gDefaultSfxSource, 4);
+    }
+    for (PlanetId planet = 0; planet < PLANET_MAX; planet++) {
+        bool sector = planet == PLANET_SECTOR_X || planet == PLANET_SECTOR_Y || planet == PLANET_SECTOR_Z;
+        sPlanets[planet].alpha = sector ? 144 : 255;
+        D_menu_801CD900[planet] = 255;
+    }
+    D_menu_801CD970 = 255;
+    D_menu_801CD974 = 1;
+    D_menu_801CD97C = 1;
+    sMapSubState = 0;
+    sMapState = MAP_IDLE;
+}
+
 void Map_Prologue_Update(void) {
-    PlanetId planetId;
     static f32 D_menu_801B6934[] = {
         99.0f, 24, -90.0f, -150.0f, -208.0f, -276.0f,
     };
@@ -2266,28 +2280,11 @@ void Map_Prologue_Update(void) {
             break;
     }
 
-    if ((gControllerPress[gMainController].button & START_BUTTON) || gBackToMap) {
+    if ((gControllerPress[gMainController].button & START_BUTTON) || gBackToMap || sLevelSelectShortcut) {
         gBackToMap = false;
         AUDIO_PLAY_BGM(NA_BGM_MAP);
-        AUDIO_PLAY_SFX(NA_SE_MAP_MOVE_STOP, gDefaultSfxSource, 4);
-
-        for (planetId = 0; planetId < PLANET_MAX; planetId++) {
-            if ((planetId == PLANET_SECTOR_Z) || (planetId == PLANET_SECTOR_X) || (planetId == PLANET_SECTOR_Y)) {
-                sPlanets[planetId].alpha = 144;
-            } else {
-                sPlanets[planetId].alpha = 255;
-            }
-            D_menu_801CD900[planetId] = 255;
-        }
-
-        D_menu_801CD970 = 255;
-
         Audio_ClearVoice();
-
-        D_menu_801CD974 = 1;
-        D_menu_801CD97C = 1;
-        sMapSubState = 0;
-        sMapState = MAP_IDLE;
+        Map_RevealPlanets();
     }
 }
 
@@ -2503,20 +2500,8 @@ void Map_LylatCard_Update(void) {
             break;
     }
 
-    if (gControllerPress[gMainController].button & START_BUTTON) {
-        AUDIO_PLAY_SFX(NA_SE_MAP_MOVE_STOP, gDefaultSfxSource, 4);
-
-        for (planetId = 0; planetId < PLANET_MAX; planetId++) {
-            if ((planetId == PLANET_SECTOR_Z) || (planetId == PLANET_SECTOR_X) || (planetId == PLANET_SECTOR_Y)) {
-                sPlanets[planetId].alpha = 144;
-            } else {
-                sPlanets[planetId].alpha = 255;
-            }
-            D_menu_801CD900[planetId] = 255;
-        }
-        D_menu_801CD970 = 255;
-        sMapState = MAP_IDLE;
-        D_menu_801CD97C = 1;
+    if ((gControllerPress[gMainController].button & START_BUTTON) || sLevelSelectShortcut) {
+        Map_RevealPlanets();
     }
 }
 
@@ -4396,6 +4381,7 @@ PlanetId Map_GetPlanetId(LevelId level) {
             planet = PLANET_KATINA;
             break;
 
+        case LEVEL_UNK_4:
         case LEVEL_AREA_6:
             planet = PLANET_AREA_6;
             break;
@@ -6909,10 +6895,17 @@ void Map_Idle_Update(void) {
     movingCameraStick = false;
     movingCamera = false;
 
+    if (sLevelSelectShortcut || CVarGetInteger("gLevelSelector", 0)) {
+        Map_LevelSelect();
+        return;
+    }
+    if (sLevelSelectMission >= 0) {
+        sLevelSelectMission = -1;
+        sCurrentPlanetId = Map_GetPlanetId(gCurrentLevel);
+        Map_PositionCursor();
+    }
+
     if (gControllerPress[gMainController].button & A_BUTTON) {
-        if (CVarGetInteger("gLevelSelector", 0) == 1) {
-            goto loadLevel;
-        }
         if ((gLastGameState == GSTATE_PLAY) && Map_HasRouteChoice() && !D_menu_801CEFD0) {
             Audio_PlayMapMenuSfx(1);
             D_menu_801CEFC4 = 1;
@@ -6921,7 +6914,6 @@ void Map_Idle_Update(void) {
             sMapState = MAP_PATH_CHANGE;
             D_menu_801CD94C = 0;
         } else {
-        loadLevel:
             for (i = 0; i < TEAM_ID_MAX; i++) {
                 D_ctx_80177C58[i] = gTeamShields[i];
             }

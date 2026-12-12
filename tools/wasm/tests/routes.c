@@ -1,6 +1,33 @@
 #include "src/overlays/ovl_menu/fox_map.c"
 #include <assert.h>
+
+s32 gTotalHits;
+s32 gHitCount;
+s32 gMissionNumber;
+s32 gMissionHitCount[7];
+s32 gMissionMedal[7];
+s32 gMissionTeamStatus[7];
+PlanetId gMissionPlanet[7];
+s32 gPlanetPathStatus[ARRAY_COUNT(sPaths)];
+TexturedLine gTexturedLines[100];
+
 bool Campaign_IsReverse(void) { return true; }
+
+static void checkLevelSelectRoute(void) {
+    Map_ResetRoute(PLANET_VENOM);
+    gMissionNumber = 1;
+    gMissionPlanet[1] = PLANET_BOLSE;
+    gTotalHits = gMissionHitCount[0] = 42;
+    sCurrentPlanetId = PLANET_AREA_6;
+    Map_SetSelectedRoute();
+    assert(gMissionNumber == 1 && gMissionPlanet[0] == PLANET_VENOM && gMissionPlanet[1] == PLANET_AREA_6);
+    assert(gTotalHits == 42 && gMissionHitCount[0] == 42);
+
+    sCurrentPlanetId = PLANET_METEO;
+    Map_SetSelectedRoute();
+    assert(gMissionNumber == 0 && gMissionPlanet[0] == PLANET_METEO && gMissionPlanet[1] == PLANET_NONE);
+    assert(gTotalHits == 0 && gMissionHitCount[0] == 0);
+}
 
 int main(void) {
     PlanetPath forward[24];
@@ -24,5 +51,7 @@ int main(void) {
     assert(Map_PathIsWarp(Map_DefaultRouteId(PLANET_SECTOR_Z, MISSION_WARP)));
     Map_SetDirection(false);
     assert(!memcmp(forward, sPaths, sizeof(forward)));
+    Map_SetDirection(true);
+    checkLevelSelectRoute();
     return 0;
 }
