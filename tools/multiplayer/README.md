@@ -35,11 +35,23 @@ Bolse Interior is a contained aerial arena with the habitat's gardens, terraces,
 
 Rooms hold eight people; this engine admits the first four slots. Other VS maps, eight-player Venom, vehicle switching, distinct in-game pilot heads, and remaining campaign stages need further work.
 
-## Tailscale
+## Internet co-op
+
+Host the exported lounge with the signaling server behind public HTTPS. Pass
+the public origin using `--origin` and a JSON array of WebRTC ICE servers using
+`--ice-config`. Include a reachable TURN URL with client credentials. The
+configuration is delivered to players, so use temporary credentials. Keep the
+TURN service's signing secret on the relay provider.
+
+In the lounge, select **Use TURN relay for this room**, then **Host a room**.
+Share the lounge address and room code. Guests inherit the room setting. A
+GitHub Pages site can link or redirect to this lounge from `/coop/`.
+
+For example, with a public HTTPS proxy forwarding the lobby origin to port 8670,
+start the signaling service with your public origin and relay configuration:
 
 ```sh
-node tools/multiplayer/server.mjs --host 127.0.0.1 --port 8670 --origin https://your-node.your-tailnet.ts.net:8670 --site-dir build/wasm/site
-tailscale serve --bg --https=8670 http://127.0.0.1:8670
+node tools/multiplayer/server.mjs --host 127.0.0.1 --port 8670 --origin https://lounge.example.org --ice-config /path/to/ice-servers.json --site-dir build/wasm/site
 ```
 
 HTTPS or localhost is required for shared WASM memory. Restart after exporting: the server pins the audited snapshot at startup. It rejects prepared sites, missing receipts, changed files, and paths outside the manifest. Legacy archive, portrait, and geometry routes stay blocked. The old --game-dir and --game-assets options are removed.

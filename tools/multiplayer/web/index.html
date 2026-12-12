@@ -33,13 +33,14 @@
         <input id="name" maxlength="32" value="Wolf" autocomplete="nickname">
       </div>
       <div class="actions">
+        <label><input type="checkbox" id="relay-room"> Use TURN relay for this room</label>
         <button id="host" class="primary">Host a room</button>
         <span class="or">or</span>
         <label class="sr-only" for="code">Room code</label>
         <input id="code" placeholder="Room code" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false">
         <button id="join">Join room</button>
       </div>
-      <p class="connection-steps"><em>Hosting: open a room and share its code. Prepare your own ROM, choose a mode and confirm your pilot, ship and hue, then launch.<br>Joining: enter the host's room code, prepare your own ROM and confirm your pilot, ship and hue, then join. WebRTC connects your browser to the host; keep this page open. Use the same build and stay on the tailnet.</em></p>
+      <p class="connection-steps"><em>Hosting: open a room and share its code. Prepare your own ROM, choose a mode and confirm your pilot, ship and hue, then launch.<br>Joining: enter the host's room code, prepare your own ROM and confirm your pilot, ship and hue, then join. WebRTC connects your browser to the host; keep this page open. For internet play, share the public lounge address and room code. Guests use the host’s relay setting automatically.</em></p>
     </section>
     <p id="notice"  role="alert" hidden></p>
     <section id="preparation-panel"><h2 class="panel-title">BRING YOUR OWN ROM</h2><div id="local-preparation"></div></section>
@@ -129,9 +130,8 @@
       <div class="web-badges" aria-label="Site badges">
         <span>BEST VIEWED<br>FROM A COCKPIT</span>
         <span>8 PILOTS<br>ONE ROOM</span>
-        <span>TAILNET<br>FLIGHT CLUB</span>
         <a class="multiplayer-badge" data-multiplayer-link href="#setup">MULTIPLAYER<br>HOST / JOIN</a>
-        <a class="sound-effects-badge" data-sound-effects-link href="https://nepthys.tail1396a4.ts.net:8672/" target="_blank" rel="noopener">SOUND EFFECTS<br>BRING YOUR ROM</a>
+        <a class="sound-effects-badge" data-sound-effects-link href="https://play.starwolf64.com/sound-effects.html" target="_blank" rel="noopener">SOUND EFFECTS<br>BRING YOUR ROM</a>
       </div>
       <p>Up to eight people per room. The first playable engine bridge supports four players on Corneria Points and Bolse Interior Points.</p>
     </footer>
