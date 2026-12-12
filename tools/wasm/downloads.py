@@ -80,14 +80,6 @@ def prepare_original_cartridge(root, target, source, report):
 
 
 def files(root, original_rom=None, reverse_rom=None):
-    sys.path.insert(0, str(root / 'tools'))
-    from landmaster_assets import patch_rom as patch_landmaster_assets
-    from medusa import patch_effects as patch_medusa_effects, patch_faction_mark
-    from rom_patch import create_patch
-    from rom_roster import SLOT_ROLES
-    from wolf_dialogue import patch_cartridge_dialogue_names
-    from wolfen_detail_rom import patch_rear_crest
-    from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
     coop_rom = root / 'build/rom/starwolf64-original-coop.z64'
     original_rom = Path(original_rom) if original_rom else (
         coop_rom if coop_rom.is_file() else root / 'browser/wolfen.z64')
@@ -97,6 +89,16 @@ def files(root, original_rom=None, reverse_rom=None):
     candidates = [('original', original_rom), ('reverse', reverse_rom)]
     if not any(p.is_file() for _, p in candidates):
         return payloads, choices
+
+    sys.path.insert(0, str(root / 'tools'))
+    from landmaster_assets import patch_rom as patch_landmaster_assets
+    from medusa import patch_effects as patch_medusa_effects, patch_faction_mark
+    from rom_patch import create_patch
+    from rom_roster import SLOT_ROLES
+    from wolf_dialogue import patch_cartridge_dialogue_names
+    from wolfen_detail_rom import patch_rear_crest
+    from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
+
     source = base_path.read_bytes()
     if hashlib.sha256(source).hexdigest() != '385bcf1901ed12fb1152f3c227d1968cc54ae41e8566da66695df71af40a573f':
         raise ValueError('ROM download patches require the verified US v1.1 base')
