@@ -9,6 +9,7 @@
 #include "global.h"
 #include "fox_title.h"
 #include "crew_roster.h"
+#include "wolfen.h"
 #include <stdio.h>
 #include "medusa.h"
 #include "assets/ast_title.h"
@@ -2473,6 +2474,7 @@ void Title_Arwing_DrawEngineGlow(TitleTeam teamIdx) {
     f32 var_fv1;
     f32 var_fa0;
     f32 temp;
+    bool vitzy = CrewRoster_IsVitzyShip(CrewRoster_FaceSlot(sTitleArwing[teamIdx].drawFace));
 
     RCP_SetupDL(&gMasterDisp, SETUPDL_67);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
@@ -2480,10 +2482,16 @@ void Title_Arwing_DrawEngineGlow(TitleTeam teamIdx) {
     if (sTitleArwing[teamIdx].unk_40 == 1) {
         var_fa0 = -30.0f;
         var_fv1 = 0.02f;
-        gDPSetEnvColor(gMasterDisp++, 255, 128, 216, 255);
     } else {
         var_fa0 = -65.0f;
         var_fv1 = 0.2f;
+    }
+    if (vitzy) {
+        var_fa0 *= VITZY_ENGINE_DISTANCE_SCALE;
+        gDPSetEnvColor(gMasterDisp++, 0, 0, 255, 255);
+    } else if (sTitleArwing[teamIdx].unk_40 == 1) {
+        gDPSetEnvColor(gMasterDisp++, 255, 128, 216, 255);
+    } else {
         gDPSetEnvColor(gMasterDisp++, 255, 80, 192, 255);
     }
 

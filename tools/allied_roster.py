@@ -5,18 +5,20 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from crew_portraits import decode_rgba16, encode_rgba16
 from pose_portraits import bounds
 from site_character_gfx import GLB
 from site_character_kami import append_accessor
+from site_character_kami_markings import _image, _write_image
 from site_character_panther import export_glb
 from site_character_wolf import TITLE_TO_PILOT, to_pilot
 
 
 ROOT = Path(__file__).resolve().parents[1]
 VITZY = ROOT / 'assets/characters/vitzy'
+VITZY_HEAD_SCALE = 1.2
 ALLIES = ('bill', 'katt', 'vitzy')
 RADIO = {'bill': ('D_D001FB0', 'D_D002ED0'), 'katt': ('D_D003DF0', 'D_D004D10')}
 # Traced silhouettes in the original 44-pixel radio artwork. The raised muzzle,
@@ -90,6 +92,74 @@ def radio_head(name, portrait):
     return export_glb(glb)
 
 
+def vitzy_pink(image):
+    # Use the original luminance so the teal skin and darker stripes stay distinct.
+    rgb = image.convert('RGB')
+    rose = ImageOps.colorize(rgb.convert('L'), '#240e1b', '#fff1f6', mid='#d65d8e')
+    chroma = np.ptp(np.asarray(rgb), axis=2)
+    recolored = Image.composite(rose, rgb, Image.fromarray(np.minimum(chroma.astype(int) * 4, 255).astype('uint8')))
+    recolored.putalpha(image.getchannel('A'))
+    return recolored
+
+
+def vitzy_body(head):
+    suit = GLB((ROOT / 'assets/extended_portraits/renders/kami_body.glb').read_bytes())
+    doc = suit.doc
+    neck = next(i for i, n in enumerate(doc['nodes']) if n['name'] == 'Kami_head_without_headset')
+    donor = doc['meshes'][doc['nodes'][neck]['mesh']]
+    points = np.vstack([to_pilot(suit.primitive(neck, part)[0], 'title') for part in donor['primitives']])
+    doc['nodes'][neck].pop('mesh')
+
+    parts = [part for node in doc['nodes'] if 'mesh' in node
+             for part in doc['meshes'][node['mesh']]['primitives']]
+    image_rows = {}
+    for index in sorted({part['material'] for part in parts}):
+        material = doc['materials'][index]
+        if material['name'] == 'Kami_black_boots':
+            # The opaque boot texture uses five colors.
+            material.setdefault('extras', {})['runtime_texture_format'] = 'CI4'
+            continue
+        pbr = material['pbrMetallicRoughness']
+        if 'baseColorTexture' in pbr:
+            image = doc['textures'][pbr['baseColorTexture']['index']]['source']
+            rows = image_rows.setdefault(image, set())
+            for part in parts:
+                if part['material'] == index:
+                    rows.update(suit.accessor(part['attributes']['TEXCOORD_0'])[:, 1])
+        else:
+            rgba = tuple(round(c * 255) for c in pbr['baseColorFactor'])
+            pink = vitzy_pink(Image.new('RGBA', (1, 1), rgba)).getpixel((0, 0))
+            pbr['baseColorFactor'] = [c / 255 for c in pink]
+    for index, rows in image_rows.items():
+        image = _image(suit, index)
+        # Store only the sampled palette row for the suit and tail. The striped
+        # skin repeats the same column across its entire width.
+        if len(rows) == 1:
+            y = int(rows.pop() * image.height) % image.height
+            image = image.crop((0, y, image.width, y + 1))
+        elif np.all(np.asarray(image) == np.asarray(image)[:, :1]):
+            image = image.crop((0, 0, min(4, image.width), image.height))
+        _write_image(suit, index, vitzy_pink(image))
+
+    # Fit the frills to the donor's head width. Its hanging hair extends below
+    # the collar, so anchor Vitzy's chin at the pilot-space neck origin.
+    low, high = bounds(head)
+    scale = np.ptp(points[:, 0]) / (high[0] - low[0])
+    center = (low + high) / 2
+    center[1] = low[1]
+    fit = np.diag([scale, scale, scale, 1.])
+    fit[:3, 3] = -scale * center
+    mount_head(suit, neck, head, fit)
+    # Keep the body at its fitted height when enlarging just the head around the chin.
+    body_low, body_high = bounds(suit)
+    doc['asset'].setdefault('extras', {})['roster_fit_height'] = body_high[1] - body_low[1]
+    chin = np.linalg.solve(TITLE_TO_PILOT[:3].T, -TITLE_TO_PILOT[3])
+    node = doc['nodes'][neck]
+    node['scale'] = [VITZY_HEAD_SCALE] * 3
+    node['translation'] = (chin * (1 - VITZY_HEAD_SCALE)).tolist()
+    return export_glb(suit)
+
+
 def flight_suit(pilot, head):
     """Mount the ally on the animated uniform, replacing the donor head, jaw and tail."""
     suit = GLB((ROOT/'assets/characters/fox/title/body.glb').read_bytes())
@@ -105,16 +175,21 @@ def flight_suit(pilot, head):
     pelvis['primitives'] = [p for p in pelvis['primitives']
                             if doc['materials'][p['material']]['name'] not in ('D_TITLE_602DB30', 'D_TITLE_60214F8')]
     forearms = next(m for m in doc['materials'] if m['name'] == 'D_TITLE_60214F8')
-    fur = {'bill': (0.24,0.23,0.19), 'katt': (0.48,0.15,0.28), 'vitzy': (0.95,0.76,0.78)}
+    fur = {'bill': (0.24,0.23,0.19), 'katt': (0.48,0.15,0.28)}
     forearms['pbrMetallicRoughness'] = {'baseColorFactor': [*fur[pilot], 1]}
     head_low, head_high = bounds(head)
-    # The chin sits at the uniform collar. Vitzy's wide frills can overhang
-    # the shoulder silhouette without lifting her chin out of the collar.
+    # The chin sits at the uniform collar.
     factor = min((high[1] - low[1]) / (head_high[1] - head_low[1]),
                  1.4 * (high[0] - low[0]) / (head_high[0] - head_low[0]))
     fit = np.diag([factor,factor,factor,1.])
     fit[:3,3] = (low+high)/2 - (head_low+head_high)/2*factor
     fit[1,3] = low[1] - 3 - head_low[1]*factor
+    mount_head(suit, neck, head, fit)
+    return export_glb(suit)
+
+
+def mount_head(suit, neck, head, fit):
+    doc = suit.doc
     title_to_pilot = np.eye(4)
     title_to_pilot[:3] = TITLE_TO_PILOT.T
     fit = np.linalg.inv(title_to_pilot) @ fit
@@ -158,9 +233,11 @@ def flight_suit(pilot, head):
                 'TEXCOORD_0':append_accessor(suit,uv[indices],'VEC2')}})
     doc['nodes'][neck]['mesh'] = len(doc['meshes'])
     doc['meshes'].append({'primitives':output})
-    return export_glb(suit)
 
 
 def models(pilot, portrait):
-    head = vitzy_head() if pilot=='vitzy' else radio_head(pilot,portrait)
+    if pilot == 'vitzy':
+        head = vitzy_head()
+        return vitzy_body(GLB(head)), head
+    head = radio_head(pilot,portrait)
     return flight_suit(pilot, GLB(head)), head

@@ -18,6 +18,7 @@ actor = 0x803DC000
 master = 0x80137E64
 pink = 0xFF50C0FF
 green = 0x00FF00FF
+blue = 0x0000FFFF
 
 
 def reg(name, value):
@@ -61,14 +62,15 @@ def check(label, actual, expected):
     print(f'PASS {label}: {actual!r}')
 
 
-def launch(phase, expected_color, expected_z):
-    fixture()
+def launch(phase, expected_color, expected_z, **mode):
+    fixture(**mode)
     # The phasing branch reads the comparison value in at and the current phase in t1.
     reg('at', 1)
     reg('t1', phase)
     reg('t8', 0x80170000)
     reg('s0', actor)
     reg('s1', master)
+    word(actor + 0x34, 1)
     word(actor + 0x44, 0x3F800000)
     word(0x801B7024, 0x3CA3D70A)
     word(0x801B7028, 0x3E4CCCCD)
@@ -93,6 +95,9 @@ def wingman(label, expected, caller, face=1, **mode):
     word(stack + 96, actor)
     word(stack + 36, caller)
     word(actor + 0x88, face)
+    execute(0x8005AE68, 0x80005B00)
+    z, = struct.unpack('>f', struct.pack('>I', int(gdb.parse_and_eval('$a3')) & 0xFFFFFFFF))
+    check(label + ' Z', z, -72. if expected == blue else -60.)
     execute(0x8005AFAC, 0x8005AFB8)
     check(label, hex(color()), hex(expected))
 
@@ -106,9 +111,10 @@ def rival(call, base_color, space, expected):
     check(f'rival {call:#x} in {"space" if space else "atmosphere"}', int(gdb.parse_and_eval('$a1')), expected)
 
 
-def flight(scale, expected_z):
-    fixture()
+def flight(scale, expected_z, num=0, **mode):
+    fixture(**mode)
     reg('s0', actor)
+    word(actor + 0x1c4, num)
     inferior.write_memory(actor + 0x194, struct.pack('>f', scale))
     execute(0x80055C8C, 0x80006970)
     coordinates = struct.unpack('>3f', read(int(gdb.parse_and_eval('$a1')) & 0xFFFFFFFF, 12))
@@ -128,11 +134,14 @@ for i, instruction in enumerate((0x40186000, 0x2419FFFE, 0x0319C024, 0x3C192000,
     word(0x803DE000 + 4 * i, instruction)
 execute(0x803DE000, 0x803DE020)
 
+word(0x8002E33C, 0)  # No selectable roster loaded.
 launch(1, 0xFF80D8FF, -30.)
 launch(0, pink, -65.)
+launch(1, blue, -36., expert=1)
+launch(0, blue, -78., expert=1)
 player('player planet', green)
 player('player space', pink, space=1)
-player('Expert pilot', pink, expert=1)
+player('Expert pilot', blue, expert=1)
 player('Expert versus', green, expert=1, versus=1)
 player('other Expert pilot', green, expert=1, num=1)
 player('Landmaster on planet', pink, form=1)
@@ -140,13 +149,36 @@ player('Landmaster in space', pink, space=1, form=1)
 player('Blue Marine in space', green, space=1, form=2)
 wingman('team planet', green, 0x8005B694)
 wingman('team space', pink, 0x8005B694, space=1)
-wingman('Expert team leader', pink, 0x8005B694, expert=1)
+wingman('Expert team leader', blue, 0x8005B694, expert=1)
 wingman('Expert team wingman', green, 0x8005B694, expert=1, face=2)
 wingman('event teammate in space', pink, 0x80075648, space=1)
-wingman('James on planet', pink, 0x8004FF90)
+wingman('James on planet', blue, 0x8004FF90)
 wingman('unrelated actor in space', green, 0x80035818, space=1)
 for address, base in ((0x80035708, 2), (0x80035750, 2), (0x800357D0, 3), (0x800357E0, 2)):
     rival(address, base, 0, base)
     rival(address, base, 1, 4)
 flight(0., -60.)
 flight(1.5, -90.)
+flight(0., -72., expert=1)
+flight(1.5, -102., expert=1)
+
+# A personalized download contains the selected model DMA descriptors in the
+# last 32 bytes. Install their actual hull commands to exercise co-op ownership.
+if len(rom) == 0x2000000 and rom[0x54258:0x5425C] == bytes.fromhex('0800b770'):
+    word(0x8002E33C, 4)
+    for slot in range(4):
+        start, size = struct.unpack_from('>II', rom, len(rom) - 32 + slot * 8)
+        base = 0x7B0000 + slot * 0x14000
+        hull, = struct.unpack_from('>I', rom, start + 16)
+        word(0x80000000 + base + 16, hull)
+        vitzy = False
+        if hull:
+            assert base <= hull < base + size
+            command, = struct.unpack_from('>I', rom, start + hull - base)
+            word(0x80000000 + hull, command)
+            vitzy = command == 0x06000000
+        word(0x8002DCBC, slot + 1)
+        player(f'selected pilot {slot}', blue if vitzy else pink, num=slot, space=1)
+        flight(0.5, -87. if vitzy else -75., num=slot)
+        wingman(f'selected wingman {slot}', blue if vitzy else green, 0x8005B694)
+        launch(0, blue if vitzy else pink, -78. if vitzy else -65.)

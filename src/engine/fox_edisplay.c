@@ -488,8 +488,7 @@ void Actor_DrawEngineAndContrails(Actor* this) {
                   ((this->obj.id == OBJ_ACTOR_EVENT) &&
                    ((this->eventType == EVID_TEAMMATE) || (this->eventType == EVID_ME_SLIPPY)));
     int crewSlot = wolfen ? CrewRoster_ActorShipSlot(this) : -1;
-    bool vitzy = (crewSlot >= 0 && CrewRoster_Pilot(crewSlot) == CREW_PILOT_VITZY) ||
-                 (crewSlot == 0 && Player_IsVitzy(0)) ||
+    bool vitzy = CrewRoster_IsVitzyShip(crewSlot) ||
                  ((this->obj.id == OBJ_ACTOR_CUTSCENE) && (this->animFrame == ACTOR_CS_JAMES_ARWING));
 
     if ((this->iwork[11] != 0) && (this->obj.status == OBJ_ACTIVE)) {
@@ -505,7 +504,8 @@ void Actor_DrawEngineAndContrails(Actor* this) {
             sp5C *= 1.111f;
         }
         Matrix_Push(&gGfxMatrix);
-        Matrix_Translate(gGfxMatrix, 0.0f, WOLFEN_HULL_Y, -60.0f, MTXF_APPLY);
+        f32 engineZ = WOLFEN_ENGINE_Z * (vitzy ? VITZY_ENGINE_DISTANCE_SCALE : 1.0f);
+        Matrix_Translate(gGfxMatrix, 0.0f, WOLFEN_HULL_Y, engineZ, MTXF_APPLY);
         Matrix_Scale(gGfxMatrix, sp5C, sp5C * 0.7f, sp5C, MTXF_APPLY);
         Matrix_RotateZ(gGfxMatrix, -this->obj.rot.z * M_DTOR, MTXF_APPLY);
         Matrix_RotateX(gGfxMatrix, -this->obj.rot.x * M_DTOR, MTXF_APPLY);
@@ -513,7 +513,8 @@ void Actor_DrawEngineAndContrails(Actor* this) {
         Matrix_RotateY(gGfxMatrix, -gPlayer[gPlayerNum].camYaw, MTXF_APPLY);
         Matrix_RotateX(gGfxMatrix, gPlayer[gPlayerNum].camPitch, MTXF_APPLY);
         Matrix_SetGfxMtx(&gMasterDisp);
-        Display_DrawEngineGlow(vitzy || (wolfen && (gLevelType == LEVELTYPE_SPACE)) ? EG_PINK : EG_GREEN);
+        EngineGlowColor color = (wolfen && gLevelType == LEVELTYPE_SPACE) ? EG_PINK : EG_GREEN;
+        Display_DrawEngineGlow(vitzy ? EG_BLUE : color);
         Matrix_Pop(&gGfxMatrix);
     }
 

@@ -849,6 +849,8 @@ def main():
         reviewed.patch_rom(rom)
         struct.pack_into('>II', rom, 0x10, *cartridge_crc(rom))
         reviewed.verify(rom)
+        from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
+        rom = patch_wolfen_exhaust(rom)
         from vehicle_accents import install as install_vehicle_accents
         install_vehicle_accents(builder)
         from roster_assets import install as install_roster

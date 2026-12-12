@@ -13,7 +13,7 @@ import zipfile
 
 import numpy as np
 from PIL import Image
-from allied_roster import ALLIES, models as allied_models, vitzy_frames
+from allied_roster import ALLIES, VITZY_HEAD_SCALE, models as allied_models, vitzy_frames
 from build_wolfen import ROOT, crc64
 from crew_portraits import SIZE as PORTRAIT_SIZE, load_frames
 from roster_portraits import PILOTS, PORTRAIT_FRAMES, hue_pixels, portrait_resources, tint_portrait
@@ -282,12 +282,16 @@ def build(base):
         head = prepare(GLB(head_bytes))
         prepare_face_layers(body, name)
         prepare_face_layers(head, name)
+        height = BODY_HEIGHT[name]
+        if name == 'vitzy':
+            low, high = bounds(body)
+            height *= (high[1] - low[1]) / body.doc['asset']['extras']['roster_fit_height']
         for variant in range(4):
             prefix = f'roster/{name}/v{variant}'
-            rig = compile_body(builder, recolor(body, variant), prefix, variant, BODY_HEIGHT[name])
+            rig = compile_body(builder, recolor(body, variant), prefix, variant, height)
             compiler = Compiler(builder, 'ast_title', prefix+'/pilot')
             h = recolor(head, variant)
-            fit = roster_head_fit(*bounds(h))
+            fit = roster_head_fit(*bounds(h), multiplier=VITZY_HEAD_SCALE if name == 'vitzy' else 1.0)
             meshes = [(i, fit@matrix) for i, matrix in h.world_matrices().items() if 'mesh' in h.doc['nodes'][i]]
             _, _, count = compiler.emit(h, ordered_meshes(h, meshes), prefix+'/head')
             report[f'{name}/v{variant}'] = {**rig, 'head_triangles': count, 'hue_degrees': variant*90,

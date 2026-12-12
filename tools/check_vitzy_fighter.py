@@ -97,7 +97,7 @@ def main():
     def probe(name, draw_call=None):
         dump = run / (name + '.bin')
         debug(['set $p = *(char**)&gPlayer',
-               f'break Display_ArwingWings if $rdi == $p + {arwing_offset}', 'continue',
+               'break Display_Arwing if $rdi == $p', 'continue',
                'set $start = *(char**)&gMasterDisp', draw_call or 'finish',
                'set $end = *(char**)&gMasterDisp',
                f'dump binary memory {dump} $start $end'])
@@ -117,6 +117,13 @@ def main():
                 paths.append(hashes[int(hi, 16) << 32 | int(lo, 16)])
         return paths
 
+    def flare_distance(boost, expected):
+        output = debug([player(0x194, boost), 'rbreak ^Display_PlayerFeatures', 'continue', 'disable breakpoints',
+                        'tbreak Matrix_MultVec3f', 'continue', 'printf "FLARE_Z %f\\n", *(float*)($rsi + 8)'])
+        z = float(re.search(r'FLARE_Z (-?[\d.]+)', output)[1])
+        assert z == expected, (boost, z, expected)
+        return z
+
     try:
         log = (run / 'runtime.log').open('w')
         game = subprocess.Popen([str(ROOT / 'build-cmake/Starship')], cwd=run, env=env, stdout=log, stderr=log,
@@ -135,8 +142,9 @@ def main():
                arwing(0x30, 0), arwing(0x34, 0),
                arwing(0, 2, 'unsigned char'), arwing(1, 2, 'unsigned char')])
         paths = probe('vitzy-intact')
-        expected = {f'__OTR__ships/vitzy_fighter/{n}DL' for n in ('Body', 'LeftWing', 'RightWing', 'Head', 'Canopy')}
+        expected = {f'__OTR__ships/vitzy_fighter/{n}DL' for n in ('Body', 'LeftWing', 'RightWing', 'Canopy')}
         assert expected <= set(paths), (expected - set(paths), paths)
+        assert any(p.endswith('/head') or p.endswith('/HeadDL') for p in paths), paths
         def environment(name):
             return [w1 for w0, w1 in struct.iter_unpack('<QQ', (run / (name + '.bin')).read_bytes())
                     if w0 >> 24 & 255 == 0xFB]
@@ -146,7 +154,7 @@ def main():
             debug([f'set {{unsigned char}}&gLevelType = {level_type}', player(0x194, .8)])
             label = 'vitzy-engine-' + suffix
             probe(label, 'call ((void (*)(void*))&Display_LandmasterEngineGlow_Draw)(*(void**)&gPlayer)')
-            assert 0xFF50C0FF in environment(label), (label, environment(label))
+            assert 0x0000FFFF in environment(label), (label, environment(label))
             effects[label] = environment(label)
         debug(['set {unsigned char}&gLevelType = 0',
                'set $shot = (char*)&gPlayerShots + 14*112',
@@ -191,6 +199,7 @@ def main():
         original = probe('wolfen-default')
         assert not any('ships/vitzy_fighter/' in path for path in original), original
         capture('wolfen-default')
+        distances = {'wolfen_idle': flare_distance(0, -60)}
         for level_type, suffix, color in ((0, 'planet', 0x00FF00FF), (1, 'space', 0xFF50C0FF)):
             debug([f'set {{unsigned char}}&gLevelType = {level_type}', player(0x194, .8)])
             label = 'wolfen-engine-' + suffix
@@ -199,6 +208,13 @@ def main():
             effects[label] = environment(label)
         probe('original-blue-engine', 'call ((void (*)(int))&Display_DrawEngineGlow)(1)')
         assert 0x0000FFFF in environment('original-blue-engine')
+        debug(['call ((void (*)(const char*, int))&CVarSetInteger)("gCrewSlot0", 9)'])
+        selected = probe('vitzy-selected')
+        assert '__OTR__roster/vitzy/v0/head' in selected and '__OTR__ships/vitzy_fighter/HullDL' in selected, selected
+        distances['vitzy_idle'] = flare_distance(0, -72)
+        distances['vitzy_boost'] = flare_distance(1, -102)
+        camera((160, 65, 180))
+        capture('vitzy-selected')
         debug([f'set {{unsigned char}}((char*)&gActors + {actor_size * 59}) = {obj_active}',
                f'set {{unsigned short}}((char*)&gActors + {actor_size * 59 + 2}) = {allrange_id}',
                f'set {{unsigned short}}((char*)&gActors + {actor_size * 59 + ai_offset}) = {wolf_id}',
@@ -210,9 +226,11 @@ def main():
             assert color in environment(label), (label, environment(label))
             effects[label] = environment(label)
         debug([f'set {{unsigned char}}((char*)&gActors + {actor_size * 59}) = 0', player(0x194, 0)])
-        report = {'intact_draw_paths': paths, 'broken_draw_paths': broken, 'normal_mode_draw_paths': original, 'laser_paths': laser_paths, 'effects': effects,
+        report = {'intact_draw_paths': paths, 'broken_draw_paths': broken, 'normal_mode_draw_paths': original,
+                  'selected_draw_paths': selected, 'flare_z': distances, 'laser_paths': laser_paths, 'effects': effects,
                   'colored_head_pixels': colored_head_pixels,
-                  'screenshots': ['flight.png', 'quarter.png', 'front.png', 'rear.png', 'cockpit.png', 'broken.png', 'wolfen-default.png']}
+                  'screenshots': ['flight.png', 'quarter.png', 'front.png', 'rear.png', 'cockpit.png', 'broken.png',
+                                  'wolfen-default.png', 'vitzy-selected.png']}
         (run / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
         print('Verified intact/broken Vitzy draws and normal-mode Wolfen, yellow/blue lasers, and engine palettes. Evidence:', run)
     finally:

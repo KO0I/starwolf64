@@ -10,13 +10,13 @@ cmake --build build-cmake -j 4
 
 Choose Vitzy in any crew dropdown to fly her pink fighter or assign it to a wingman. The native Expert campaign also uses Vitzy for the James / sunglasses pilot slot with the default crew.
 
-Vitzy's Bill-derived hull is 30% larger than its first version, with a uniform scale of 1.04 instead of 0.8. The Wolfen cockpit and Slippy placeholder head keep their original sizes. Broken wings retain their inner sections.
+Vitzy's Bill-derived hull is 30% larger than its first version, with a uniform scale of 1.04. Broken wings retain their inner sections.
 
-Vitzy's engine is pink on planets and in space. Her single and twin lasers are yellow, including their charge glow; hyper lasers retain the original blue material. Other Star Wolf fighters use pink exhaust in space and retain their existing planet exhaust. The original blue engine palette remains available for Arwings.
+Vitzy's engine glows blue on planets and in space. Her flight flare sits 72 units aft, with the usual extra travel during boost. Her single and twin lasers and their charge glow are yellow. Hyper lasers are blue. Other Star Wolf fighters use pink exhaust in space and retain their existing planet exhaust.
 
 The private resources use `ships/vitzy_fighter/`. Bill and Katt keep their original ship resources. The native James cutscene ship also uses Vitzy's hull.
 
-The selectable fighter uses Vitzy’s roster head in its cockpit. Bill and Katt use their own original fighters when selected.
+Vitzy’s head is 20% larger in the cockpit, on the title screen, and on foot. Her pink body uses Kami’s rig, spiral tail, and black boots. Bill and Katt use their own original fighters when selected.
 
 Verify the installed resources and capture the native draw calls:
 
