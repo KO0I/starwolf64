@@ -72,7 +72,7 @@ async function openBrowser() {
   await call('Runtime.enable');
   await call('Network.enable');
   await call('Network.setCacheDisabled',{cacheDisabled:true});
-  await call('Emulation.setDeviceMetricsOverride',{width:420,height:900,deviceScaleFactor:1,mobile:true});
+  await call('Emulation.setDeviceMetricsOverride',{width:420,height:900,deviceScaleFactor:3,mobile:true});
   await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
   await call('Page.addScriptToEvaluateOnNewDocument',{source:`
     window.testPad=null;
@@ -115,6 +115,21 @@ const game = 'document.querySelector("#game")?.contentWindow';
 const phase = 'window.STARWOLF_PREPARATION?.phase';
 const click = id => page(`document.getElementById(${JSON.stringify(id)}).click()`);
 
+async function checkVisibleFrame(preset,width,height) {
+  await wait(preset+' draws game pixels in the upper-right quarter',`(() => {
+    const canvas=${game}.Module.canvas;
+    const ctx=new OffscreenCanvas(64,48).getContext('2d');
+    ctx.drawImage(canvas,0,0,64,48);
+    const pixels=ctx.getImageData(32,0,32,24).data;
+    let lit=0;
+    for(let i=0;i<pixels.length;i+=4) {
+      if(Math.max(pixels[i],pixels[i+1],pixels[i+2])>48) lit++;
+    }
+    return lit;
+  })()`,lit=>lit>=8,30000);
+  assert.deepEqual(await page(`[${game}.Module.canvas.width,${game}.Module.canvas.height]`),[width,height]);
+}
+
 try {
   await openBrowser();
   await call('Page.navigate',{url});
@@ -150,6 +165,7 @@ try {
     state=>state?.renderWidth===320&&state.renderHeight===240,10000);
   const interpolationTarget=`JSON.parse(${game}.Module.FS.readFile('/starship.cfg.json',{encoding:'utf8'})).CVars.gInterpolationFPS`;
   assert.equal(await page(interpolationTarget),20);
+  await checkVisibleFrame('Performance',320,240);
 
   const touchDown=async selector=>{
     const point=await page(`(() => {
@@ -246,6 +262,9 @@ try {
   await wait('Balanced renders the game at 480 by 360',`${game}.STARSHIP_GAME_STATE`,
     state=>state?.renderWidth===480&&state.renderHeight===360,10000);
   assert.equal(await page(interpolationTarget),30);
+  await call('Emulation.setDeviceMetricsOverride',{width:900,height:420,deviceScaleFactor:3,mobile:true});
+  await checkVisibleFrame('Balanced after rotation',480,360);
+  await call('Emulation.setDeviceMetricsOverride',{width:420,height:900,deviceScaleFactor:3,mobile:true});
   await page(`(() => {
     const w=${game},send=w.Module._Wasm_SetExtraController;
     w.extraPadReports=[];
