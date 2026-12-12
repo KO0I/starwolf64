@@ -6,7 +6,7 @@ import {pilots,crewRoles,campaignFor,availablePilots,defaultSelection,validateSe
 import {offlineSnapshot,removeOffline,restoreOffline,saveOffline,serviceWorkerPath} from './offline.mjs';
 const $=id=>document.getElementById(id);
 const base=new URL('./',location.href);
-let manifest,archives,frame,worker,preparedMode=false;
+let manifest,archives,frame,preparedMode=false;
 let sourceRom,preparedRom,preparedCampaign,selection=defaultSelection('original'),downloadFormat='rom',loading=false,exporting=false,playerGeneration=0;
 try {
   const saved=JSON.parse(localStorage.getItem('starwolf-campaign-setup'));
@@ -14,7 +14,10 @@ try {
   if(saved.rosterVersion===undefined)saveSelection();
 } catch {}
 const renderResolution=$('render-resolution');
-try {renderResolution.value=localStorage.getItem('starwolf-render-resolution')==='reduced'?'reduced':'standard';} catch {}
+try {
+  const saved=localStorage.getItem('starwolf-render-resolution');
+  if ([...renderResolution.options].some(option=>option.value===saved)) renderResolution.value=saved;
+} catch {}
 renderResolution.addEventListener('change',()=>{
   try {localStorage.setItem('starwolf-render-resolution',renderResolution.value);} catch {}
 });
@@ -150,11 +153,45 @@ function status(phase,message) {
 }
 function fail(error) {
   resetSoundEffects();archives=null;loading=false;++playerGeneration;
-  worker?.terminate();worker=null;
   $('error').textContent=error.message||String(error);$('error').hidden=false;
   const canRetry=manifest?.format==='starwolf64-wasm-site-v1'&&!preparedMode;
   $('rom').disabled=!canRetry;status('error',canRetry?'Preparation stopped. Choose a ROM to try again.':'Reload this page or download a fresh copy to try again.');
   syncActions();
+}
+async function extractRom(file) {
+  const bar=$('asset-progress'), percent=$('asset-percent'), elapsed=$('extraction-elapsed');
+  bar.hidden=percent.hidden=true;
+  $('extraction-progress').hidden=false;
+  const started=performance.now();
+  function updateElapsed() {
+    const seconds=Math.floor((performance.now()-started)/1000);
+    elapsed.textContent=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} elapsed`;
+  }
+  updateElapsed();
+  const timer=setInterval(updateElapsed,1000);
+  let worker;
+  try {
+    worker=new Worker(new URL('./prepare-worker.mjs',base),{type:'module'});
+    return await new Promise((done,reject)=>{
+      worker.onerror=event=>reject(Error(event.message||'The asset worker stopped unexpectedly.'));
+      worker.onmessage=({data})=>{
+        if(data.type==='progress') {
+          if($('status').textContent!==data.message) status('preparing',data.message);
+          if(Number.isInteger(data.percent)) {
+            bar.value=data.percent;
+            percent.textContent=data.percent===100?'100% of base assets extracted':`About ${data.percent}% of base assets extracted`;
+            bar.hidden=percent.hidden=false;
+          }
+        } else if(data.type==='error') reject(Error(data.message));
+        else if(data.type==='complete') done(data);
+      };
+      worker.postMessage({file,manifest,base:base.href});
+    });
+  } finally {
+    clearInterval(timer);
+    updateElapsed();
+    worker?.terminate();
+  }
 }
 async function prepare(file) {
   resetSoundEffects();
@@ -163,18 +200,8 @@ async function prepare(file) {
   frame?.remove();frame=null;archives=null;
   status('preparing','Checking your ROM');
   try {
-    const prepared=await new Promise((done,reject)=>{
-      worker=new Worker(new URL('./prepare-worker.mjs',base),{type:'module'});
-      worker.onerror=event=>reject(Error(event.message||'The asset worker stopped unexpectedly.'));
-      worker.onmessage=({data})=>{
-        if(data.type==='progress') status('preparing',data.message);
-        else if(data.type==='error') reject(Error(data.message));
-        else if(data.type==='complete') done(data);
-      };
-      worker.postMessage({file,manifest,base:base.href});
-    });
+    const prepared=await extractRom(file);
     archives=prepared.archives;sourceRom=prepared.rom;
-    worker.terminate();worker=null;
     validateArchives(archives);
     await readyPlayer();
   } catch(error) {fail(error);}
@@ -208,7 +235,9 @@ $('play').addEventListener('click',()=>{
   $('setup').hidden=true;$('toolbar').hidden=false;$('game-host').hidden=false;
   document.body.classList.add('playing');
   frame.focus({preventScroll:true});
-  frame.contentWindow.STARSHIP_SET_RENDER_RESOLUTION?.(renderResolution.value==='reduced');
+  const runtime=frame.contentWindow;
+  if (runtime.STARSHIP_SET_GRAPHICS_QUALITY) runtime.STARSHIP_SET_GRAPHICS_QUALITY(renderResolution.value);
+  else runtime.STARSHIP_SET_RENDER_RESOLUTION?.(renderResolution.value==='reduced');
   frame.contentWindow.document.getElementById('launch').click();
   status('playing','Game running');
 });

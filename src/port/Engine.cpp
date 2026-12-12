@@ -487,6 +487,11 @@ void GameEngine::RunCommands(Gfx* Commands, const std::vector<std::unordered_map
     }
 }
 
+static int GetRenderFPS(int originalFps) {
+    const int targetFps = GameEngine::GetInterpolationFPS();
+    return targetFps == 20 ? originalFps : (std::max)(originalFps, targetFps);
+}
+
 void GameEngine::ProcessGfxCommands(Gfx* commands) {
     auto wnd = std::dynamic_pointer_cast<Fast::Fast3dWindow>(Ship::Context::GetInstance()->GetWindow());
 
@@ -500,16 +505,11 @@ void GameEngine::ProcessGfxCommands(Gfx* commands) {
     wnd->SetRendererUCode(UcodeHandlers::ucode_f3dex);
 
     std::vector<std::unordered_map<Mtx*, MtxF>> mtx_replacements;
-    int target_fps = GameEngine::Instance->GetInterpolationFPS();
     static int last_fps;
     static int last_update_rate;
     static int time;
-    int fps = target_fps;
-    int original_fps = 60 / gVIsPerFrame;
-
-    if (target_fps == 20 || original_fps > target_fps) {
-        fps = original_fps;
-    }
+    const int original_fps = 60 / gVIsPerFrame;
+    const int fps = GetRenderFPS(original_fps);
 
     if (last_fps != fps || last_update_rate != gVIsPerFrame) {
         time = 0;
@@ -559,9 +559,9 @@ uint32_t GameEngine::GetInterpolationFPS() {
     return CVarGetInteger("gInterpolationFPS", 60);
 }
 
-uint32_t GameEngine::GetInterpolationFrameCount()
-{
-	return ceil((float)GetInterpolationFPS() / (60.0f / gVIsPerFrame));
+uint32_t GameEngine::GetInterpolationFrameCount() {
+    const int originalFps = 60 / gVIsPerFrame;
+    return 1 + (GetRenderFPS(originalFps) - 1) / originalFps;
 }
 
 extern "C" uint32_t GameEngine_GetInterpolationFrameCount() {

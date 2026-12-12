@@ -663,8 +663,17 @@ if(new URLSearchParams(location.search).get('mission')==='bolse') {
   document.querySelector('#boot-panel h1').textContent='Bolse station combat preview';
   launch.textContent='PLAY BOLSE';
 }
-let reducedResolution=false;
-window.STARSHIP_SET_RENDER_RESOLUTION=value=>{if(!started)reducedResolution=value===true;};
+const graphicsPresets={
+  standard:{height:0,fps:30},
+  balanced:{height:360,fps:30},
+  reduced:{height:240,fps:20}
+};
+let graphicsPreset=graphicsPresets.standard;
+window.STARSHIP_SET_GRAPHICS_QUALITY=value=>{
+  if (started) return;
+  graphicsPreset=Object.hasOwn(graphicsPresets,value)?graphicsPresets[value]:graphicsPresets.standard;
+};
+window.STARSHIP_SET_RENDER_RESOLUTION=reduced=>window.STARSHIP_SET_GRAPHICS_QUALITY(reduced?'reduced':'standard');
 launch.addEventListener('click',async()=>{
   if (started || !runtimeReady) return;
   unlockAudio();
@@ -696,11 +705,11 @@ launch.addEventListener('click',async()=>{
     let sixDofPreference=0;
     try {sixDofPreference=Number(localStorage.getItem('starship-six-dof')==='1');} catch {}
     // The resolution editor reads the aspect ratio from float CVars.
-    const graphics=reducedResolution?{gAdvancedResolution:{Enabled:1,VerticalResolutionToggle:1,
-      VerticalPixelCount:240,AspectRatioX:4/8,AspectRatioY:3/8}}:{};
+    const graphics=graphicsPreset.height?{gAdvancedResolution:{Enabled:1,VerticalResolutionToggle:1,
+      VerticalPixelCount:graphicsPreset.height,AspectRatioX:4/8,AspectRatioY:3/8}}:{};
     Module.FS.writeFile('/starship.cfg.json', JSON.stringify({
       Window:{Width:640,Height:480},
-      CVars:{gDeveloperTools:{LogLevel:2},gInterpolationFPS:30,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,gBolsePreview:Number(diagnostic.get('mission')==='bolse'),...graphics,...characterView,...crewPreferences,...campaignSettings}
+      CVars:{gDeveloperTools:{LogLevel:2},gInterpolationFPS:graphicsPreset.fps,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,gBolsePreview:Number(diagnostic.get('mission')==='bolse'),...graphics,...characterView,...crewPreferences,...campaignSettings}
     }));
     document.getElementById('game-state').textContent='Starting game…';
     Module.callMain([]);
