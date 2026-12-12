@@ -36,7 +36,6 @@ if args.game_set == 'starwolf64':
     if not args.starwolf_mod.is_file():
         parser.error('The Starwolf probe requires --starwolf-mod')
     (run / 'mods/wolfen.o2r').symlink_to(args.starwolf_mod.resolve())
-expected = 24040 if args.game_set == 'starwolf64' else 2050
 script = '''set pagination off
 set confirm off
 set print thread-events off
@@ -175,7 +174,7 @@ for name in ('normal', 'expert', 'silent'):
     late = pcm[rate * channels:rate * channels * 2]
     rms = float(np.sqrt(np.mean(late * late)))
     report['audio'][name] = dict(late_rms=rms, frames=len(pcm) // channels)
-    assert report['routes'][name] == [2050, 2050 if name == 'normal' else expected], report['routes']
+    assert report['routes'][name] == [2050, 2050], report['routes']
     assert 2050 in report['states'][name] and report['states'][name][-1] == 0, report['states'][name]
     assert (rms < 8 and rms < report['audio']['normal']['late_rms'] / 100 if name == 'silent' else rms > 100), report['audio']
 assert report['pause_retains_voice'] and report['narration_started'] and report['narration_cleared'] and report['pending_narration_cleared'] and report['narration_interruption_preserved'] and report['legacy_mixer_unchanged'] and report['lookup_2050']==2050, report

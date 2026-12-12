@@ -1,4 +1,5 @@
 #include "CrewChatter.h"
+#include "crew_pilots.h"
 #include "ChatterPlayer.h"
 #include "VoiceBlips.h"
 #include <libultraship.h>
@@ -40,8 +41,15 @@ extern "C" int CrewChatter_Observe(int speaker, const void* message, int index, 
         loaded = true;
     }
     if (!loaded) return 0;
+    int profile = CrewAudio::Profile(speaker);
+    if (profile >= 0 && profile <= 4) {
+        // Radio profile order is Wolf, Panther, Kami, Krystal, Expert lead.
+        static constexpr int roles[] = {0, 1, 3, 2, 0};
+        static constexpr int profiles[CREW_ROSTER_PILOTS] = {0, 1, 3, 2, 6, 7, 8, 9, 10, 4};
+        profile = profiles[CrewRoster_Pilot(roles[profile])];
+    }
     return player.Observe(speaker, reinterpret_cast<uintptr_t>(message), index, glyph,
-        volume * CVarGetFloat("gGameMasterVolume", 1.0f));
+        volume * CVarGetFloat("gGameMasterVolume", 1.0f), profile);
 }
 
 extern "C" void CrewChatter_Commit() {

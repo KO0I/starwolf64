@@ -14,7 +14,7 @@ import numpy as np
 
 from comptool import calculate_crcs
 from rom_patch import create_patch
-from voice_blips_bank import approved_bank
+from voice_blips_bank import approved_bank, source_bank
 from voice_blips_build import build_replacements
 from voice_blips_catalog import build_catalog
 from voice_blips_codec import encode, loop_state
@@ -73,18 +73,36 @@ def starwolf_extras(replacements, report, catalog, sequence):
     return sequence, mapping
 
 
-def native_lead_voices(replacements, coverage):
-    # Match the selectable pilot order after Wolf. These slots are unused in voice font 3.
-    profiles = ('falco', 'peppy', 'slippy', 'leon', 'andrew', 'pigma')
-    instruments = tuple(range(110, 110 + len(profiles)))
+CREW_ROLES = ('fox', 'falco', 'peppy', 'slippy')
+
+
+def native_crew_voices(replacements, coverage, catalog, sequence):
+    assignments = {entry['id']: entry['profile'] for entry in coverage['assignments']}
+    roles = {message: CREW_ROLES.index(profile) for message, profile in assignments.items()
+             if profile in CREW_ROLES}
+    programs = {event['id']: expert_program(event, sequence) for event in catalog['events'] if event['id'] in roles}
+    sequence, mapping = expert_sequence(narration_sequence(sequence, coverage['narration']['ticks']),
+                                        programs, lookup_order(ROOT))
+    profiles = (*CREW_ROLES, 'leon', 'andrew', 'pigma', 'bill', 'katt', 'vitzy')
+    instruments = tuple(range(109, 109 + len(profiles)))
     metadata = json.loads((ROOT / 'audio_data/metadata.json').read_text())
     for profile, instrument in zip(profiles, instruments):
         if metadata['soundfonts'][3]['instruments'][instrument] is not None:
-            raise ValueError('Lead voice instrument already occupied')
-        slot = next(entry for entry in coverage['slots'] if entry['profile'] == profile)
-        source = replacements[slot['font_id'], slot['slot']]
+            raise ValueError('Crew voice instrument already occupied')
+        if profile == 'vitzy':
+            source = replacements[3, 123]
+        elif profile in ('leon', 'andrew', 'pigma'):
+            # Rival encounters use the reversed cast. Select these pilots' own recordings.
+            notes = [note for event in catalog['events'] if assignments.get(event['id']) == profile
+                     for note in event['notes'] if note['instrument'] < 124]
+            encoded = encode(source_bank(ROOT, profile, notes).pcm)
+            source = dict(data=encoded.data, frames=encoded.frames, book=encoded.book, order=encoded.order,
+                          predictors=encoded.predictors, loop_state=loop_state(encoded, 0))
+        else:
+            slot = next(entry for entry in coverage['slots'] if entry['profile'] == profile)
+            source = replacements[slot['font_id'], slot['slot']]
         replacements[3, instrument] = dict(source, template_slot=5, region_tunings={'normal': 1.0, 'high': .5})
-    return instruments
+    return sequence, mapping, roles, instruments
 
 
 def publish(output, game_set, files, report, pointer_name='latest.json'):
@@ -151,10 +169,13 @@ def main(argv=None):
                 sequence, mapping = starwolf_extras(replacements, report['coverage'], catalog, sequence)
             if 'native' in args.targets:
                 native_replacements = replacements.copy()
-                lead_instruments = native_lead_voices(native_replacements, report['coverage']) if mapping else ()
-                resources, report['native'] = native_resources(ROOT, native_replacements, sequence, args.game_set,
-                                                                mapping, lead_instruments)
-                report['native_verification'] = verify_native(ROOT, resources, native_replacements, sequence)
+                native_sequence, native_mapping, roles, instruments = sequence, mapping, {}, ()
+                if mapping:
+                    native_sequence, native_mapping, roles, instruments = native_crew_voices(
+                        native_replacements, report['coverage'], catalog, original_sequence)
+                resources, report['native'] = native_resources(ROOT, native_replacements, native_sequence, args.game_set,
+                                                                native_mapping, roles, instruments)
+                report['native_verification'] = verify_native(ROOT, resources, native_replacements, native_sequence)
                 with tempfile.TemporaryDirectory() as temporary:
                     path = Path(temporary) / 'addon.o2r'
                     write_archive(path, resources)

@@ -157,6 +157,8 @@ def files(root, original_rom=None, reverse_rom=None):
             else:
                 target, slots = prepare_original_cartridge(root, target, source, report)
             modes.update(rosterSlots=slots, ramBytes=8 * 1024 * 1024)
+        from rom_roster_voices import install_voices
+        target = install_voices(root, target, slots)
         patch_path = f'rom/{campaign}.patch.json'
         patch = create_patch(source, target)
         payloads[patch_path] = patch

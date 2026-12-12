@@ -111,16 +111,18 @@ test('live RAM reader and player follow character, text, pause, mute and interru
   } finally {globalThis.fetch=originalFetch;}
 });
 
-test('native and browser banks contain exactly the same PCM', async () => {
+test('shared radio profiles contain identical native and browser PCM', async () => {
   const directory=new URL('../assets/audio/chatter/',import.meta.url);
   const manifest=JSON.parse(await readFile(new URL('bank.json',directory)));
   const binary=await readFile(new URL('bank.bin',directory));
   assert.equal(binary.toString('ascii',0,4),'CHT2');
   assert.equal(manifest.version,2);
   assert.equal(binary.readUInt32LE(4),manifest.sampleRate);
-  assert.equal(binary.readUInt32LE(8),manifest.characters.length);
+  const voiceCount=binary.readUInt32LE(8);
+  assert.equal(voiceCount,manifest.characters.length+5);
   const grainCount=16, tableBytes=4+grainCount*8;
-  let offset=16+tableBytes*manifest.characters.length, cursor=0;
+  const pcmStart=16+tableBytes*voiceCount;
+  let offset=pcmStart, cursor=0;
   for(const [voice,profile] of manifest.characters.entries()){
     assert.equal(profile.grains.length,grainCount);
     assert.equal(binary.readUInt32LE(16+voice*tableBytes),Math.round(profile.gapSeconds*manifest.sampleRate));
@@ -138,8 +140,17 @@ test('native and browser banks contain exactly the same PCM', async () => {
     cursor+=(wav.length-44)/2;
     offset+=wav.length-44;
   }
-  assert.equal(offset,binary.length);
-  assert.equal(cursor,binary.readUInt32LE(12));
+  const frames=binary.readUInt32LE(12);
+  assert.equal(pcmStart+2*frames,binary.length);
+  for(let voice=manifest.characters.length;voice<voiceCount;voice++){
+    const table=20+voice*tableBytes;
+    for(let i=0;i<grainCount;i++){
+      const start=binary.readUInt32LE(table+i*8),length=binary.readUInt32LE(table+i*8+4);
+      assert.ok(start>=cursor && length>0 && start+length<=frames);
+      cursor=start+length;
+    }
+  }
+  assert.equal(manifest.characters.find(c=>c.name==='wolf').pitchSemitones,0);
   const [kami,vitzy]=['kami','vitzy'].map(name=>manifest.characters.find(c=>c.name===name));
   assert.equal(kami.pitchSemitones,-3);
   assert.equal(kami.tempo,.8);
