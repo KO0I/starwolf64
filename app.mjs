@@ -3,16 +3,45 @@ import {zipStored} from './zip.mjs';
 import {renderSoundEffects} from './sfx-playlist.mjs';
 import {prepareRom} from './rom-patch.mjs';
 import {pilots,crewRoles,campaignFor,availablePilots,defaultSelection,validateSelection,restoreSiteSelection,usesLegacyCartridgeRoster,nativeSettings,selectionHues,applyDownloadPreset} from './campaigns.mjs';
+import {offlineSnapshot,removeOffline,restoreOffline,saveOffline,serviceWorkerPath} from './offline.mjs';
 const $=id=>document.getElementById(id);
 const base=new URL('./',location.href);
-let manifest,archives,frame,worker,preparedMode=false;
+let manifest,archives,frame,preparedMode=false;
 let sourceRom,preparedRom,preparedCampaign,selection=defaultSelection('original'),downloadFormat='rom',loading=false,exporting=false,playerGeneration=0;
 try {
   const saved=JSON.parse(localStorage.getItem('starwolf-campaign-setup'));
   selection=restoreSiteSelection(saved);
   if(saved.rosterVersion===undefined)saveSelection();
 } catch {}
+const renderResolution=$('render-resolution');
+try {
+  const saved=localStorage.getItem('starwolf-render-resolution');
+  if ([...renderResolution.options].some(option=>option.value===saved)) renderResolution.value=saved;
+} catch {}
+renderResolution.addEventListener('change',()=>{
+  try {localStorage.setItem('starwolf-render-resolution',renderResolution.value);} catch {}
+});
 const patches=new Map();
+let savedOffline=null, offlineWorking=false;
+const workers=location.protocol!=='file:' && navigator.serviceWorker;
+const workerUrl=new URL(serviceWorkerPath,base).href;
+const offlineSupported=!!workers && 'caches' in window;
+const workerControlsPage=()=>workers?.controller?.scriptURL===workerUrl;
+
+function offlineMessage(message) {
+  $('offline-status').textContent=message;
+  $('offline-status').hidden=!message;
+}
+if (offlineSupported) {
+  workers.addEventListener('controllerchange',()=>{
+    if (!workerControlsPage()) return;
+    if (!crossOriginIsolated) location.reload();
+    else syncActions();
+  });
+  workers.register(workerUrl,{type:'module'}).catch(()=>{
+    if (!workerControlsPage() && !preparedMode) offlineMessage('Offline storage is unavailable in this browser session.');
+  });
+}
 function saveSelection() {
   try {localStorage.setItem('starwolf-campaign-setup',JSON.stringify({...selection,rosterVersion:2}));} catch {}
 }
@@ -31,12 +60,12 @@ function legacyCartridgePilot(pilot) {
 function canDownloadRom() {
   const choice=manifest?.romDownloads?.[selection.campaign];
   if(!choice||!(sourceRom||preparedCampaign===selection.campaign&&preparedRom))return false;
-  if(choice.rosterSlots)return true;
+  if(choice.rosterSlots)return selection.pilots.every((key,slot)=>choice.rosterSlots[slot]?.every(row=>row.sources[key]));
   if(choice.pilotPreset)return selection.pilots.every(key=>legacyCartridgePilot(pilots.find(p=>p.key===key)));
   return selection.campaign!=='original'||usesLegacyCartridgeRoster(selection);
 }
 function syncActions() {
-  const busy=loading||exporting||sfxWorking;
+  const busy=loading||exporting||sfxWorking||offlineWorking;
   const ready=!!archives&&!!frame&&!busy;
   const downloadReady=ready&&(downloadFormat==='pc'||canDownloadRom());
   const label=exporting?'Building download…':downloadFormat==='rom'?'ROM (.z64)':'Browser Edition Download (.zip)';
@@ -46,7 +75,11 @@ function syncActions() {
   $('download-mod').disabled=!archives||busy;
   $('sound-effects').disabled=!archives||busy;
   $('rom').disabled=busy||preparedMode||!manifest;
+  $('players').disabled=$('lead-input').disabled=busy;
   $('campaign').disabled=busy||preparedMode;
+  $('save-offline').hidden=!offlineSupported||preparedMode;
+  $('save-offline').disabled=busy||!workerControlsPage()||(!savedOffline&&!sourceRom);
+  $('save-offline').textContent=savedOffline?'Remove offline copy':'Save for offline';
   document.querySelectorAll('#pilots select').forEach(input=>{input.disabled=busy;});
   $('download-format-note').textContent=downloadFormat==='pc'?'Runs locally in your browser with the included Python 3 launcher.':
     selection.campaign==='custom'&&!manifest?.romDownloads?.custom?'The custom forward campaign currently uses the browser engine. Choose Browser Edition Download to export it.':
@@ -54,6 +87,7 @@ function syncActions() {
     selection.campaign==='original'&&!manifest?.romDownloads?.original?.rosterSlots&&!manifest?.romDownloads?.original?.pilotPreset&&!usesLegacyCartridgeRoster(selection)?'This older cartridge has a fixed crew. Choose Browser Edition Download for your selected lineup.':
     !manifest?.romDownloads?.[selection.campaign]?'This site build does not include this ROM download.':
     !(sourceRom||preparedCampaign===selection.campaign&&preparedRom)?(preparedMode?'This browser copy has no cartridge ROM. Return to the browser builder and prepare your base ROM to create one.':'Choose a supported ROM to prepare this download.'):
+    selection.campaign==='reverse'&&!canDownloadRom()?'This lineup is available in Starship. For a Reverse ROM, choose from '+manifest.romDownloads.reverse.pilotPreset.pilots.map(pilot=>pilot.name).join(', ')+'.':
     selection.campaign==='reverse'?'Includes your selected co-op pilots. Requires an Expansion Pak or 8 MiB emulator setting.':
     manifest.romDownloads[selection.campaign].rosterSlots?'Main Game uses your selected crew. Use an Expansion Pak or set your emulator to 8 MiB for the selected models.':
     manifest.romDownloads[selection.campaign].localCoop?'Includes Main Game and Versus → Co-op Campaign for 2–4 players. Co-op requires 8 MiB.':
@@ -61,10 +95,16 @@ function syncActions() {
 }
 function renderSelection() {
   $('campaign').value=selection.campaign;
+  $('players').value=String(selection.players??1);
+  $('coop-options').hidden=!(selection.players>1);
+  $('lead-input').value=selection.keyboardLead?'keys':'pad';
   $('campaign-description').textContent=campaignFor(selection.campaign).description;
   const choice=manifest?.romDownloads?.[selection.campaign];
-  const legacyPreset=downloadFormat==='rom'&&choice?.pilotPreset&&selection.pilots.every(key=>legacyCartridgePilot(pilots.find(p=>p.key===key)));
-  const romColors=selection.campaign==='reverse'||(!choice?.rosterSlots&&legacyPreset);
+  const cartridge=downloadFormat==='rom';
+  const crew=selection.pilots.map(key=>pilots.find(p=>p.key===key));
+  const legacyPreset=choice?.pilotPreset&&!choice?.rosterSlots&&crew.every(legacyCartridgePilot);
+  const reverseColors=selection.campaign==='reverse'&&choice?.rosterSlots&&crew.every(pilot=>Number.isInteger(pilot.rom));
+  const romColors=cartridge&&(legacyPreset||reverseColors);
   const hues=selectionHues(selection,romColors?'emulator':'native');
   $('pilots').replaceChildren(...selection.pilots.map((key,slot)=>{
     const label=document.createElement('label');label.textContent=`Pilot ${slot+1} · ${crewRoles[slot]}'s role`;
@@ -78,18 +118,20 @@ function renderSelection() {
     const duplicate=selection.pilots.slice(0,slot).includes(key);
     note.append(chip,duplicate?'Distinct duplicate hue':'Character color');label.append(input,note);return label;
   }));
-  $('pilot-note').textContent=selection.campaign==='reverse'?'Select a pilot and ship for each co-op player. Duplicate pilots get distinct HUD colors. Choose 2–4 players under Versus. Story dialogue keeps its original roles.':
+  $('pilot-note').textContent=
     'Pilot 1 is your character. The other three slots choose your single-player crew. Duplicate pilots receive distinct hues.'+(romColors?' Color swatches show the ROM palette; duplicate colors differ in the browser edition.':'');
   syncActions();
 }
 async function changeSelection(event) {
   if(event.target.id==='campaign') {
     selection=defaultSelection(event.target.value);
+  } else if(['players','lead-input'].includes(event.target.id)) {
+    selection=validateSelection({...selection,players:Number($('players').value),keyboardLead:$('lead-input').value==='keys'});
   } else selection.pilots[Number(event.target.dataset.slot)]=event.target.value;
   saveSelection();renderSelection();
   if(archives) {try{await readyPlayer();}catch(error){fail(error);}}
 }
-$('campaign').addEventListener('change',changeSelection);
+for(const id of ['campaign','players','lead-input'])$(id).addEventListener('change',changeSelection);
 $('download-format').value=downloadFormat;
 $('download-format').addEventListener('change',event=>{downloadFormat=event.target.value;renderSelection();});
 async function selectedRom() {
@@ -111,11 +153,45 @@ function status(phase,message) {
 }
 function fail(error) {
   resetSoundEffects();archives=null;loading=false;++playerGeneration;
-  worker?.terminate();worker=null;
   $('error').textContent=error.message||String(error);$('error').hidden=false;
   const canRetry=manifest?.format==='starwolf64-wasm-site-v1'&&!preparedMode;
   $('rom').disabled=!canRetry;status('error',canRetry?'Preparation stopped. Choose a ROM to try again.':'Reload this page or download a fresh copy to try again.');
   syncActions();
+}
+async function extractRom(file) {
+  const bar=$('asset-progress'), percent=$('asset-percent'), elapsed=$('extraction-elapsed');
+  bar.hidden=percent.hidden=true;
+  $('extraction-progress').hidden=false;
+  const started=performance.now();
+  function updateElapsed() {
+    const seconds=Math.floor((performance.now()-started)/1000);
+    elapsed.textContent=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')} elapsed`;
+  }
+  updateElapsed();
+  const timer=setInterval(updateElapsed,1000);
+  let worker;
+  try {
+    worker=new Worker(new URL('./prepare-worker.mjs',base),{type:'module'});
+    return await new Promise((done,reject)=>{
+      worker.onerror=event=>reject(Error(event.message||'The asset worker stopped unexpectedly.'));
+      worker.onmessage=({data})=>{
+        if(data.type==='progress') {
+          if($('status').textContent!==data.message) status('preparing',data.message);
+          if(Number.isInteger(data.percent)) {
+            bar.value=data.percent;
+            percent.textContent=data.percent===100?'100% of base assets extracted':`About ${data.percent}% of base assets extracted`;
+            bar.hidden=percent.hidden=false;
+          }
+        } else if(data.type==='error') reject(Error(data.message));
+        else if(data.type==='complete') done(data);
+      };
+      worker.postMessage({file,manifest,base:base.href});
+    });
+  } finally {
+    clearInterval(timer);
+    updateElapsed();
+    worker?.terminate();
+  }
 }
 async function prepare(file) {
   resetSoundEffects();
@@ -124,18 +200,8 @@ async function prepare(file) {
   frame?.remove();frame=null;archives=null;
   status('preparing','Checking your ROM');
   try {
-    const prepared=await new Promise((done,reject)=>{
-      worker=new Worker(new URL('./prepare-worker.mjs',base),{type:'module'});
-      worker.onerror=event=>reject(Error(event.message||'The asset worker stopped unexpectedly.'));
-      worker.onmessage=({data})=>{
-        if(data.type==='progress') status('preparing',data.message);
-        else if(data.type==='error') reject(Error(data.message));
-        else if(data.type==='complete') done(data);
-      };
-      worker.postMessage({file,manifest,base:base.href});
-    });
+    const prepared=await extractRom(file);
     archives=prepared.archives;sourceRom=prepared.rom;
-    worker.terminate();worker=null;
     validateArchives(archives);
     await readyPlayer();
   } catch(error) {fail(error);}
@@ -145,13 +211,11 @@ async function readyPlayer() {
   loading=true;syncActions();
   const generation=++playerGeneration;
   frame?.remove();frame=null;
-  const reverse=selection.campaign==='reverse';
   status('starting-player','Loading the player');
-  const rom=reverse?await selectedRom():null;
   if(generation!==playerGeneration)return;
   frame=document.createElement('iframe');frame.id='game';frame.title='Starwolf game';
   frame.allow='autoplay; fullscreen; gamepad';frame.allowFullscreen=true;
-  frame.src=new URL(reverse?'emulator-player.html':'runtime/Starship.html?prepared=1',base).href;
+  frame.src=new URL('runtime/Starship.html?prepared=1',base).href;
   $('game-host').append(frame);
   const deadline=Date.now()+90000;
   while(!frame.contentWindow?.STARSHIP_RUNTIME_READY) {
@@ -159,12 +223,9 @@ async function readyPlayer() {
     if(Date.now()>deadline) throw Error('The player did not initialize. Reload and try again.');
     await new Promise(done=>setTimeout(done,100));
   }
-  if(reverse)frame.contentWindow.STARSHIP_INSTALL_ROM(rom);
-  else {
-    frame.contentWindow.addEventListener('starship-game-state',syncPlayedRoster);
-    frame.contentWindow.STARSHIP_INSTALL_SELECTION(nativeSettings(selection));
-    frame.contentWindow.STARSHIP_INSTALL_ASSETS(archives);
-  }
+  frame.contentWindow.addEventListener('starship-game-state',syncPlayedRoster);
+  frame.contentWindow.STARSHIP_INSTALL_SELECTION(nativeSettings(selection));
+  frame.contentWindow.STARSHIP_INSTALL_ASSETS(archives);
   status('ready','Starwolf is ready.');
   loading=false;syncActions();
 }
@@ -173,11 +234,35 @@ $('play').addEventListener('click',()=>{
   if(!frame||!archives) return;
   $('setup').hidden=true;$('toolbar').hidden=false;$('game-host').hidden=false;
   document.body.classList.add('playing');
-  if(selection.campaign==='reverse')frame.contentWindow.STARSHIP_START();
-  else frame.contentWindow.document.getElementById('launch').click();
+  frame.focus({preventScroll:true});
+  const runtime=frame.contentWindow;
+  if (runtime.STARSHIP_SET_GRAPHICS_QUALITY) runtime.STARSHIP_SET_GRAPHICS_QUALITY(renderResolution.value);
+  else runtime.STARSHIP_SET_RENDER_RESOLUTION?.(renderResolution.value==='reduced');
+  frame.contentWindow.document.getElementById('launch').click();
   status('playing','Game running');
 });
 $('change-rom').addEventListener('click',()=>location.reload());
+$('save-offline').addEventListener('click',async()=>{
+  const removing=!!savedOffline;
+  offlineWorking=true;syncActions();
+  try {
+    if (removing) {
+      await removeOffline(base);
+      savedOffline=null;
+      offlineMessage('Offline copy removed.');
+    } else {
+      navigator.storage?.persist?.().catch(()=>{});
+      savedOffline=await saveOffline(base,manifest,{rom:sourceRom,archives},offlineMessage);
+      offlineMessage('Saved on this device. Reopen this page to play offline.');
+    }
+  } catch (error) {
+    offlineMessage(removing?'Offline copy could not be removed.':
+      error.name==='QuotaExceededError'?'There is not enough browser storage for the offline copy.':
+      'Offline copy could not be saved. Try again while connected.');
+  } finally {
+    offlineWorking=false;syncActions();
+  }
+});
 async function download() {
   syncPlayedRoster();
   if(!archives||!frame||loading||exporting||sfxWorking||(downloadFormat==='rom'&&!canDownloadRom()))return;
@@ -303,6 +388,24 @@ try {
       renderSelection();
       archives=await Promise.all(prepared.archives.map(async a=>({...a,bytes:await fetchVerified(base,a.path,a)})));
       await readyPlayer();
-    } else {renderSelection();status('selecting','Choose your ROM to prepare the game.');$('rom').disabled=false;}
+    } else {
+      if (offlineSupported) savedOffline=await offlineSnapshot(base).catch(()=>null);
+      if (savedOffline) {
+        status('preparing','Checking the game saved on this device');
+        try {
+          const cached=await restoreOffline(savedOffline,manifest);
+          if (cached) {
+            archives=cached.archives;sourceRom=cached.rom;
+            offlineMessage('Saved on this device. Reopen this page to play offline.');
+            renderSelection();await readyPlayer();
+          } else offlineMessage('The saved copy belongs to an earlier build.');
+        } catch (error) {
+          archives=sourceRom=null;
+          loading=false;
+          offlineMessage(error.message);
+        }
+      }
+      if (!archives) {renderSelection();status('selecting','Choose your ROM to prepare the game.');}
+    }
   }
 } catch(error) {fail(error);}

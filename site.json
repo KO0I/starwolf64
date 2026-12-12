@@ -1,24 +1,24 @@
 {
   "format": "starwolf64-wasm-site-v1",
-  "sourceRevision": "20246818f9455ad4b873dd8434109404cc29f995",
+  "sourceRevision": "353a12c5c491c131eb6d9102de5001356d37a634",
   "rom": {
     "size": 12582912,
     "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
     "sha256": "385bcf1901ed12fb1152f3c227d1968cc54ae41e8566da66695df71af40a573f"
   },
-  "modAssetSetSha256": "d2ab88af34605e6f2942e6081fbd151d28bb1ef699ff6d5a078f9e89b25fea06",
+  "modAssetSetSha256": "44760b1b43d00386b9b58e400f0fef0cb06f4c4972f78169860ad61cf9486ac2",
   "files": {
     "index.html": {
-      "size": 32193,
-      "sha256": "b9dacf3bee53177a31d07504c0151c65996a1d2349ed491e277c9643ca90be85"
+      "size": 33652,
+      "sha256": "9111bd37c2c654e1563dacadd66f5f546c87f72570a9ad501fe4ccb1271e17ac"
     },
     "app.mjs": {
-      "size": 19801,
-      "sha256": "6a1e0a8a6b75c9c25611bdda2146ef378a330ba51986e6a853dbfe2fdcd13170"
+      "size": 24471,
+      "sha256": "e54bd68e84f56b399de8220771b7833d757c961b6fcbb9e4036763bd878a0973"
     },
     "prepare-worker.mjs": {
-      "size": 2107,
-      "sha256": "7f51635007d7df3cd08b4bf8fb759fdeea1c33bc0d8cb7bf245d7daec1a0a649"
+      "size": 2685,
+      "sha256": "7201e23023cc49623c837d36a5dedcf3dc7cec004dcf40c53d311e5c8745af34"
     },
     "files.mjs": {
       "size": 1476,
@@ -37,12 +37,16 @@
       "sha256": "fe0f7de7baad20e945f09ccdac347042179e76e11190749e9d79643e7c553c9d"
     },
     "campaigns.mjs": {
-      "size": 6718,
-      "sha256": "2493805d9f2bacb8f564c003a984b2210f3502d1914e6866bde0c65609339868"
+      "size": 7137,
+      "sha256": "5b2c855c6f3e171a3d25b2a2c227dff82d308c33120dbd790fd79f820f73010c"
     },
-    "emulator-player.html": {
-      "size": 1946,
-      "sha256": "ccd826deacae12190c3040ae377dabd5aac238a8b9debc12d4ef7f46c5d37df0"
+    "game-serviceworker.mjs": {
+      "size": 1805,
+      "sha256": "1c026a099b9cc330dc72b54fc792c49f4dc2c00b30c67247ee20a92544ceb9ed"
+    },
+    "offline.mjs": {
+      "size": 4001,
+      "sha256": "3f46c0d86009d090676dc214b95cb88ee3d4fcaa1093d5f9642ceff6f8015bdc"
     },
     "rom-file.mjs": {
       "size": 7648,
@@ -56,10 +60,6 @@
       "size": 6028,
       "sha256": "e97bbac6017322d48aa54a5bc7ce473c725a4b7376ff245002e0ba71c3dcdd7e"
     },
-    "emulator-startup.mjs": {
-      "size": 1272,
-      "sha256": "533366538790a9615052b6212a12d9f2cc93eae7224d425f149ce8de03b9ffbf"
-    },
     "runtime/launch-background.jpg": {
       "size": 200180,
       "sha256": "35c78660956d6e6980f1d03650eb3c2ba2753cac3ad9cd0ffea97f13f50313fc"
@@ -69,40 +69,40 @@
       "sha256": "912fa4d418da6fc5e9db01966171ca13c69e22c4725a2bcbccf48b55072062ea"
     },
     "runtime/Starship.html": {
-      "size": 47251,
-      "sha256": "7bebeda2c0b2ac87268c9b04c0fff9beab8cd75a57cd8bf3fc3c671aab5b9e11"
+      "size": 52768,
+      "sha256": "27fe8e1728187b572dbadbed750d74c58f98896dc7ae5301b93d20141b678b79"
     },
     "runtime/Starship.js": {
-      "size": 1114989,
-      "sha256": "3a2110b3ad72ae21c0df00732685b6fecd6184fd46f72cf0e5585915e2601954"
+      "size": 459426,
+      "sha256": "981bfb8b5aff9da3ad23f62f171b773a17a4f399b0f49329ec4087479748fa8e"
     },
     "runtime/Starship.wasm": {
-      "size": 8703165,
-      "sha256": "7fb77ae5d39c4b01debc68423d24501f57b855ef6f90fac5ff27895cf73c058d"
+      "size": 7228767,
+      "sha256": "dc8b9fce36664c264ed138b3849511d647678a6c85dff34d38a0694184ff3764"
     },
     "runtime/Starship.data": {
       "size": 610848,
       "sha256": "a2299ef257b68c62b9fcce39fc59b5fb3a5a7068214f766a96c21595b55a11c3"
     },
     "extractor/extractor.mjs": {
-      "size": 144302,
-      "sha256": "ec151f5f50a311984a3a5414b97153af25a46fc4bef312b47051f0e780b33866"
+      "size": 105490,
+      "sha256": "a12f932164fdb3b0645da295de90a63cc3da0107daeaaaca3a1736ac544bbd67"
     },
     "extractor/extractor.wasm": {
-      "size": 2939044,
-      "sha256": "5a1be556108799969f3569d2407055a05ff86e0fd8cddb0dccbc52ec66f717d8"
+      "size": 2182860,
+      "sha256": "dc85bde83133bfec8bd4b9e866ac3b888d052e4f444d1e88021cc6e67258c88f"
     },
     "extractor/extractor.data": {
       "size": 466320,
       "sha256": "2e0e18efe6d936b7dd0195612415287dc77f8d8fc5e24c8154e19a8fd0c284e0"
     },
     "mod/recipe.json": {
-      "size": 1381206,
-      "sha256": "2b4a691430807dde0418e9c5664462f78289ab63114664a63a62849855dad0f3"
+      "size": 1385615,
+      "sha256": "b4a79857f8f4c4fdbce4df9901e58667222844098d6bd87d8743fc823f3c8553"
     },
     "mod/literals.dat": {
-      "size": 7037005,
-      "sha256": "633f575292a91c9e9dc39b7add60d41ef81eb3951bd9f6265c8c1f1220ecd605"
+      "size": 7103368,
+      "sha256": "db13febc8bdb43f0ea6eb33c7e24e84223e9ca9b138e0d2c58176554a45d1088"
     },
     "mod/chatter.dat": {
       "size": 4518238,
@@ -153,8 +153,8 @@
       "sha256": "a8a07faf50ff15789832f8230f8281fe02587d89a049e2d0cd4846f4ee4e8a4c"
     },
     "README.txt": {
-      "size": 1282,
-      "sha256": "2c4a4649a0f809d033b2f072a0b85e6dad8a053379002f6b019779bddb525cce"
+      "size": 1234,
+      "sha256": "4294bbcf409059d413c75100f57d546b273fbe23d4fb8eacb3286fcd8c5bd238"
     },
     ".nojekyll": {
       "size": 0,
@@ -185,11 +185,11 @@
     "sfx-playlist.mjs",
     "sfx-audio.mjs",
     "campaigns.mjs",
-    "emulator-player.html",
+    "game-serviceworker.mjs",
+    "offline.mjs",
     "rom-file.mjs",
     "rom-patch.mjs",
     "coi-serviceworker.js",
-    "emulator-startup.mjs",
     "runtime/launch-background.jpg",
     "licenses/Arwing.txt",
     "runtime/Starship.html",
