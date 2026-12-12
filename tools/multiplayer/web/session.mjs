@@ -52,10 +52,10 @@ export class BrowserSession extends EventTarget {
     return result;
   }
 
-  async host(name, relayOnly = false) { return this.start('host', name, undefined, relayOnly); }
+  async host(name) { return this.start('host', name); }
   async join(code, name) { return this.start('guest', name, code); }
 
-  async start(role, name, code, relayOnly = false) {
+  async start(role, name, code) {
     if (this.phase !== 'idle') throw new Error('Session has already been started');
     const epoch = ++this.epoch;
     this.phase = role === 'host' ? 'hosting' : 'joining';
@@ -69,9 +69,8 @@ export class BrowserSession extends EventTarget {
         this.iceServers = config.iceServers;
       }
       const path = role === 'host' ? '/api/rooms' : `/api/rooms/${encodeURIComponent(code)}/join`;
-      const result = await this.request(path, relayOnly ? {name, relayOnly} : {name});
+      const result = await this.request(path, {name});
       if (epoch !== this.epoch) return;
-      this.forceRelay ||= result.relayOnly === true;
       this.room = result.room;
       this.peer = result.peer;
       this.slot = result.slot;

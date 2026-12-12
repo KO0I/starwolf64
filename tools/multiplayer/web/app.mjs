@@ -186,7 +186,7 @@ function render() {
     state.phase === 'error' ? (state.error || 'The connection stopped. Try another room.') :
     state.role === 'host' ? 'Hosting / ' + live + ' guest connection' + (live === 1 ? '' : 's') + ' open' :
     live ? 'Connected to host' : 'Connecting to host…';
-  $('relay-room').disabled = active; $('host').disabled = active; $('join').disabled = active; $('leave').disabled = !active;
+  $('host').disabled = active; $('join').disabled = active; $('leave').disabled = !active;
   $('send-input').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'guest' || live === 0;
   $('send-state').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'host' || live === 0;
   const present=new Set(state.peers.map(peer=>peer.peer));
@@ -269,7 +269,7 @@ async function connect(role) {
   notice('');
   try {
     if (session.state.phase !== 'idle') { await session.close(); newSession(); }
-    if (role === 'host') await session.host($('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name, $('relay-room').checked);
+    if (role === 'host') await session.host($('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
     else await session.join($('code').value.trim().toUpperCase(),$('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
   } catch(error) { notice(error.message); }
 }

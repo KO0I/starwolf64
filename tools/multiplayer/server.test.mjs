@@ -53,17 +53,6 @@ async function fixture(t, options = {}) {
   return { ...instance, base, request, make, join, signal, leave, events };
 }
 
-test("TURN room requires a configured relay and shares its policy with guests", async t => {
-  const local = await fixture(t, {iceServers: [{urls: "stun:stun.example"}]});
-  const options = {name: "Host", relayOnly: true};
-  assert.equal((await local.request("/api/rooms", options)).status, 409);
-  assert.equal((await local.make()).relayOnly, false);
-  const online = await fixture(t, {iceServers: [{urls: ["turns:relay.example:443"]}]});
-  const {body: host} = await online.request("/api/rooms", options);
-  assert.equal(host.relayOnly, true);
-  assert.equal((await online.join(host)).relayOnly, true);
-});
-
 test("creation, limits, slot reuse and credentials", { timeout: 10000 }, async t => {
   const f = await fixture(t, { roomLimit: 1 });
   const host = await f.make();
