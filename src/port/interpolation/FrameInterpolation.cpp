@@ -431,7 +431,7 @@ void FrameInterpolation_StartRecord(void) {
     current_path.clear();
     current_path.push_back(&current_recording.root_path);
     recording_suppression_depth = 0;
-    frame_recording = camera_interpolation && GameEngine::GetInterpolationFPS() != 20;
+    frame_recording = camera_interpolation && GameEngine::GetInterpolationFrameCount() > 1;
     camera_interpolation = true;
     is_recording = frame_recording;
 }

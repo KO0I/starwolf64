@@ -148,6 +148,8 @@ try {
   await wait('WASM title starts offline',`${game}?.STARSHIP_GAME_STATE`,state=>state?.gameState===2&&state.frames>=40);
   await wait('Reduced resolution renders the game at 320 by 240',`${game}.STARSHIP_GAME_STATE`,
     state=>state?.renderWidth===320&&state.renderHeight===240,10000);
+  const interpolationTarget=`JSON.parse(${game}.Module.FS.readFile('/starship.cfg.json',{encoding:'utf8'})).CVars.gInterpolationFPS`;
+  assert.equal(await page(interpolationTarget),20);
 
   const point=await page(`(() => {
     const frame=document.querySelector('#game');
@@ -189,10 +191,18 @@ try {
     campaign.value='reverse'; campaign.dispatchEvent(new Event('change')); })()`);
   await wait('Reverse uses Starship offline',`${phase}==='ready' && ${game}?.location.pathname.endsWith('/runtime/Starship.html')`);
   assert(!(await page('document.getElementById("render-resolution-control").hidden')));
+  await page(`(() => {
+    const resolution=document.getElementById('render-resolution');
+    resolution.value='balanced'; resolution.dispatchEvent(new Event('change'));
+  })()`);
   await click('play');
   await wait('Reverse Starship advances offline',`${game}?.STARSHIP_GAME_STATE?.frames > 40`);
+  await wait('Balanced renders the game at 480 by 360',`${game}.STARSHIP_GAME_STATE`,
+    state=>state?.renderWidth===480&&state.renderHeight===360,10000);
+  assert.equal(await page(interpolationTarget),30);
   await click('change-rom');
   await wait('Offline copy can be managed from the launcher',phase,value=>value==='ready');
+  assert.equal(await page('document.getElementById("render-resolution").value'),'balanced');
   await click('save-offline');
   await wait('Remove offline copy works without a connection','document.querySelector("#offline-status").textContent',
     message=>message==='Offline copy removed.');

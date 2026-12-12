@@ -14,7 +14,10 @@ try {
   if(saved.rosterVersion===undefined)saveSelection();
 } catch {}
 const renderResolution=$('render-resolution');
-try {renderResolution.value=localStorage.getItem('starwolf-render-resolution')==='reduced'?'reduced':'standard';} catch {}
+try {
+  const saved=localStorage.getItem('starwolf-render-resolution');
+  if ([...renderResolution.options].some(option=>option.value===saved)) renderResolution.value=saved;
+} catch {}
 renderResolution.addEventListener('change',()=>{
   try {localStorage.setItem('starwolf-render-resolution',renderResolution.value);} catch {}
 });
@@ -208,7 +211,9 @@ $('play').addEventListener('click',()=>{
   $('setup').hidden=true;$('toolbar').hidden=false;$('game-host').hidden=false;
   document.body.classList.add('playing');
   frame.focus({preventScroll:true});
-  frame.contentWindow.STARSHIP_SET_RENDER_RESOLUTION?.(renderResolution.value==='reduced');
+  const runtime=frame.contentWindow;
+  if (runtime.STARSHIP_SET_GRAPHICS_QUALITY) runtime.STARSHIP_SET_GRAPHICS_QUALITY(renderResolution.value);
+  else runtime.STARSHIP_SET_RENDER_RESOLUTION?.(renderResolution.value==='reduced');
   frame.contentWindow.document.getElementById('launch').click();
   status('playing','Game running');
 });
