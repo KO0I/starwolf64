@@ -745,12 +745,10 @@ launch.addEventListener('click',async()=>{
     const crewPreferences=Object.fromEntries(storedCrew().map((pilot,slot)=>['gCrewSlot'+slot,pilot]));
     let sixDofPreference=0;
     try {sixDofPreference=Number(localStorage.getItem('starship-six-dof')==='1');} catch {}
-    // The resolution editor reads the aspect ratio from float CVars.
-    const graphics=graphicsPreset.height?{gAdvancedResolution:{Enabled:1,VerticalResolutionToggle:1,
-      VerticalPixelCount:graphicsPreset.height,AspectRatioX:4/8,AspectRatioY:3/8}}:{};
+    const height=graphicsPreset.height;
     Module.FS.writeFile('/starship.cfg.json', JSON.stringify({
-      Window:{Width:640,Height:480},
-      CVars:{gDeveloperTools:{LogLevel:2},gInterpolationFPS:graphicsPreset.fps,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,gBolsePreview:Number(diagnostic.get('mission')==='bolse'),...graphics,...characterView,...crewPreferences,...campaignSettings}
+      Window:height?{Width:height*4/3,Height:height,FixedSize:true}:{Width:640,Height:480},
+      CVars:{gDeveloperTools:{LogLevel:2},gInterpolationFPS:graphicsPreset.fps,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,gBolsePreview:Number(diagnostic.get('mission')==='bolse'),...characterView,...crewPreferences,...campaignSettings}
     }));
     document.getElementById('game-state').textContent='Starting game…';
     Module.callMain([]);

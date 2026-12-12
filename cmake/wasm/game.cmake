@@ -2,7 +2,9 @@
 set_target_properties(Starship PROPERTIES SUFFIX ".html")
 configure_file("${PROJECT_SOURCE_DIR}/browser/launch-background.jpg"
     "${CMAKE_CURRENT_BINARY_DIR}/launch-background.jpg" COPYONLY)
+target_sources(Starship PRIVATE "${CMAKE_CURRENT_LIST_DIR}/game-window.cpp")
 target_link_options(Starship PRIVATE
+    -Wl,--wrap=SDL_CreateWindow
     -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2
     -sPROXY_TO_PTHREAD=1 -sOFFSCREEN_FRAMEBUFFER=1 -sPTHREAD_POOL_SIZE=4
     -sALLOW_BLOCKING_ON_MAIN_THREAD=0 -sENVIRONMENT=web,worker
