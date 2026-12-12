@@ -147,11 +147,20 @@ try {
   `});
   await call('Page.navigate', {url:previewUrl || `http://127.0.0.1:${server.address().port}/${site?'index':game?'Starship':'renderer-probe'}.html`});
   if(site) {
+    const assetPercents=new Set(),elapsedLabels=new Set();
     const waitSite=async phase=>{
       const deadline=Date.now()+180000;
       let state;
       while(Date.now()<deadline) {
         state=await value('window.STARWOLF_PREPARATION');
+        if(state?.message==='Extracting game assets') {
+          const sample=await value(`({
+            percent:document.querySelector('#asset-progress:not([hidden])')?.value,
+            elapsed:document.querySelector('#extraction-elapsed').textContent
+          })`);
+          if(sample.percent>0&&sample.percent<100) assetPercents.add(sample.percent);
+          elapsedLabels.add(sample.elapsed);
+        }
         if(state?.phase===phase) return state;
         if(state?.phase==='error'&&phase!=='error') throw Error('ROM preparation failed: '+await value('document.getElementById("error").textContent'));
         if(errors.length) throw Error('Browser preparation errors: '+JSON.stringify(errors.slice(0,3)));
@@ -173,6 +182,13 @@ try {
       await call('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[resolve(option('--rom'))]});
     }
     siteResult=await waitSite('ready');
+    if(option('--rom')) {
+      const finalPercent=await value('document.querySelector("#asset-progress").value');
+      const elapsed=await value('document.querySelector("#extraction-elapsed").textContent');
+      if(assetPercents.size<2||elapsedLabels.size<2||finalPercent!==100)
+        throw Error('Extraction progress or elapsed time did not advance to completion');
+      siteResult.extraction={percentUpdates:assetPercents.size,elapsed};
+    }
     siteResult.serviceWorkerIsolation=process.argv.includes('--service-worker-isolation');
     const shot=await call('Page.captureScreenshot',{format:'png'});
     await writeFile(resolve(output,'builder-ready.png'),Buffer.from(shot.data,'base64'));
