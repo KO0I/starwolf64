@@ -1,12 +1,12 @@
 {
   "format": "starwolf64-wasm-site-v1",
-  "sourceRevision": "353a12c5c491c131eb6d9102de5001356d37a634",
+  "sourceRevision": "f9871a212ec9774d66f7337a1a37bfe171e1e10f",
   "rom": {
     "size": 12582912,
     "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
     "sha256": "385bcf1901ed12fb1152f3c227d1968cc54ae41e8566da66695df71af40a573f"
   },
-  "modAssetSetSha256": "44760b1b43d00386b9b58e400f0fef0cb06f4c4972f78169860ad61cf9486ac2",
+  "modAssetSetSha256": "5912c591379950099bd484009761a2588bcf7743df5dbb2c2eff25e59f56e395",
   "files": {
     "index.html": {
       "size": 33652,
@@ -70,15 +70,15 @@
     },
     "runtime/Starship.html": {
       "size": 52768,
-      "sha256": "27fe8e1728187b572dbadbed750d74c58f98896dc7ae5301b93d20141b678b79"
+      "sha256": "86b5786e38c72ea2f2d9af4d3350b88f4b1d09d680baa1b33f5f2b39f482cb48"
     },
     "runtime/Starship.js": {
-      "size": 459426,
-      "sha256": "981bfb8b5aff9da3ad23f62f171b773a17a4f399b0f49329ec4087479748fa8e"
+      "size": 459434,
+      "sha256": "da2ad4417775ef4a025ae926210badf9ec93f562d25836cd66987d35751ed695"
     },
     "runtime/Starship.wasm": {
-      "size": 7228767,
-      "sha256": "dc8b9fce36664c264ed138b3849511d647678a6c85dff34d38a0694184ff3764"
+      "size": 7231928,
+      "sha256": "df4e48c02fb96614f004268e82d03aa822c785d2a0b96fdb1f792532cc22ac88"
     },
     "runtime/Starship.data": {
       "size": 610848,
@@ -89,24 +89,24 @@
       "sha256": "a12f932164fdb3b0645da295de90a63cc3da0107daeaaaca3a1736ac544bbd67"
     },
     "extractor/extractor.wasm": {
-      "size": 2182860,
-      "sha256": "dc85bde83133bfec8bd4b9e866ac3b888d052e4f444d1e88021cc6e67258c88f"
+      "size": 2183276,
+      "sha256": "587e1eaa4a6587b9d3e149262e4554989f182868b7fc26c5bf8dd3f7ed44a95f"
     },
     "extractor/extractor.data": {
       "size": 466320,
       "sha256": "2e0e18efe6d936b7dd0195612415287dc77f8d8fc5e24c8154e19a8fd0c284e0"
     },
     "mod/recipe.json": {
-      "size": 1385615,
-      "sha256": "b4a79857f8f4c4fdbce4df9901e58667222844098d6bd87d8743fc823f3c8553"
+      "size": 1404801,
+      "sha256": "1bfa5c24e0394aa9c969b2ea6a07d2d2cbe056eac829947320bfb96720d3928f"
     },
     "mod/literals.dat": {
-      "size": 7103368,
-      "sha256": "db13febc8bdb43f0ea6eb33c7e24e84223e9ca9b138e0d2c58176554a45d1088"
+      "size": 7219377,
+      "sha256": "bf111edfadbcea631d2ae33f21680d97555220902385bcfad7d0aba4b96d5781"
     },
     "mod/chatter.dat": {
-      "size": 4518238,
-      "sha256": "cec5bc913e9abc1d515f334ed71f1ab92b3c8e2451445ff55d8def2e98c1518e"
+      "size": 5356338,
+      "sha256": "43d05df914ea0638c6b0ad79841b0a026a424a58fc6eae30e9ff638928514db5"
     },
     "start.py": {
       "size": 1993,
@@ -159,10 +159,6 @@
     ".nojekyll": {
       "size": 0,
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "CNAME": {
-      "size": 20,
-      "sha256": "ac0c00df94558c4a533f2bc490a54c8590646b3b50fc458ccee181d1d9b91878"
     },
     "licenses/characters/CREDITS.md": {
       "size": 5856,
