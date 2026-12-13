@@ -35,7 +35,37 @@ $('name').addEventListener('change', () => {
 });
 
 function record(list,value) { list.push(value); if (list.length > 100) list.shift(); }
-function notice(message) { $('notice').textContent = message; $('notice').hidden = !message; }
+function notice(message, diagnostics) {
+  $('notice').textContent = message;
+  $('notice').hidden = !message;
+  const details = $('notice-details');
+  details.hidden = !diagnostics;
+  details.open = false;
+  if (!diagnostics) {
+    $('notice-diagnostics').textContent = '';
+    return;
+  }
+  const available = value => value ?? 'Unavailable';
+  const yesNo = value => value ? 'Yes' : 'No';
+  const rows = [
+    ['Error code', diagnostics.code],
+    ['Reference', diagnostics.reference],
+    ['Elapsed', Number.isInteger(diagnostics.elapsedMs) ? Math.round(diagnostics.elapsedMs / 1000) + ' seconds' : undefined],
+    ['Route policy', diagnostics.relayOnly ? 'TURN relay only' : 'Direct or relay'],
+    ['Connection', diagnostics.connection],
+    ['ICE state', diagnostics.ice],
+    ['ICE gathering', diagnostics.gathering],
+    ['Local candidate obtained', yesNo(diagnostics.localCandidate)],
+    ['Relay candidate obtained', yesNo(diagnostics.relayCandidate)],
+    ['Peer description received', yesNo(diagnostics.remoteDescription)],
+    ['DTLS encryption', diagnostics.dtls],
+    ['SCTP data transport', diagnostics.sctp],
+    ['Archive channel', diagnostics.archives],
+    ['Download progress', Number.isInteger(diagnostics.percent) ? diagnostics.percent + '%' : 'No bytes reported'],
+    ['Native ICE error codes', diagnostics.iceCodes.length ? diagnostics.iceCodes.join(', ') : 'None reported']
+  ];
+  $('notice-diagnostics').textContent = rows.map(([label, value]) => label + '  ' + available(value)).join('\n');
+}
 function log(message) {
   const list = $('events');
   list.querySelector('.empty')?.remove();
@@ -388,7 +418,7 @@ function newSession(previousDraft = null) {
   created.addEventListener('error',event => {
     if (session !== created) return;
     const message = event.detail?.message || 'Connection failed.';
-    record(proof.errors,message); notice(message); render();
+    record(proof.errors,message); notice(message,event.detail?.diagnostics); render();
   });
   created.addEventListener('input',event => {
     if (session !== created) return;

@@ -3,7 +3,7 @@ import { connect, createServer as createTCPServer } from "node:net";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { GUEST_REMOVED_MESSAGE, LOUNGE_TIMEOUT_MS, VERSION } from "./web/protocol.mjs";
+import { GUEST_REMOVED_MESSAGE, LOUNGE_TIMEOUT_MS, PEER_ERROR_CODES, VERSION } from "./web/protocol.mjs";
 
 import { resolve, join } from "node:path";
 const webDir = new URL("./web/", import.meta.url);
@@ -57,12 +57,14 @@ function peerDiagnostic(body) {
   if (typeof body.reference !== "string" || !/^[a-f0-9]{8}$/.test(body.reference) ||
       !["connected", "failed"].includes(body.outcome)) return null;
   const detail = {reference:body.reference, outcome:body.outcome};
+  if (PEER_ERROR_CODES.includes(body.code)) detail.code = body.code;
   for (const [field, states] of Object.entries(diagnosticStates)) {
     if (states.includes(body[field])) detail[field] = body[field];
   }
-  for (const field of ["localCandidate", "relayCandidate", "remoteDescription"]) {
+  for (const field of ["relayOnly", "localCandidate", "relayCandidate", "remoteDescription"]) {
     if (typeof body[field] === "boolean") detail[field] = body[field];
   }
+  if (Number.isInteger(body.elapsedMs) && body.elapsedMs >= 0 && body.elapsedMs <= 86400000) detail.elapsedMs = body.elapsedMs;
   if (Number.isInteger(body.percent) && body.percent >= 0 && body.percent <= 100) detail.percent = body.percent;
   if (Array.isArray(body.iceCodes)) {
     detail.iceCodes = body.iceCodes.slice(0, 8).filter(code => Number.isInteger(code) && code >= 300 && code <= 799);

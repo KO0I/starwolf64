@@ -257,15 +257,15 @@ export class BrowserSession extends EventTarget {
   createLink(peer) {
     clearTimeout(this.departureTimers.get(peer.peer));this.departureTimers.delete(peer.peer);
     const pc = new RTCPeerConnection({iceServers: this.iceServers, iceTransportPolicy: this.forceRelay ? 'relay' : 'all'});
-    const link = {peer: peer.peer, slot: peer.slot, pc, reference: crypto.randomUUID().slice(0, 8), control: null, stateChannel: null, state: 'connecting', hello: false, lastSeq: -1, pendingIce: [], chain: Promise.resolve(), timer: null, closed: false, abort: new AbortController()};
+    const link = {peer: peer.peer, slot: peer.slot, pc, reference: crypto.randomUUID().slice(0, 8), startedAt:performance.now(), control: null, stateChannel: null, state: 'connecting', hello: false, lastSeq: -1, pendingIce: [], chain: Promise.resolve(), timer: null, closed: false, abort: new AbortController()};
     this.links.set(link.peer, link);
-    link.timer = setTimeout(() => this.linkError(link, this.connectionFailure(link, 'Connection timed out.')), LOUNGE_TIMEOUT_MS);
+    link.timer = setTimeout(() => this.linkError(link, this.connectionFailure(link, 'Connection timed out.'), 'RTC_HANDSHAKE_TIMEOUT'), LOUNGE_TIMEOUT_MS);
     pc.onicecandidate = event => {
       if (event.candidate) {
         link.hasLocalCandidate = true;
         if (event.candidate.type === 'relay') link.hasRelayCandidate = true;
       }
-      if (!link.closed) this.sendSignal(link, {type: 'ice', candidate: event.candidate ? event.candidate.toJSON() : null}).catch(error => this.linkError(link, error.message));
+      if (!link.closed) this.sendSignal(link, {type: 'ice', candidate: event.candidate ? event.candidate.toJSON() : null}).catch(error => this.linkError(link, error.message, 'RTC_SIGNALING_FAILED'));
     };
     pc.onicecandidateerror = event => {
       const codes = link.iceErrorCodes ??= new Set();
@@ -273,8 +273,10 @@ export class BrowserSession extends EventTarget {
     };
     pc.onconnectionstatechange = () => {
       if (link.closed) return;
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') this.transportError(link, this.connectionFailure(link, this.peerFailureReason(link)));
-      else this.refresh();
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        const {reason, code} = this.describePeerFailure(link);
+        this.transportError(link, this.connectionFailure(link, reason), code);
+      } else this.refresh();
     };
     pc.ondatachannel = event => {
       if (link.closed) { event.channel.close(); return; }
@@ -285,7 +287,7 @@ export class BrowserSession extends EventTarget {
       this.attachChannel(link, pc.createDataChannel('control', {ordered: true}));
       this.attachChannel(link, pc.createDataChannel('state', {ordered: false, maxRetransmits: 0}));
       this.attachChannel(link, pc.createDataChannel('archives', {ordered:true}));
-      this.offer(link).catch(error => this.linkError(link, error.message));
+      this.offer(link).catch(error => this.linkError(link, error.message, 'RTC_SIGNALING_FAILED'));
     }
     return link;
   }
@@ -302,37 +304,49 @@ export class BrowserSession extends EventTarget {
     return stage + ' ' + reason + relay;
   }
 
-  peerFailureReason(link) {
+  describePeerFailure(link) {
     const {pc} = link;
-    const codes = [...(link.iceErrorCodes || [])];
-    if (pc.connectionState === 'closed') return 'The browser closed the peer connection.';
+    if (pc.connectionState === 'closed')
+      return {code:'RTC_CONNECTION_CLOSED', reason:'The browser closed the peer connection.'};
     if (pc.iceConnectionState === 'failed') {
-      if (link.hasLocalCandidate) return 'ICE could not establish a working route between the browsers.';
-      const reason = pc.iceGatheringState === 'gathering'
-        ? 'ICE failed while the browser was still gathering connection addresses.'
-        : 'ICE failed before finding a local route.';
-      return codes.length ? reason + ` Relay server codes: ${codes.join(', ')}.` : reason;
+      if (link.hasLocalCandidate)
+        return {code:'RTC_ICE_ROUTE_FAILED', reason:'ICE could not establish a working route between the browsers.'};
+      if (pc.iceGatheringState === 'gathering')
+        return {code:'RTC_ICE_GATHERING_FAILED', reason:'ICE failed while the browser was still gathering connection addresses.'};
+      return {code:this.forceRelay ? 'RTC_RELAY_UNAVAILABLE' : 'RTC_ICE_ROUTE_FAILED',
+        reason:'ICE failed before finding a local route.'};
     }
     if (pc.sctp?.transport?.state === 'failed')
-      return 'The secure WebRTC handshake (DTLS) failed.';
-    return 'The browser reported a WebRTC transport failure.';
+      return {code:'RTC_DTLS_FAILED', reason:'The secure WebRTC handshake (DTLS) failed.'};
+    return {code:'RTC_TRANSPORT_FAILED', reason:'The browser reported a WebRTC transport failure.'};
   }
 
-  reportPeerDiagnostic(link, outcome) {
-    if (!this.token || this.abort.signal.aborted || !link.reference) return;
+  peerDiagnostic(link, outcome, code) {
     const {pc} = link;
-    const webrtc = {
-      reference: link.reference, outcome, target: link.peer,
+    return {
+      reference: link.reference, outcome, code,
       connection: pc.connectionState, ice: pc.iceConnectionState, gathering: pc.iceGatheringState,
       dtls: pc.sctp?.transport?.state, sctp: pc.sctp?.state,
-      localCandidate: Boolean(link.hasLocalCandidate), relayCandidate: Boolean(link.hasRelayCandidate),
-      remoteDescription: Boolean(pc.remoteDescription),
+      relayOnly: this.forceRelay, localCandidate: Boolean(link.hasLocalCandidate),
+      relayCandidate: Boolean(link.hasRelayCandidate), remoteDescription: Boolean(pc.remoteDescription),
       archives: link.archives?.readyState, percent: link.archiveProgress,
+      elapsedMs: Number.isFinite(link.startedAt) ? Math.round(performance.now() - link.startedAt) : undefined,
       iceCodes: [...(link.iceErrorCodes || [])]
     };
+  }
+
+  reportPeerDiagnostic(link, diagnostics) {
+    if (!this.token || this.abort.signal.aborted || !diagnostics.reference) return;
     void this.request(`/api/rooms/${encodeURIComponent(this.room)}/peer-diagnostic`, {
-      peer: this.peer, token: this.token, ...webrtc
+      peer: this.peer, token: this.token, target:link.peer, ...diagnostics
     }, AbortSignal.timeout(5000)).catch(() => {});
+  }
+
+  peerError(link, message, code) {
+    const diagnostics = this.peerDiagnostic(link, 'failed', code);
+    this.reportPeerDiagnostic(link, diagnostics);
+    const reference = diagnostics.reference ? ' Ref ' + diagnostics.reference + '.' : '';
+    return {message: message + ' Code ' + code + '.' + reference, code, diagnostics};
   }
 
   channelFailure(link, channel, reason) {
@@ -373,7 +387,7 @@ export class BrowserSession extends EventTarget {
         await link.pc.setLocalDescription(answer);
         if (!link.closed) await this.sendSignal(link, {type: 'answer', sdp: link.pc.localDescription.sdp});
       }
-    }).catch(error => this.linkError(link, error.message));
+    }).catch(error => this.linkError(link, error.message, 'RTC_SIGNALING_FAILED'));
   }
 
   attachChannel(link, channel) {
@@ -392,7 +406,7 @@ export class BrowserSession extends EventTarget {
           this.emit('transfer', {message});
         });
       transfer.catch(error => {
-        if (!signal.aborted) this.linkError(link, error.message);
+        if (!signal.aborted) this.linkError(link, error.message, 'GAME_TRANSFER_FAILED');
       });
       return;
     }
@@ -405,8 +419,8 @@ export class BrowserSession extends EventTarget {
       if (channel === link.control) this.sendControl(link, {type: 'hello', version: VERSION});
       this.refresh();
     };
-    channel.onclose = () => { if (!link.closed) this.transportError(link, this.channelFailure(link, channel, 'closed')); };
-    channel.onerror = () => { if (!link.closed) this.transportError(link, this.channelFailure(link, channel, 'failed')); };
+    channel.onclose = () => { if (!link.closed) this.transportError(link, this.channelFailure(link, channel, 'closed'), 'RTC_CONNECTION_CLOSED'); };
+    channel.onerror = () => { if (!link.closed) this.transportError(link, this.channelFailure(link, channel, 'failed'), 'RTC_DATA_CHANNEL_FAILED'); };
     channel.onmessage = event => {
       if (link.closed) return;
       try {
@@ -651,9 +665,9 @@ export class BrowserSession extends EventTarget {
       link.state = connected ? 'connected' : 'connecting';
       if (connected) {
         clearTimeout(link.timer);
-        if (!wasConnected) this.reportPeerDiagnostic(link, 'connected');
+        if (!wasConnected) this.reportPeerDiagnostic(link, this.peerDiagnostic(link, 'connected'));
       }
-      else if (wasConnected) link.timer = setTimeout(() => this.linkError(link, this.connectionFailure(link, 'Reconnection timed out.')), LOUNGE_TIMEOUT_MS);
+      else if (wasConnected) link.timer = setTimeout(() => this.linkError(link, this.connectionFailure(link, 'Reconnection timed out.'), 'RTC_RECONNECT_TIMEOUT'), LOUNGE_TIMEOUT_MS);
     }
     const connected = [...this.links.values()].some(link => link.state === 'connected');
     if (this.role === 'host') this.phase = connected ? 'connected' : 'hosting';
@@ -685,28 +699,26 @@ export class BrowserSession extends EventTarget {
     if (closeTransport) this.closeTransport(link);
   }
 
-  transportError(link, message) {
+  transportError(link, message, code) {
     if(link.closed)return;
-    if(this.role!=='host')return this.linkError(link,message);
-    this.reportPeerDiagnostic(link, 'failed');
-    if (link.reference) message += ' Ref ' + link.reference + '.';
+    if(this.role!=='host')return this.linkError(link,message,code);
+    const detail = this.peerError(link, message, code);
     this.removeLink(link);
     this.refresh();
     const timer=setTimeout(()=>{
       this.departureTimers.delete(link.peer);
       if(this.peers.some(peer=>peer.peer===link.peer)&&!this.links.has(link.peer)) {
-        this.markPeerFailure(link.peer,message);
-        this.emit('error',{message});
+        this.markPeerFailure(link.peer,detail.message);
+        this.emit('error',detail);
         this.changed();
       }
     },this.timeoutMs);
     this.departureTimers.set(link.peer,timer);
   }
 
-  linkError(link, message) {
+  linkError(link, message, code = 'RTC_PEER_FAILED') {
     if (link.closed) return;
-    this.reportPeerDiagnostic(link, 'failed');
-    if (link.reference) message += ' Ref ' + link.reference + '.';
+    const detail = this.peerError(link, message, code);
     const retryable = this.forceRelay && !link.hello && !link.hasLocalCandidate &&
       link.pc.iceConnectionState === 'failed' && link.pc.iceGatheringState === 'gathering';
     this.removeLink(link);
@@ -715,22 +727,22 @@ export class BrowserSession extends EventTarget {
       this.phase = 'joining';
       this.peerErrorTimer = setTimeout(() => {
         this.peerErrorTimer = null;
-        this.markPeerFailure(link.peer,message);
+        this.markPeerFailure(link.peer,detail.message);
         this.gameTransferFailed = this.preparation?.phase !== 'ready';
         this.retryableRelayFailure = retryable;
-        this.fail(message);
+        this.fail(detail.message, detail);
       }, this.timeoutMs);
       this.changed();
     } else {
-      this.markPeerFailure(link.peer,message);
-      this.emit('error', {message});
+      this.markPeerFailure(link.peer,detail.message);
+      this.emit('error',detail);
       this.refresh();
     }
   }
 
-  fail(message) {
+  fail(message, detail) {
     this.error = message || 'Connection failed';
-    this.emit('error', {message: this.error});
+    this.emit('error', detail || {message: this.error});
     void this.finish('error');
   }
 

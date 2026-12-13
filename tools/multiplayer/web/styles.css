@@ -163,6 +163,7 @@ button:disabled { color: #636174; background: #9291a7; border-color: #b3b1c4; cu
 #events { margin: 18px 0 0; padding-left: 24px; max-height: 220px; overflow: auto; color: #bff7ff; font: 12px/1.8 "Courier New", monospace; overflow-wrap: anywhere; }
 #events li::marker { color: #ffe673; }
 .empty { color: #c0b8da; }
+#notice-diagnostics { white-space: pre-wrap; overflow-wrap: anywhere; }
 #notice { padding: 12px; border: 3px ridge #ffb3d9; background: #4d123c; color: #fff2a2; font: bold 14px/1.5 "Courier New", monospace; }
 footer { padding: 4px 0 0; text-align: center; color: #c7bed9; font-size: 13px; line-height: 1.5; }
 .site-ring { padding: 12px 5px; border-top: 2px ridge #9a94b3; border-bottom: 2px ridge #9a94b3; font: 12px/1.8 "Courier New", monospace; }

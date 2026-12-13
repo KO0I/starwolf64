@@ -454,7 +454,7 @@ test("authenticated peer diagnostics log only connection states and numeric erro
   const host = await f.make();
   const guest = await f.join(host, "Private player name");
   const diagnostic = (p, token = p.token) => f.request(`/api/rooms/${host.room}/peer-diagnostic`, {
-    peer:p.peer, token, target:host.peer, reference:"4cc867ba", outcome:"failed",
+    peer:p.peer, token, target:host.peer, reference:"4cc867ba", outcome:"failed", code:"RTC_ICE_GATHERING_FAILED", elapsedMs:1462, relayOnly:true,
     connection:"failed", ice:"failed", gathering:"complete", dtls:"unexpected value",
     relayCandidate:false, remoteDescription:true, iceCodes:[701, 401, "address", 65535],
     ip:"192.0.2.10", sdp:"private description", percent:0
@@ -465,7 +465,7 @@ test("authenticated peer diagnostics log only connection states and numeric erro
   assert.match(entries[0].room, /^[a-f0-9]{12}$/);
   assert.deepEqual({...entries[0], room:undefined}, {
     event:"lounge.webrtc", room:undefined, side:"guest", slot:guest.slot, targetSlot:0,
-    reference:"4cc867ba", outcome:"failed", connection:"failed", ice:"failed",
+    reference:"4cc867ba", outcome:"failed", code:"RTC_ICE_GATHERING_FAILED", elapsedMs:1462, relayOnly:true, connection:"failed", ice:"failed",
     gathering:"complete", relayCandidate:false, remoteDescription:true, percent:0, iceCodes:[701,401]
   });
   for (let i=1; i<24; i++) assert.equal((await diagnostic(guest)).status, 200);

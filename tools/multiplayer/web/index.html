@@ -40,7 +40,11 @@
       </div>
       <p class="connection-steps">Guests receive your prepared game files. If their connection or download fails, they can prepare with their own ROM.</p>
     </section>
-    <p id="notice"  role="alert" hidden></p>
+    <p id="notice" role="alert" hidden></p>
+    <details id="notice-details" hidden>
+      <summary>Connection error details</summary>
+      <pre id="notice-diagnostics"></pre>
+    </details>
     <section id="room" hidden class="room" aria-labelledby="room-title">
       <h2 id="room-title" class="panel-title">Your room</h2>
       <div class="room-heading">
