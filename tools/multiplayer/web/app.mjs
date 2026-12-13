@@ -4,6 +4,7 @@ import './setup-controls.mjs';
 import {NetworkGame} from './game.mjs';
 import {ShipPreview} from './ship-preview.mjs';
 import {BrowserSession} from './session.mjs';
+import {testRelays} from './relay-test.mjs';
 import {PILOTS, VEHICLES, HUES, STAGES, DEFAULT_MATCH, pilotById, vehicleById, hueById, crewName, campaignVehicle} from './catalog.mjs';
 
 const $ = id => document.getElementById(id);
@@ -57,7 +58,9 @@ function notice(message, diagnostics) {
     ['ICE gathering', diagnostics.gathering],
     ['Local candidate obtained', yesNo(diagnostics.localCandidate)],
     ['Relay candidate obtained', yesNo(diagnostics.relayCandidate)],
-    ['Peer description received', yesNo(diagnostics.remoteDescription)],
+    ['Peer route received', yesNo(diagnostics.remoteCandidate)],
+    ['Local offer or answer set', yesNo(diagnostics.localDescription)],
+    ['Peer offer or answer received', yesNo(diagnostics.remoteDescription)],
     ['DTLS encryption', diagnostics.dtls],
     ['SCTP data transport', diagnostics.sctp],
     ['Archive channel', diagnostics.archives],
@@ -500,6 +503,42 @@ $('match-form').addEventListener('submit',async event => {
   try { await session.configureMatch({...draftMatch}); }
   catch(error) { notice(error.message); }
   finally { matchBusy = false; render(); }
+});
+$('relay-test-link').addEventListener('click', () => { $('proof').open = true; });
+$('test-relays').addEventListener('click', async () => {
+  const button = $('test-relays'), status = $('relay-test-status'), results = $('relay-test-results');
+  button.disabled = true;
+  status.hidden = false;
+  status.textContent = 'Testing the signaling service and TURN relay ports…';
+  results.hidden = true;
+  results.replaceChildren();
+  try {
+    const response = await fetch('/api/config', {cache:'no-store', signal:AbortSignal.timeout(10000)});
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    const {iceServers} = await response.json();
+    status.textContent = 'Signaling reached. Checking whether the browser can obtain a relay address…';
+    const endpoints = await testRelays(iceServers);
+    const descriptions = {
+      allocated: 'Relay address obtained',
+      'no-address': 'Finished checking without a relay address',
+      'timed-out': 'Timed out waiting for a relay address',
+      'browser-error': 'The browser could not start the relay check'
+    };
+    for (const {port, transport, state, elapsedMs, codes} of endpoints) {
+      const item = document.createElement('li');
+      item.textContent = `Port ${port} (${transport}) · ${descriptions[state]} · ${(elapsedMs / 1000).toFixed(1)} s` +
+        (codes.length ? ' · ICE codes ' + codes.join(', ') : '');
+      results.append(item);
+    }
+    results.hidden = !endpoints.length;
+    status.textContent = endpoints.length
+      ? 'Signaling reached. The relay check runs on this device without a host or a game download.'
+      : 'Signaling reached. This server did not supply any TURN relay ports.';
+  } catch (error) {
+    status.textContent = 'Could not load the relay configuration from signaling. ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
 });
 $('send-input').addEventListener('click',() => {
   try { session.sendInput({seq:++inputSequence,stickX:.5,stickY:-.25,buttons:1,spawn:1}); log('Sent control sample #' + inputSequence + '.'); }

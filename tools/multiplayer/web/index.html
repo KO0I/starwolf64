@@ -44,6 +44,7 @@
     <details id="notice-details" hidden>
       <summary>Connection error details</summary>
       <pre id="notice-diagnostics"></pre>
+      <a id="relay-test-link" href="#proof">Test this device’s relay connection</a>
     </details>
     <section id="room" hidden class="room" aria-labelledby="room-title">
       <h2 id="room-title" class="panel-title">Your room</h2>
@@ -117,6 +118,9 @@
     </section>
     <details id="proof" class="proof"><summary>Connection diagnostics</summary>
       <h2 id="proof-title" class="panel-title">Test connection</h2>
+      <button id="test-relays" type="button">Test relay ports</button>
+      <p id="relay-test-status" role="status" aria-live="polite" hidden></p>
+      <ul id="relay-test-results" hidden></ul>
       <p>A guest sends a control sample to the host. The host sends a world snapshot back to every connected guest.</p>
       <div class="actions">
         <button id="send-input" disabled>Send control sample</button>

@@ -8,7 +8,7 @@ import { GUEST_REMOVED_MESSAGE, LOUNGE_TIMEOUT_MS, PEER_ERROR_CODES, VERSION } f
 import { resolve, join } from "node:path";
 const webDir = new URL("./web/", import.meta.url);
 const files = new Map([
-  ...["engine.mjs","game.mjs","world-protocol.mjs","setup-controls.mjs","archive-channel.mjs","radio-rain.mjs"].map(name => ["/"+name,[name,"text/javascript; charset=utf-8"]]),
+  ...["engine.mjs","game.mjs","world-protocol.mjs","setup-controls.mjs","archive-channel.mjs","radio-rain.mjs","relay-test.mjs"].map(name => ["/"+name,[name,"text/javascript; charset=utf-8"]]),
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/app.mjs", ["app.mjs", "text/javascript; charset=utf-8"]],
@@ -63,7 +63,7 @@ function peerDiagnostic(body) {
   for (const [field, states] of Object.entries(diagnosticStates)) {
     if (states.includes(body[field])) detail[field] = body[field];
   }
-  for (const field of ["relayOnly", "localCandidate", "relayCandidate", "remoteDescription"]) {
+  for (const field of ["relayOnly", "localCandidate", "relayCandidate", "remoteCandidate", "localDescription", "remoteDescription"]) {
     if (typeof body[field] === "boolean") detail[field] = body[field];
   }
   if (Number.isInteger(body.elapsedMs) && body.elapsedMs >= 0 && body.elapsedMs <= 86400000) detail.elapsedMs = body.elapsedMs;

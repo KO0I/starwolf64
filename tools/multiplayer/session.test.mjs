@@ -104,7 +104,9 @@ test('an early relay failure remains retryable after the failed connection close
   const session = new BrowserSession({baseURL:'https://example.test', forceRelay:true, timeoutMs:100});
   Object.assign(session,{role:'guest',phase:'joining'});
   const link = {peer:'1'.repeat(32), reference:'c0719864', abort:new AbortController(), iceErrorCodes:new Set([701]), pc:{
-    iceConnectionState:'failed', iceGatheringState:'gathering', close(){this.iceConnectionState = 'closed';}
+    iceConnectionState:'failed', iceGatheringState:'gathering', localDescription:{type:'answer'},
+    remoteDescription:{sdp:'v=0\r\na=candidate:1 1 UDP 123 192.0.2.42 3456 typ relay\r\n'},
+    close(){this.iceConnectionState = 'closed';}
   }};
   session.links.set(link.peer,link);
   let failure;
@@ -117,6 +119,8 @@ test('an early relay failure remains retryable after the failed connection close
   assert.match(failure.message, /Code RTC_ICE_GATHERING_FAILED\. Ref c0719864\./);
   assert.equal(failure.diagnostics.ice, 'failed');
   assert.equal(failure.diagnostics.gathering, 'gathering');
+  assert.equal(failure.diagnostics.localDescription, true);
+  assert.equal(failure.diagnostics.remoteCandidate, true);
   assert.deepEqual(failure.diagnostics.iceCodes, [701]);
   await session.close();
 });

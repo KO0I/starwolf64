@@ -328,7 +328,9 @@ export class BrowserSession extends EventTarget {
       connection: pc.connectionState, ice: pc.iceConnectionState, gathering: pc.iceGatheringState,
       dtls: pc.sctp?.transport?.state, sctp: pc.sctp?.state,
       relayOnly: this.forceRelay, localCandidate: Boolean(link.hasLocalCandidate),
-      relayCandidate: Boolean(link.hasRelayCandidate), remoteDescription: Boolean(pc.remoteDescription),
+      relayCandidate: Boolean(link.hasRelayCandidate),
+      remoteCandidate: Boolean(link.hasRemoteCandidate) || /(?:^|\r?\n)a=candidate:/.test(pc.remoteDescription?.sdp || ''),
+      localDescription: Boolean(pc.localDescription), remoteDescription: Boolean(pc.remoteDescription),
       archives: link.archives?.readyState, percent: link.archiveProgress,
       elapsedMs: Number.isFinite(link.startedAt) ? Math.round(performance.now() - link.startedAt) : undefined,
       iceCodes: [...(link.iceErrorCodes || [])]
@@ -373,6 +375,7 @@ export class BrowserSession extends EventTarget {
       if (link.closed) return;
       if (data.type === 'ice') {
         if (data.candidate === null) return;
+        link.hasRemoteCandidate = true;
         if (link.pc.remoteDescription) await link.pc.addIceCandidate(data.candidate);
         else if (link.pendingIce.length < 256) link.pendingIce.push(data.candidate);
         else throw new Error('Too many queued ICE candidates');
