@@ -1,6 +1,6 @@
 import {receivePreparedGame, servePreparedGame} from './archive-channel.mjs';
 import {WORLD_MAGIC,worldFrames,WorldReceiver} from './world-protocol.mjs';
-import {encodeMessage, decodeMessage, LOUNGE_TIMEOUT_MS, VERSION} from './protocol.mjs';
+import {encodeMessage, decodeMessage, GUEST_REMOVED_MESSAGE, LOUNGE_TIMEOUT_MS, VERSION} from './protocol.mjs';
 import {DEFAULT_MATCH, validMatch, selectionProblem, assignSelection} from './catalog.mjs';
 
 const MAX_BUFFER = 256 * 1024;
@@ -127,6 +127,11 @@ export class BrowserSession extends EventTarget {
       }, retry ? 2000 : 300);
   }
 
+  async kickGuest(target) {
+    if (this.role !== 'host' || !this.token) throw Error('Only the host can remove a guest');
+    await this.request(`/api/rooms/${encodeURIComponent(this.room)}/kick`, {peer:this.peer, token:this.token, target});
+  }
+
   async reportPrepared() {
     if (!this.token || this.abort.signal.aborted || this.preparation?.phase !== 'ready') return;
     await this.request(`/api/rooms/${encodeURIComponent(this.room)}/prepared`, {peer:this.peer, token:this.token});
@@ -160,6 +165,7 @@ export class BrowserSession extends EventTarget {
           this.markPeerFailure(this.peers.find(peer => peer.role === 'host')?.peer, error.message);
           return this.fail(error.message);
         }
+        if (error.message === GUEST_REMOVED_MESSAGE) return this.fail(error.message);
         if (error.message === 'room not found') return void this.finish('closed');
         if (error.message === 'auth failed') return this.fail('Your room membership expired. Join again with the current room code.');
         if (Date.now() - lastSuccess >= LOUNGE_TIMEOUT_MS) return this.fail('Could not reach the Lounge for ten minutes. Rejoin with the room code.');
@@ -203,7 +209,9 @@ export class BrowserSession extends EventTarget {
     });
     events.addEventListener('room-closed', event => {
       if (epoch !== this.epoch) return;
-      if (JSON.parse(event.data).reason === 'host disconnected') {
+      const {reason} = JSON.parse(event.data);
+      if (reason === 'guest removed') return this.fail(GUEST_REMOVED_MESSAGE);
+      if (reason === 'host disconnected') {
         const message = 'Host connection timed out';
         this.markPeerFailure(this.peers.find(peer => peer.role === 'host')?.peer, message);
         this.fail(message);

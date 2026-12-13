@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { LOUNGE_TIMEOUT_MS, VERSION } from "./web/protocol.mjs";
+import { GUEST_REMOVED_MESSAGE, LOUNGE_TIMEOUT_MS, VERSION } from "./web/protocol.mjs";
 
 import { resolve, join } from "node:path";
 const webDir = new URL("./web/", import.meta.url);
@@ -139,6 +139,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         room.failures.set(p.slot, {peer:p.peer, name:p.name, role:p.role, slot:p.slot, failure});
       clearTimeout(p.timer);
       clearInterval(p.heartbeat);
+      if (reason === "guest removed") event(p.stream, "room-closed", {reason});
       p.stream?.end();
       p.stream = null;
       for (const member of room.peers.values()) {
@@ -219,11 +220,11 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         if (rooms.size >= roomLimit) return json(res, 429, { error: "room limit reached" });
         let code;
         do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code) || timedOutRooms.has(code));
-        const room = { code, peers: new Map(), failures: new Map() };
+        const room = { code, peers: new Map(), failures: new Map(), removedGuests: new Map() };
         rooms.set(code, room);
         return json(res, 200, credentials(room, addPeer(room, body.name, 0, body.prepared !== false, body.polling === true)));
       }
-      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|poll|signal|leave|name|prepared|activity)$/.exec(url.pathname);
+      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|poll|signal|leave|kick|name|prepared|activity)$/.exec(url.pathname);
       if (!match) return json(res, 404, { error: "not found" });
       const room = rooms.get(match[1]);
       if (!room) {
@@ -271,7 +272,20 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         return json(res, 200, credentials(room, p));
       }
       const p = authorized(room, body.peer, body.token);
-      if (!p) return json(res, 403, { error: "auth failed" });
+      if (!p) {
+        const removed = room.removedGuests.get(body.peer);
+        if (action === "poll" && removed && removed === body.token) return json(res, 410, {error:GUEST_REMOVED_MESSAGE});
+        return json(res, 403, {error:"auth failed"});
+      }
+      if (action === "kick") {
+        if (p.role !== "host") return json(res, 403, {error:"Only the host can remove a guest"});
+        const guest = room.peers.get(body.target);
+        if (guest?.role !== "guest") return json(res, 404, {error:"Guest is no longer in the room"});
+        room.removedGuests.set(guest.peer, guest.token);
+        if (room.removedGuests.size > maxPeers) room.removedGuests.delete(room.removedGuests.keys().next().value);
+        remove(room, guest, "guest removed");
+        return json(res, 200, {ok:true});
+      }
       if (action === "poll") {
         if (!p.polling || !Number.isSafeInteger(body.ack) || body.ack < 0 || body.ack > p.lastSignal)
           return json(res, 400, { error: "invalid signal acknowledgement" });

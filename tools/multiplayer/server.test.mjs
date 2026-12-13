@@ -372,3 +372,23 @@ test("a guest failure preserves the stage reported to the host", async t => {
   const {body} = await f.request(`/api/rooms/${host.room}/poll`, {peer:host.peer, token:host.token, ack:0});
   assert.deepEqual(body.failures, [{peer:guest.peer, slot:guest.slot, role:"guest", name:"Guest", failure}]);
 });
+
+test("only the host can remove a guest, and the guest loses their room credentials", async t => {
+  const f = await fixture(t, {maxPeers:3});
+  const host = (await f.request("/api/rooms", {name:"Host", polling:true})).body;
+  const join = name => f.request(`/api/rooms/${host.room}/join`, {name, polling:true}).then(result => result.body);
+  const guest = await join("Krystal");
+  const other = await join("Wolf");
+  const kick = (sender, target) => f.request(`/api/rooms/${host.room}/kick`, {peer:sender.peer, token:sender.token, target});
+  const poll = sender => f.request(`/api/rooms/${host.room}/poll`, {peer:sender.peer, token:sender.token, ack:0});
+  assert.equal((await kick(other, guest.peer)).status, 403);
+  assert.equal((await kick({...host, token:guest.token}, guest.peer)).status, 403);
+  assert.equal((await kick(host, host.peer)).status, 404);
+  assert.equal((await kick(host, guest.peer)).status, 200);
+  assert.deepEqual((await poll(other)).body.peers.map(peer => peer.peer), [host.peer, other.peer]);
+  assert.deepEqual((await poll(host)).body.failures, []);
+  assert.deepEqual((await poll(guest)).body, {error:"The host removed you from the room."});
+  assert.equal((await poll({...guest, token:other.token})).status, 403);
+  assert.equal((await f.signal(guest, host, {type:"offer", sdp:"stale"})).status, 403);
+  assert.equal((await join("Replacement")).slot, guest.slot);
+});

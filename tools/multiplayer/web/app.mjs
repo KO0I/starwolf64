@@ -232,6 +232,22 @@ function render() {
       progress.className = 'roster-progress'; progress.max = 100; progress.hidden = true;
       text.append(name,detail);identity.append(rainCanvas,image,text,progress);item.append(identity,canvas,caption,status);$('peers').append(item);
       view={item,image,name,detail,status,canvas,caption,progress,rainCanvas,rain:new RadioRain(rainCanvas),preview:null};
+      if (state.role === 'host' && peer.role === 'guest') {
+        const button = view.removeGuest = document.createElement('button');
+        button.type = 'button';
+        button.className = 'remove-guest';
+        button.textContent = '×';
+        button.addEventListener('click', async () => {
+          const current = session;
+          button.disabled = true;
+          try { await current.kickGuest(peer.peer); }
+          catch (error) {
+            if (current === session) notice(error.message);
+            button.disabled = false;
+          }
+        });
+        item.append(button);
+      }
       if (peer.role === 'guest') {
         view.loggingIn = true;
         view.loginTimer = setTimeout(() => {
@@ -242,6 +258,10 @@ function render() {
       rosterViews.set(peer.peer,view);
     }
     view.name.textContent=peer.name+(peer.peer===state.peer?' / you':'');
+    if (view.removeGuest) {
+      view.removeGuest.hidden = !state.peers.some(member => member.peer === peer.peer);
+      view.removeGuest.setAttribute('aria-label', 'Remove ' + peer.name + ' from room');
+    }
     const member=state.setup?.members.find(member=>member.peer===peer.peer);
     const uplink = peer.role === 'host' && !peer.failure
       ? (peer.peer === state.peer ? state.uplink : peer.uplink) : null;

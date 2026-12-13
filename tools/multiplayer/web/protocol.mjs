@@ -1,6 +1,7 @@
 import {validSelection, validSetup} from './catalog.mjs';
 
 export const LOUNGE_TIMEOUT_MS = 10 * 60 * 1000;
+export const GUEST_REMOVED_MESSAGE = 'The host removed you from the room.';
 
 // Gameplay control messages. Bulk scenes use world-protocol.mjs.
 export const VERSION = 7;
