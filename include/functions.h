@@ -500,7 +500,7 @@ void Camera_UpdateOnFoot360(Player*, s32 );
 void Camera_SetStarfieldPos(f32, f32, f32, f32, f32, f32);
 void Camera_Update360(Player*, bool);
 void Camera_SetupLights(Player*);
-void Play_SpawnVsItem(ObjectId , Item*);
+void Play_SpawnVsItem(ObjectId objId, Item* item, bool isMultilock);
 void Play_Main(void);
 void Play_SpawnHitmark(f32 xPos, f32 yPos, f32 zPos);
 void Player_Shoot(Player* player);

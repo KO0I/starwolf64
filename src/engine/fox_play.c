@@ -1691,6 +1691,8 @@ void Player_CheckItemCollect(Player* player) {
 
         if ((item->obj.status == OBJ_ACTIVE) &&
             ((player->state == PLAYERSTATE_ACTIVE) || (player->state == PLAYERSTATE_U_TURN)) && (item->timer_4A == 0) &&
+            (!gVersusMode || !item->isMultilock ||
+             (!item->collected && Multilock_CanUpgrade(player->num))) &&
             Player_CheckHitboxCollision(player, item->info.hitbox, &sp6C, item->obj.pos.x, item->obj.pos.y,
                                         item->obj.pos.z, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f)) {
             item->collected = true;
@@ -3372,7 +3374,7 @@ bool Player_CanLockOn(s32 playerNum) {
     s32 i;
 
     if (Multilock_IsEnabled(playerNum)) {
-        return Multilock_CanLockOn();
+        return Multilock_CanLockOn(playerNum);
     }
 
     for (i = 0, actor = &gActors[0]; i < ARRAY_COUNT(gActors); i++, actor++) {
@@ -3395,6 +3397,7 @@ bool Player_CanLockOn(s32 playerNum) {
 
 bool Player_UpdateLockOn(Player* player) {
     bool hasBombTarget;
+    bool multilock = Multilock_IsEnabled(player->num);
     s32 i;
 
     bool rapidFire = CVarGetInteger("gRapidFire", 0) == 1;
@@ -3408,8 +3411,7 @@ bool Player_UpdateLockOn(Player* player) {
     } else {
         charging = (gInputHold->button & A_BUTTON);
     }
-    if (Multilock_IsEnabled(player->num) && (gInputPress->button & B_BUTTON) &&
-        (Multilock_GetTargets(NULL) != 0)) {
+    if (multilock && (gInputPress->button & B_BUTTON) && (Multilock_GetTargets(player->num, NULL) != 0)) {
         bool fired = false;
         CALL_CANCELLABLE_EVENT(PlayerActionPreBombEvent, player) {
             fired = Multilock_FireBomb(player);
@@ -3431,7 +3433,7 @@ bool Player_UpdateLockOn(Player* player) {
               (player->state == PLAYERSTATE_ACTIVE)) &&
             ((gGameFrameCount % 4) == 0) && Player_CanLockOn(player->num)) {
             if ((gChargeTimers[player->num] > 20) ||
-                (Multilock_IsEnabled(player->num) && (Multilock_GetTargets(NULL) != 0) &&
+                (multilock && (Multilock_GetTargets(player->num, NULL) != 0) &&
                  !(gInputPress->button & (CVarGetInteger("gLtoCharge", 0) == 1 ? L_TRIG : A_BUTTON)))) {
                 for (i = 0; i < 13; i++) { // bug? should be 11
                     if (gPlayerShots[i].obj.status == SHOT_FREE) {
@@ -3453,7 +3455,7 @@ bool Player_UpdateLockOn(Player* player) {
     }
 
     if (gInputPress->button & (CVarGetInteger("gLtoCharge", 0) == 1 ? L_TRIG : A_BUTTON)) {
-        if (Multilock_IsEnabled(player->num) && (Multilock_GetTargets(NULL) != 0)) {
+        if (multilock && (Multilock_GetTargets(player->num, NULL) != 0)) {
             bool fired = false;
             CALL_CANCELLABLE_EVENT(PlayerActionPreShootChargedEvent, player) {
                 fired = Multilock_FireVolley(player);
@@ -3498,7 +3500,7 @@ bool Player_UpdateLockOn(Player* player) {
                     } else {
                         Player_SetupTankShot(player, &gPlayerShots[14 - player->num], PLAYERSHOT_LOCK_ON, 70.0f);
                     }
-                    if (Multilock_IsEnabled(player->num)) {
+                    if (multilock) {
                         Multilock_AssignShot(&gPlayerShots[14 - player->num], NULL);
                     }
                     Object_PlayerSfx(player->sfxSource, NA_SE_LOCK_ON_LASER, player->num);
@@ -5922,7 +5924,7 @@ void Play_dummy_800B41E0(Player* player) {
 void Player_Down(Player* player) {
     if (Player_IsCampaignCompanion(player)) { Player_DownCompanion(player); return; }
     if (Coop_Down(player)) return;
-    if (player->num == 0) {
+    if (!gVersusMode && (player->num == 0)) {
         Multilock_Reset();
     }
     player->state = PLAYERSTATE_DOWN;
@@ -6269,7 +6271,7 @@ void Player_Update(Player* player) {
             break;
 
         case PLAYERSTATE_DOWN:
-            if (player->num == 0) {
+            if (!gVersusMode && (player->num == 0)) {
                 Multilock_Reset();
             }
             Cutscene_PlayerDown(player);
@@ -7142,6 +7144,25 @@ void Camera_SetupLights(Player* player) {
     gLight2z = dest.z;
 }
 
+static void Play_UpdateVsItems(void) {
+    gVsItemSpawnTimer++;
+    if ((gVsItemSpawnTimer == 200) && (gLaserStrength[0] == LASERS_SINGLE) &&
+        (gLaserStrength[1] == LASERS_SINGLE) && (gLaserStrength[2] == LASERS_SINGLE) &&
+        (gLaserStrength[3] == LASERS_SINGLE)) {
+        Play_SpawnVsItem(OBJ_ITEM_LASERS, &gItems[0], false);
+    }
+    if ((gVsItemSpawnTimer == 400) && (gBombCount[0] == 0) && (gBombCount[1] == 0) && (gBombCount[2] == 0) &&
+        (gBombCount[3] == 0)) {
+        Play_SpawnVsItem(OBJ_ITEM_BOMB, &gItems[1], false);
+    }
+    if (gVsItemSpawnTimer == 450) {
+        Play_SpawnVsItem(OBJ_ITEM_BOMB, &gItems[2], true);
+    }
+    if (gVsItemSpawnTimer == 500) {
+        gVsItemSpawnTimer = 0;
+    }
+}
+
 void Play_UpdateLevel(void) {
     s32 cycleMask = 0;
     s32 sp40;
@@ -7158,19 +7179,7 @@ void Play_UpdateLevel(void) {
 
         case LEVEL_VERSUS:
             func_versus_800C26C8();
-            gVsItemSpawnTimer++;
-            if ((gVsItemSpawnTimer == 200) && (gLaserStrength[0] == LASERS_SINGLE) &&
-                (gLaserStrength[1] == LASERS_SINGLE) && (gLaserStrength[2] == LASERS_SINGLE) &&
-                (gLaserStrength[3] == LASERS_SINGLE)) {
-                Play_SpawnVsItem(OBJ_ITEM_LASERS, &gItems[0]);
-            }
-            if ((gVsItemSpawnTimer == 400) && (gBombCount[0] == 0) && (gBombCount[1] == 0) && (gBombCount[2] == 0) &&
-                (gBombCount[3] == 0)) {
-                Play_SpawnVsItem(OBJ_ITEM_BOMB, &gItems[1]);
-            }
-            if (gVsItemSpawnTimer == 500) {
-                gVsItemSpawnTimer = 0;
-            }
+            Play_UpdateVsItems();
             break;
 
         case LEVEL_VENOM_2:
@@ -7400,7 +7409,7 @@ void Play_Update(void) {
 
 u8 sVsItemSpawnIndex = -1;
 
-void Play_SpawnVsItem(ObjectId objId, Item* item) {
+void Play_SpawnVsItem(ObjectId objId, Item* item, bool isMultilock) {
     u8 spawnIndex = (u8) RAND_FLOAT(5.0f);
 
     if (sVsItemSpawnIndex == spawnIndex) {
@@ -7423,6 +7432,7 @@ void Play_SpawnVsItem(ObjectId objId, Item* item) {
                 item->obj.pos.z = gScenery360[spawnIndex].obj.pos.z;
             }
             item->obj.id = objId;
+            item->isMultilock = isMultilock;
             CALL_CANCELLABLE_EVENT(ItemDropEvent, item) {
                 Object_SetInfo(&item->info, item->obj.id);
             }
