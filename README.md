@@ -61,7 +61,7 @@ Your ROM needs to be in .z64 format. If it's in .n64 format, use the following t
 
 # Configuration
 
-On the campaign map, press **L + R** together to open level select. The Main Game sound confirms it. Use D-pad left or right to change mission, up or down to choose a route, and **A** to launch. **B** returns to the planned course. Choosing a destination without a direct path from the previous mission starts a fresh route there.
+On the campaign map, press **L + D-pad Right** together to open level select (**E + H** on the default keyboard). On a standard browser gamepad, use **Back/Select + D-pad Right**. The Main Game sound confirms it. Use D-pad left or right to change mission, up or down to choose a route, and **A** to launch. **B** returns to the planned course. Choosing a destination without a direct path from the previous mission starts a fresh route there.
 
 ### Default keyboard configuration
 | N64 | A | B | Z | Start | Analog stick | C buttons | D-Pad |
