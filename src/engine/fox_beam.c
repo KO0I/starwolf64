@@ -1839,7 +1839,8 @@ bool PlayerShot_FindLockTarget(PlayerShot* shot) {
     }
     if (gVersusMode) {
         for (i = 0, player = gPlayer; i < gCamCount; i++, player++) {
-            if ((player->state == PLAYERSTATE_ACTIVE) && !player->somersault && (player->form != FORM_ON_FOOT) &&
+            if (!gPlayerInactive[i] && (player->state == PLAYERSTATE_ACTIVE) && !player->somersault &&
+                (player->form != FORM_ON_FOOT) &&
                 (i != shot->sourceId) && (gVsLockOnTimers[i][shot->sourceId] == 0) &&
                 PlayerShot_LockTargetWithinRange(shot,(Vec3f){player->pos.x,player->pos.y,player->trueZpos},
                                                 lockRange,sixDof)) {

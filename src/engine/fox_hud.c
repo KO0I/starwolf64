@@ -3168,9 +3168,13 @@ s32 sVsBombCountFlashTimer[4] = { 0, 0, 0, 0 };
 f32 D_800D21A0 = 255.0f;
 f32 D_800D21A4 = 0.0f;
 
+#include "charge_shot_hud.inc"
+
 void HUD_VS_BombCount_Draw(void) {
     s32 bombIconXpos[] = { 146, 165, 146, 165 };
     s32 bombIconYpos[] = { 94, 94, 137, 137 };
+    s32 multilockIconXpos[] = { 121, 207, 121, 207 };
+    s32 extraLocks = Multilock_GetCapacity(gPlayerNum) - 1;
 
     if (gBombCount[gPlayerNum] != sVsSavedBombCount[gPlayerNum]) {
         sVsSavedBombCount[gPlayerNum] = gBombCount[gPlayerNum];
@@ -3201,6 +3205,10 @@ void HUD_VS_BombCount_Draw(void) {
         }
         gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, D_800D21A4);
         HUD_VS_BombIcon_Draw(bombIconXpos[gPlayerNum], bombIconYpos[gPlayerNum], 1.0f, 1.0f);
+    }
+    if (extraLocks > 0) {
+        RCP_SetupDL(&gMasterDisp, SETUPDL_78_OPTIONAL);
+        HUD_DrawChargeShotIconsAt(multilockIconXpos[gPlayerNum], bombIconYpos[gPlayerNum], extraLocks, 255);
     }
 }
 
@@ -3706,8 +3714,6 @@ void HUD_BombCounter_Draw(f32 x, f32 y) {
 void HUD_VS_Radar(void) {
     HUD_Radar();
 }
-
-#include "charge_shot_hud.inc"
 
 void HUD_SinglePlayer(void) {
     if(Net_Enabled()) D_hud_80161708=255;
