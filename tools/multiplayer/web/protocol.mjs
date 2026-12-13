@@ -1,5 +1,7 @@
 import {validSelection, validSetup} from './catalog.mjs';
 
+export const LOUNGE_TIMEOUT_MS = 10 * 60 * 1000;
+
 // Gameplay control messages. Bulk scenes use world-protocol.mjs.
 export const VERSION = 7;
 export const MAX_FRAME = 65536;

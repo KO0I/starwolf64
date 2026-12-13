@@ -1,12 +1,11 @@
 import {archiveNames, validateArchives} from '../../shared/files.mjs';
+import {LOUNGE_TIMEOUT_MS} from './protocol.mjs';
 
 const CHUNK_SIZE = 16 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
 const MAX_BUFFERED = 256 * 1024;
 const ACK_WINDOW = 128 * 1024;
 const MAX_QUEUED = 2 * 1024 * 1024;
-const IDLE_MS = 90000;
-const VERIFY_MS = 300000;
 const fingerprintPattern = /^[0-9a-f]{64}$/;
 const cancelled = () => Object.assign(new Error('Game transfer cancelled.'), {name: 'AbortError'});
 
@@ -40,11 +39,11 @@ function inbox(channel, signal) {
       if (failed) throw failed;
       if (queue.length) { const item = queue.shift(); queued -= item.size; control(item.data); throw Error('Unexpected game transfer message.'); }
     },
-    next(timeout = IDLE_MS) {
+    next(message = 'Game transfer stalled for ten minutes.') {
       if (failed) return Promise.reject(failed);
       if (queue.length) { const item = queue.shift(); queued -= item.size; return Promise.resolve(item.data); }
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { pending = null; fail(Error('Game transfer timed out.')); reject(failed); }, timeout);
+        const timer = setTimeout(() => { pending = null; fail(Error(message)); reject(failed); }, LOUNGE_TIMEOUT_MS);
         pending = {resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); }};
       });
     },
@@ -75,7 +74,7 @@ function abortable(promise, signal) {
     Promise.resolve(promise).then(value => { cleanup(); resolve(value); }, error => { cleanup(); reject(error); });
   });
 }
-function waitFor(channel, event, box, signal, timeout = IDLE_MS) {
+function waitFor(channel, event, box, signal, timeout = LOUNGE_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     let timer;
     const cleanup = () => { clearTimeout(timer); channel.removeEventListener(event, success); channel.removeEventListener('close', closed); channel.removeEventListener('error', closed); signal?.removeEventListener('abort', abort); };
@@ -135,7 +134,7 @@ export async function servePreparedGame(channel, preparation, signal) {
     const archives = archiveNames.map(name => preparation.archives.find(a => a.name === name));
     if (archives.some(a => a.bytes.length > MAX_ARCHIVE)) throw Error('The prepared game files are too large to share.');
     await openChannel(channel, box, signal);
-    const hello = control(await box.next());
+    const hello = control(await box.next('The guest did not start receiving game files within ten minutes.'));
     if (hello.type !== 'hello' || typeof hello.ready !== 'boolean') throw Error('Invalid game transfer request.');
     checkFingerprint(hello.fingerprint);
     if (hello.fingerprint !== fingerprint) throw Error('The players have different game versions. Reload both pages and try again.');
@@ -160,7 +159,7 @@ export async function servePreparedGame(channel, preparation, signal) {
       }
       send(channel, {type: 'end'});
     }
-    const done = control(await box.next(VERIFY_MS));
+    const done = control(await box.next('Guest verification of the game files timed out.'));
     if (done.type !== 'done') throw Error('Invalid game transfer confirmation.');
   } catch (error) { reportError(channel, error); throw error; }
   finally { box.dispose(); }
@@ -176,7 +175,7 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
     const ready = prepared(preparation) && preparation.fingerprint === fingerprint;
     await openChannel(channel, box, signal);
     send(channel, {type: 'hello', fingerprint, ready, windowed: true});
-    const start = control(await box.next());
+    const start = control(await box.next('The host did not start sending game files within ten minutes.'));
     if (start.type === 'skip') {
       if (!ready) throw Error('The host skipped game files that are needed.');
       send(channel, {type: 'done'});

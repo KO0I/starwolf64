@@ -182,7 +182,7 @@ function render() {
   const live = connections.filter(connection => connection.state === 'connected').length;
   const active = !['idle','closed','error'].includes(state.phase);
   $('room').hidden = !state.room || !active;
-  $('preparation-panel').hidden = !active || !state.room || state.role !== 'host';
+  $('preparation-panel').hidden = !active || !state.room || state.role !== 'host' || preparation.phase === 'ready';
   if (state.role === 'host' && preparation.phase !== 'ready')
     session.reportActivity(preparation.phase === 'preparing' ? 'hacking' : 'logging-in', preparation.percent ?? null);
   const confirmed = state.setup?.members.some(member => member.peer === state.peer && member.selection);
@@ -202,6 +202,7 @@ function render() {
     state.phase === 'closed' ? 'Room connection ended. You can create or join another room.' :
     state.phase === 'error' ? (state.error || 'The connection stopped. Try another room.') :
     !state.room ? 'Connecting to the room…' :
+    state.role === 'host' && preparation.phase === 'preparing' ? 'Preparing the game for your guests…' :
     state.role === 'host' && preparation.phase !== 'ready' ? 'Share the code and choose your game file below.' :
     state.role === 'guest' && preparation.phase !== 'ready' ?
       (transferMessage || (state.peers.some(p => p.role === 'host' && p.prepared) ? 'Connecting to receive the host’s game…' : 'Waiting for the host to prepare the game…')) :
@@ -210,9 +211,10 @@ function render() {
   $('host').disabled = active; $('join').disabled = active; $('leave').disabled = !active;
   $('send-input').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'guest' || live === 0;
   $('send-state').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'host' || live === 0;
-  const present=new Set(state.peers.map(peer=>peer.peer));
+  const roster = [...state.peers, ...state.failures];
+  const present=new Set(roster.map(peer=>peer.peer));
   for(const [peer,view]of rosterViews)if(!present.has(peer)){view.preview?.destroy();view.rain?.destroy();view.item.remove();rosterViews.delete(peer);}
-  for(const peer of state.peers){
+  for(const peer of roster){
     let view=rosterViews.get(peer.peer);
     if(!view){
       const item=document.createElement('li'),identity=document.createElement('div'),image=document.createElement('img'),text=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('small'),status=document.createElement('span'),canvas=document.createElement('canvas'),caption=document.createElement('figcaption'),rainCanvas=document.createElement('canvas');
@@ -224,7 +226,7 @@ function render() {
       view={item,image,name,detail,status,canvas,caption,progress,rainCanvas,rain:new RadioRain(rainCanvas),preview:null};rosterViews.set(peer.peer,view);
     }
     view.name.textContent=peer.name+(peer.peer===state.peer?' / you':'');
-    const member=state.setup?.members.find(member=>member.peer===peer.peer),selected=member?.selection;
+    const member=state.setup?.members.find(member=>member.peer===peer.peer),selected=!peer.failure && member?.selection;
     const hue=hueById(selected?.hue??member?.hue??0);
     const hasPortrait=preparation.phase==='ready' && Boolean(selected&&preparation.presentation?.portraits?.[selected.pilot]);
     const hasShip=preparation.phase==='ready' && Boolean(selected&&preparation.presentation?.meshes?.[selected.vehicle]);
@@ -251,15 +253,15 @@ function render() {
       if(hasShip){view.preview??=new ShipPreview(view.canvas,view.caption);view.preview.select(selected.vehicle,vehicleById(selected.vehicle).name,hue.color);}
     }else{
       view.image.hidden=true;view.image.removeAttribute('src');
-      const label = activity === 'ready' ? 'Choosing a pilot' : activity === 'hacking' ? 'Hacking' :
-        activity === 'synchronizing' ? 'Synchronizing' : 'Logging in';
+      const label = peer.failure || (activity === 'ready' ? 'Choosing a pilot' : activity === 'hacking' ? 'Hacking' :
+        activity === 'synchronizing' ? 'Synchronizing' : 'Logging in');
       view.detail.textContent = (activity === 'hacking' || activity === 'synchronizing') && Number.isInteger(percent)
         ? label + ' ' + percent + '%' : label;
       view.item.style.setProperty('--pilot-hue',hue.color);
     }
     if(!hasShip){view.preview?.destroy();view.preview=null;}
     const connection=connections.find(item=>item.peer===peer.peer);
-    view.status.textContent=peer.role==='host'?'Host':connection?.state||'Guest';
+    view.status.textContent=peer.failure ? 'Disconnected' : peer.role==='host'?'Host':connection?.state||'Guest';
 
   }
   const availability=window.STARWOLF_GAME?.launchAvailability(state.setup);
@@ -368,7 +370,7 @@ const reportPrepared = () => {
 };
 preparation.addEventListener('ready',reportPrepared);
 preparation.addEventListener('statechange',preparationChanged);
-const unmountPreparation=mountPreparation($('local-preparation'));
+const unmountPreparation=mountPreparation($('local-preparation'), {hideControlsAfterExtraction:true});
 function dispose(){
   if(disposed)return;
   disposed=true;

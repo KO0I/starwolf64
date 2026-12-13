@@ -133,7 +133,7 @@ test('a slowly draining sender can take longer than the idle timeout', async t =
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(server.bufferedAmount > server.bufferedAmountLowThreshold);
   server.bufferedAmount -= 16 * 1024;
-  t.mock.timers.tick(90000);
+  t.mock.timers.tick(10 * 60 * 1000);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(sent, ['files']);
   congested = false;
@@ -167,4 +167,50 @@ test('the host waits for the receiver to acknowledge each advertised window', as
   }
   await transfer;
   assert.ok(ack >= source.archives[0].bytes.length);
+});
+
+test('successful transfer stages each start a new ten-minute window', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const [server, client] = pair(), controller = new AbortController();
+  t.after(() => controller.abort());
+  const loading = Promise.withResolvers();
+  const verifying = Promise.withResolvers();
+  const verificationStarted = Promise.withResolvers();
+  const target = guest({
+    init: () => loading.promise,
+    async accept(input) {
+      verificationStarted.resolve();
+      await verifying.promise;
+      this.received = input;
+    }
+  });
+  let hostFinished = false;
+  const sending = servePreparedGame(server, host(), controller.signal);
+  sending.then(() => { hostFinished = true; }, () => { hostFinished = true; });
+  const receiving = receivePreparedGame(client, target, controller.signal);
+  const complete = Promise.all([sending, receiving]);
+  complete.catch(() => {});
+  await new Promise(resolve => setImmediate(resolve));
+
+  t.mock.timers.tick(9 * 60 * 1000);
+  assert.equal(hostFinished, false);
+  loading.resolve();
+  await Promise.race([verificationStarted.promise, complete]);
+  await new Promise(resolve => setImmediate(resolve));
+
+  t.mock.timers.tick(9 * 60 * 1000);
+  assert.equal(hostFinished, false);
+  verifying.resolve();
+  await complete;
+  assert.equal(target.received.length, 3);
+});
+
+test('a stalled game transfer reports the wait stage', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const [server] = pair();
+  const sending = servePreparedGame(server, host());
+  const rejected = assert.rejects(sending, /guest did not start receiving game files within ten minutes/);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(10 * 60 * 1000);
+  await rejected;
 });

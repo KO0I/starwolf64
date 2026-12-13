@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { VERSION } from "./web/protocol.mjs";
+import { LOUNGE_TIMEOUT_MS, VERSION } from "./web/protocol.mjs";
 
 import { resolve, join } from "node:path";
 const webDir = new URL("./web/", import.meta.url);
@@ -111,11 +111,12 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
     stream.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
     if (stream.writableLength > MAX_PENDING_BYTES) stream.destroy();
   };
+  const rosterState = room => ({ peers: publicPeers(room), failures: [...room.failures.values()] });
   const roster = room => {
-    const peers = publicPeers(room);
-    for (const p of room.peers.values()) event(p.stream, "roster", { peers });
+    const snapshot = rosterState(room);
+    for (const p of room.peers.values()) event(p.stream, "roster", snapshot);
   };
-  function remove(room, p, reason) {
+  function remove(room, p, reason, failure = "Lounge connection timed out") {
     if (rooms.get(room.code) !== room || room.peers.get(p.peer) !== p) return;
     if (p.role === "host") {
       rooms.delete(room.code);
@@ -129,6 +130,9 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       room.peers.clear();
     } else {
       room.peers.delete(p.peer);
+      if (reason === "guest disconnected") {
+        room.failures.set(p.slot, {peer:p.peer, name:p.name, role:p.role, slot:p.slot, failure});
+      }
       clearTimeout(p.timer);
       clearInterval(p.heartbeat);
       p.stream?.end();
@@ -142,13 +146,14 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   }
   function scheduleRemoval(room, p) {
     clearTimeout(p.timer);
-    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? Math.max(graceMs, 90000) : graceMs);
+    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? Math.max(graceMs, LOUNGE_TIMEOUT_MS) : graceMs);
     p.timer.unref();
   }
   function addPeer(room, name, slot, prepared, polling) {
     let peer;
     do peer = randomBytes(16).toString("hex"); while (room.peers.has(peer));
     const p = { peer, prepared, activity: prepared ? "ready" : "logging-in", percent: null, polling, lastSignal: 0, token: randomBytes(32).toString("hex"), name, slot, role: slot === 0 ? "host" : "guest", stream: null, timer: null, heartbeat: null, pending: [], pendingBytes: 0 };
+    room.failures.delete(slot);
     room.peers.set(peer, p);
     scheduleRemoval(room, p);
     return p;
@@ -204,7 +209,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         if (rooms.size >= roomLimit) return json(res, 429, { error: "room limit reached" });
         let code;
         do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code));
-        const room = { code, peers: new Map() };
+        const room = { code, peers: new Map(), failures: new Map() };
         rooms.set(code, room);
         return json(res, 200, credentials(room, addPeer(room, body.name, 0, body.prepared !== false, body.polling === true)));
       }
@@ -224,7 +229,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         previous?.end();
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", "x-accel-buffering": "no" });
         res.flushHeaders();
-        event(res, "roster", { peers: publicPeers(room) });
+        event(res, "roster", rosterState(room));
         for (const item of p.pending) event(res, "signal", { from: item.from, data: item.data });
         p.pending = [];
         p.pendingBytes = 0;
@@ -260,12 +265,14 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         while (p.pending.length && p.pending[0].id <= body.ack)
           p.pendingBytes -= p.pending.shift().bytes;
         return json(res, 200, {
-          peers: publicPeers(room),
+          ...rosterState(room),
           signals: p.pending.map(({id, from, data}) => ({id, from, data}))
         });
       }
       if (action === "leave") {
-        remove(room, p, "host left");
+        const failure = typeof body.failure === "string" ? body.failure.trim().slice(0, 200) : "";
+        const reason = body.failed === true && p.role === "guest" ? "guest disconnected" : p.role + " left";
+        remove(room, p, reason, failure || "Connection failed");
         return json(res, 200, { ok: true });
       }
       if (action === "activity") {

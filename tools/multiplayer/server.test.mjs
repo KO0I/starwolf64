@@ -343,3 +343,30 @@ test('polling keeps signals until the receiving browser acknowledges them', asyn
   assert.deepEqual((await poll(0)).body.signals, first.body.signals);
   assert.deepEqual((await poll(first.body.signals[0].id)).body.signals, []);
 });
+
+test("the roster distinguishes an explicit leave from a timeout", async t => {
+  const f = await fixture(t, {graceMs: 250});
+  const host = (await f.request("/api/rooms", {name: "Host", polling: true})).body;
+  const poll = () => f.request(`/api/rooms/${host.room}/poll`, {peer: host.peer, token: host.token, ack: 0});
+  const leaver = await f.join(host, "Leaver");
+  await f.leave(leaver);
+  assert.deepEqual((await poll()).body.failures, []);
+  const guest = await f.join(host, "Wingmate");
+  await delay(350);
+  const {peers, failures} = (await poll()).body;
+  assert.deepEqual(peers.map(p => p.name), ["Host"]);
+  assert.deepEqual(failures, [{peer: guest.peer, slot: guest.slot, role: "guest", name: "Wingmate", failure: "Lounge connection timed out"}]);
+  await f.join(host, "Replacement");
+  const replacement = (await poll()).body;
+  assert.deepEqual(replacement.failures, []);
+});
+
+test("a guest failure preserves the stage reported to the host", async t => {
+  const f = await fixture(t);
+  const host = (await f.request("/api/rooms", {name:"Host", polling:true})).body;
+  const guest = (await f.request(`/api/rooms/${host.room}/join`, {name:"Guest", polling:true})).body;
+  const failure = "Guest verification of the game files timed out.";
+  await f.request(`/api/rooms/${host.room}/leave`, {peer:guest.peer, token:guest.token, failed:true, failure});
+  const {body} = await f.request(`/api/rooms/${host.room}/poll`, {peer:host.peer, token:host.token, ack:0});
+  assert.deepEqual(body.failures, [{peer:guest.peer, slot:guest.slot, role:"guest", name:"Guest", failure}]);
+});

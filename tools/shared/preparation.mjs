@@ -126,9 +126,11 @@ let inherited;
 if(typeof window!=='undefined')try{if(window.parent!==window)inherited=window.parent.STARWOLF_PREPARATION_SERVICE;}catch{}
 export const preparation=inherited||new Preparation();
 if(typeof window!=='undefined')window.STARWOLF_PREPARATION_SERVICE=preparation;
-export function mountPreparation(container){
+export function mountPreparation(container, {hideControlsAfterExtraction = false} = {}) {
   container.innerHTML='<div class="byorom-controls"><label>Choose ROM <input data-byorom-rom type="file" accept=".z64,.v64,.n64,.zip"></label><small>Supports .z64, .v64, .n64, or a ZIP containing one ROM. Your ROM is never uploaded.</small><label>Open a prepared game <input data-byorom-import type="file" accept=".zip,application/zip"></label><label><input data-byorom-remember type="checkbox"> Remember this game on this device</label><button type="button" data-byorom-forget>Delete remembered game</button><p data-byorom-status role="status" aria-live="polite"></p><div data-byorom-progress hidden><progress max="100" aria-label="Base game assets extracted"></progress> <span data-byorom-percent></span> <span data-byorom-elapsed></span></div><p data-byorom-error role="alert" hidden></p><div data-byorom-downloads><button type="button" data-download="game">Download game</button> <button type="button" data-download="archives">Download archives</button> <button type="button" data-download="sf64.o2r">Download sf64.o2r</button> <button type="button" data-download="starship.o2r">Download starship.o2r</button> <button type="button" data-download="wolfen.o2r">Download wolfen.o2r</button></div></div>';
   const rom=container.querySelector('[data-byorom-rom]'),importer=container.querySelector('[data-byorom-import]'),remember=container.querySelector('[data-byorom-remember]'),forget=container.querySelector('[data-byorom-forget]'),status=container.querySelector('[data-byorom-status]'),error=container.querySelector('[data-byorom-error]');
+  const controls = [rom.labels[0], rom.labels[0].nextElementSibling, importer.labels[0],
+    remember.labels[0], forget, container.querySelector('[data-byorom-downloads]')];
   const progress = container.querySelector('[data-byorom-progress]');
   const bar = progress.querySelector('progress');
   const percent = progress.querySelector('[data-byorom-percent]');
@@ -142,6 +144,10 @@ export function mountPreparation(container){
     const preparing = preparation.phase === 'preparing';
     const busy = preparation.phase === 'loading' || preparing;
     rom.disabled = importer.disabled = remember.disabled = forget.disabled = busy;
+    if (hideControlsAfterExtraction) {
+      const hide = preparing && preparation.percent === 100;
+      for (const control of controls) control.hidden = hide;
+    }
     remember.checked = preparation.remember;
     if (status.textContent !== preparation.message) status.textContent = preparation.message;
     error.textContent = preparation.error;
