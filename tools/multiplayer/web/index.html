@@ -38,7 +38,7 @@
         <input id="code" placeholder="Room code" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false">
         <button id="join">Join room</button>
       </div>
-      <p class="connection-steps">Anyone with your room code can receive your prepared game files. Guests enter the code and choose a pilot once the transfer finishes.</p>
+      <p class="connection-steps">Guests receive your prepared game files. If their connection or download fails, they can prepare with their own ROM.</p>
     </section>
     <p id="notice"  role="alert" hidden></p>
     <section id="room" hidden class="room" aria-labelledby="room-title">
@@ -50,7 +50,13 @@
       <p id="status" role="status" aria-live="polite">Create a room, or enter a friend's code.</p>
       <ul id="peers" aria-label="Players"></ul>
     </section>
-    <section id="preparation-panel" hidden><h2 class="panel-title">Prepare the host game</h2><div id="local-preparation"></div></section>
+    <button id="prepare-own-game" type="button" aria-controls="preparation-panel" hidden>Use my own ROM</button>
+    <section id="preparation-panel" aria-labelledby="preparation-title" hidden>
+      <h2 id="preparation-title" class="panel-title">Prepare the host game</h2>
+      <p id="guest-preparation-note" hidden>Prepare the game on this device, then rejoin this room automatically.</p>
+      <div id="local-preparation"></div>
+      <button id="cancel-own-game" type="button" hidden>Retry host download instead</button>
+    </section>
     <div id="selection-screen">
     <section id="match-panel" aria-labelledby="match-title" hidden>
       <h2 id="match-title" class="panel-title">MISSION SELECT</h2>

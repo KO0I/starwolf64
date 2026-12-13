@@ -110,10 +110,10 @@ export class Preparation extends EventTarget{
     signal?.throwIfAborted();
     const next=await presentationURLs(await derivePresentation(archives));
     if(signal?.aborted){revoke(next);signal.throwIfAborted();}
-    revoke(this.presentation);this.presentation=next;this.archives=archives;this.cachedArchives=archives;this.fingerprint=this.manifest.buildFingerprint;
     let warning='';
     if(remember && this.remember)try{await persistPrepared(this.manifest,archives);}catch{warning='Could not save the game on this device.';}
-    signal?.throwIfAborted();
+    if(signal?.aborted){revoke(next);signal.throwIfAborted();}
+    revoke(this.presentation);this.presentation=next;this.archives=archives;this.cachedArchives=archives;this.fingerprint=this.manifest.buildFingerprint;
     this.state('ready','Your game is ready.',warning);this.dispatchEvent(new Event('ready'));
   }
   warmup(){

@@ -98,3 +98,21 @@ test('peer failures distinguish route checks from encryption setup', () => {
   link.pc.iceConnectionState = 'connected';
   assert.match(session.peerFailureReason(link), /handshake \(DTLS\) failed/);
 });
+
+test('local preparation is offered only after a guest peer fails before the game is ready', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  for (const phase of ['selecting', 'ready']) {
+    const session = new BrowserSession({baseURL:'https://example.test', preparation:{phase}, timeoutMs:100});
+    const peer = {peer:'1'.repeat(32), role:'host', slot:0};
+    Object.assign(session,{role:'guest',phase:'joining',peers:[peer]});
+    const link = {peer:peer.peer, slot:0, abort:new AbortController(), pc:{close(){}}};
+    session.links.set(peer.peer,link);
+    assert.equal(session.state.gameTransferFailed, false);
+    session.linkError(link, 'WebRTC stopped during the connection');
+    assert.equal(session.state.gameTransferFailed, false);
+    t.mock.timers.tick(101);
+    assert.equal(session.state.phase, 'error');
+    assert.equal(session.state.gameTransferFailed, phase === 'selecting');
+    await session.close();
+  }
+});

@@ -24,6 +24,7 @@ export class BrowserSession extends EventTarget {
     this.uplinks = new Map();
     this.links = new Map();
     this.error = null;
+    this.gameTransferFailed = false;
     this.epoch = 0;
     this.abort = new AbortController();
     this.events = null;
@@ -44,7 +45,7 @@ export class BrowserSession extends EventTarget {
       failures: [...this.peerFailures.values()],
       uplink: this.uplinks.size ? [...this.uplinks.values()].reduce((total, sample) =>
         total + (performance.now() - sample.at < 3000 ? sample.rate : 0), 0) : null,
-      error: this.error, setup: this.setup ? structuredClone(this.setup) : null
+      error: this.error, gameTransferFailed: this.gameTransferFailed, setup: this.setup ? structuredClone(this.setup) : null
     };
   }
 
@@ -711,6 +712,7 @@ export class BrowserSession extends EventTarget {
       this.peerErrorTimer = setTimeout(() => {
         this.peerErrorTimer = null;
         this.markPeerFailure(link.peer,message);
+        this.gameTransferFailed = this.preparation?.phase !== 'ready';
         this.fail(message);
       }, this.timeoutMs);
       this.changed();
@@ -729,7 +731,11 @@ export class BrowserSession extends EventTarget {
 
   async close() { await this.finish('closed'); }
 
-  async finish(phase) {
+  finish(phase) {
+    return this.finishing ??= this.leaveRoom(phase);
+  }
+
+  async leaveRoom(phase) {
     if (this.phase === 'closed' || this.phase === 'error') return;
     const room = this.room, peer = this.peer, token = this.token;
     ++this.epoch;

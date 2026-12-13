@@ -174,7 +174,7 @@ function renderSelection(state,active) {
   $('save-match').disabled = matchBusy || loadoutLocked;
   syncPresence();
 }
-let unmountHostPreparation;
+let unmountPreparation, guestPreparationRoom;
 function render() {
   if(disposed)return;
   const state = session.state;
@@ -189,12 +189,20 @@ function render() {
   $('room').hidden = !inRoom && !state.failures.length;
   $('room').querySelector('.room-heading').hidden = !inRoom;
   $('room').dataset.role = state.role || '';
-  $('preparation-panel').hidden = !hosting || preparation.phase === 'ready';
-  if (hosting && !unmountHostPreparation) {
-    unmountHostPreparation = mountPreparation($('local-preparation'), {singlePicker:true, hideControlsAfterExtraction:true});
-  } else if (!hosting && unmountHostPreparation) {
-    unmountHostPreparation();
-    unmountHostPreparation = undefined;
+  const preparingOwnGame = Boolean(guestPreparationRoom);
+  const needsFiles = preparation.phase !== 'ready';
+  const mountLocalPreparation = hosting || preparingOwnGame;
+  $('prepare-own-game').hidden = !needsFiles || preparingOwnGame || !state.gameTransferFailed;
+  $('preparation-panel').hidden = !needsFiles || !mountLocalPreparation;
+  $('preparation-title').textContent = hosting ? 'Prepare the host game' : 'Prepare your own copy';
+  $('guest-preparation-note').hidden = !preparingOwnGame;
+  $('cancel-own-game').hidden = !preparingOwnGame;
+  $('cancel-own-game').disabled = preparation.phase === 'preparing';
+  if (mountLocalPreparation && !unmountPreparation) {
+    unmountPreparation = mountPreparation($('local-preparation'), {singlePicker:true, hideControlsAfterExtraction:true});
+  } else if (!mountLocalPreparation && unmountPreparation) {
+    unmountPreparation();
+    unmountPreparation = undefined;
     $('local-preparation').replaceChildren();
   }
   if (state.role === 'host' && preparation.phase !== 'ready')
@@ -218,7 +226,7 @@ function render() {
       (transferMessage || waitingForGame) :
     state.role === 'host' ? 'Hosting / ' + live + ' guest connection' + (live === 1 ? '' : 's') + ' open' :
     live ? 'Connected to host' : 'Connecting to host…';
-  $('host').disabled = active; $('join').disabled = active; $('leave').disabled = !active;
+  $('host').disabled = active || preparingOwnGame; $('join').disabled = active || preparingOwnGame; $('leave').disabled = !active;
   $('send-input').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'guest' || live === 0;
   $('send-state').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'host' || live === 0;
   const failed = new Map(state.failures.map(peer => [peer.peer, peer]));
@@ -378,6 +386,22 @@ async function connect(role) {
     else await session.join($('code').value.trim().toUpperCase(),$('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
   } catch(error) { notice(error.message); }
 }
+$('prepare-own-game').addEventListener('click', () => {
+  const {room, gameTransferFailed} = session.state;
+  if (!room || !gameTransferFailed || guestPreparationRoom || preparation.phase === 'ready') return;
+  guestPreparationRoom = room;
+  render();
+  $('local-preparation').querySelector('[data-byorom-rom]')?.focus();
+});
+
+function finishGuestPreparation() {
+  if (!guestPreparationRoom || disposed) return;
+  $('code').value = guestPreparationRoom;
+  guestPreparationRoom = undefined;
+  void connect('guest');
+}
+
+$('cancel-own-game').addEventListener('click', finishGuestPreparation);
 $('host').addEventListener('click',() => connect('host'));
 $('join').addEventListener('click',() => connect('guest'));
 $('code').addEventListener('keydown', event => {
@@ -425,6 +449,7 @@ $('send-state').addEventListener('click',() => {
 newSession();
 const preparationChanged=()=>{syncPresence();render();};
 const reportPrepared = () => {
+  if (guestPreparationRoom) { finishGuestPreparation(); return; }
   const current = session;
   current.reportPrepared().catch(error => { if (current === session && !current.abort.signal.aborted) notice(error.message); });
 };
@@ -436,7 +461,7 @@ function dispose(){
   disposed=true;
   preparation.removeEventListener('ready',reportPrepared);
   preparation.removeEventListener('statechange',preparationChanged);
-  unmountHostPreparation?.();
+  unmountPreparation?.();
   shipPreview.destroy();
   for(const view of rosterViews.values()){clearTimeout(view.loginTimer);view.preview?.destroy();view.rain.destroy();}
   rosterViews.clear();
