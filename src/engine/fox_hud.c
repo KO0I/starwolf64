@@ -58,6 +58,8 @@ f32 sGoldRingsFwork[20];
 s32 D_80161900[20];
 
 #include "global.h"
+#include "aquas_encounters.h"
+#include "aquas_photo.h"
 #include "finale.h"
 #include "venom_mission.h"
 
@@ -3482,6 +3484,18 @@ void HUD_BombCounter_Draw(f32 x, f32 y) {
 
     x = OTRGetDimensionFromRightEdgeOverride(x);
 
+    if (gCurrentLevel == LEVEL_AQUAS && !gVersusMode && Campaign_IsReverse()) {
+        if (AquasPhoto_Active()) {
+            f32 exposure = AquasPhoto_Exposure();
+            RCP_SetupDL(&gMasterDisp, SETUPDL_76);
+            gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 222 + (s32) (33 * exposure),
+                            112 + (s32) (143 * exposure), D_hud_80161708);
+            Graphics_DisplaySmallText(x, y + 1, 0.75f, 0.8f, exposure > 0.0f ? "EXPOSING" : "HOLD AIM");
+            Graphics_DisplaySmallText(x, y + 9, 0.75f, 0.8f, "B: PHOTO");
+        }
+        return;
+    }
+
     // Max bombs
     if (gBombCount[gPlayerNum] > 9) {
         gBombCount[gPlayerNum] = 9;
@@ -5868,6 +5882,7 @@ void Aquas_CsLevelComplete(Player* player) {
     Vec3f dest;
     s32 shield;
 
+    if (AquasPhoto_Complete(player)) return;
     camera = &gActors[0];
 
     switch (player->csState) {

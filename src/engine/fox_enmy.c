@@ -1,4 +1,5 @@
 #include "global.h"
+#include "aquas_encounters.h"
 #include "venom_mission.h"
 #include "bolse_station.h"
 #include "finale.h"
@@ -2833,6 +2834,8 @@ void Item_Move(Item* this) {
 
 void Actor_Update(Actor* this) {
     s32 i;
+
+    if (gCurrentLevel == LEVEL_AQUAS) AquasPhoto_UpdateTemper(this);
 
     if (this->timer_0BC != 0) {
         this->timer_0BC--;

@@ -6,6 +6,8 @@
 
 #include "global.h"
 #include "campaign.h"
+#include "aquas_photo.h"
+#include "aquas_encounters.h"
 #include "assets/ast_blue_marine.h"
 #include "assets/ast_aquas.h"
 #include "port/hooks/Events.h"
@@ -300,6 +302,8 @@ PosRot* D_i3_801C27C0;
 PosRot D_i3_801C27C8[4 * 50];
 Vtx D_i3_801C3A88[2][2][28];
 
+#include "aquas_encounters.inc"
+
 void Aquas_801A8E30(void) {
     s32 i;
     f32 spA8[17];
@@ -326,6 +330,7 @@ void Aquas_801A8E30(void) {
 }
 
 void Aquas_801A92EC(AqJellyfish* this, f32 xUnk, f32 yUnk, f32 zUnk, s32 index, s32 mode) {
+    if (!AquasPhoto_CanAttack(this)) return;
     gTexturedLines[index].mode = mode;
     gTexturedLines[index].xyScale = 10.0f;
     gTexturedLines[index].posAA.x = this->obj.pos.x;
@@ -427,6 +432,8 @@ void Aquas_801A9728(AqSculpin* this, f32 radius, f32 scale, s32 spread) {
     }
 }
 
+#include "aquas_photo.inc"
+
 void Aquas_InitLevel(void) {
     s32 i;
     f32* var_v0;
@@ -435,6 +442,7 @@ void Aquas_InitLevel(void) {
     s32* var_v0_2;
     s32* var_v0_3;
 
+    AquasPhoto_Reset();
     gTeamShields[TEAM_ID_FALCO] = gTeamShields[TEAM_ID_SLIPPY] = gTeamShields[TEAM_ID_PEPPY] = 255;
 
     for (i = 0; i < ARRAY_COUNT(D_i3_801C4190); i++) {
@@ -1269,6 +1277,11 @@ void Aquas_BlueMarineShoot(Player* player) {
     Vec3f sp68;
     Vec3f sp5C;
     Actor* actor;
+
+    if (AquasPhoto_Active()) {
+        AquasPhoto_Update(player);
+        return;
+    }
 
     if ((gPlayerShots[D_i3_801C4190[5] - 1].obj.status == SHOT_FREE) && (D_i3_801C4190[5] != 0)) {
         D_i3_801C41B8[21] = D_i3_801C41B8[22] = D_i3_801C41B8[23] = 0.0f;
@@ -2260,7 +2273,7 @@ void Aquas_Actor257_Update(Actor257* this) {
 
     switch (this->state) {
         case 0:
-            if (gBosses[0].state >= 10) {
+            if (gBosses[0].state >= 10 && !AquasPhoto_Survey()) {
                 this->timer_0BC = D_i3_801BFBB0[this->iwork[0]] + RAND_FLOAT(20.0f);
                 this->health = 90;
                 this->state++;
@@ -2597,7 +2610,7 @@ void Aquas_AqBacoon_Init(AqBacoon* this) {
 
     this->health = 150;
 
-    for (i = 0, actor = &gActors[0]; i < 2; actor++) {
+    for (i = 0, actor = &gActors[0]; i < 2 && actor < gActors + ARRAY_COUNT(gActors); actor++) {
         if (actor->obj.status == OBJ_FREE) {
             Actor_Initialize(actor);
             actor->obj.status = OBJ_INIT;
@@ -2675,11 +2688,21 @@ void Aquas_AqBacoon_Update(AqBacoon* this) {
     f32 var_fs1;
 
     gBossFrameCount++;
+    if (AquasPhoto_Survey()) {
+        this->dmgType = DMG_NONE;
+        if (this->state >= 10) {
+            AquasPhoto_FinishExposure();
+            // Bacoon holds its shell open for the photograph.
+            gShowBossHealth = false;
+            Math_SmoothStepToF(&D_i3_801C4308[10], -28.0f, 0.1f, 0.4f, 0.0f);
+            return;
+        }
+    }
 
     switch (this->state) {
         case 0:
             if (this->swork[AQ_SWK_21] == 0) {
-                for (i2 = 0, actor = &gActors[0]; i2 < 3; actor++) {
+                for (i2 = 0, actor = &gActors[0]; i2 < 3 && actor < gActors + ARRAY_COUNT(gActors); actor++) {
                     if (actor->obj.status == OBJ_FREE) {
                         Actor_Initialize(actor);
                         actor->obj.status = OBJ_INIT;
@@ -2979,7 +3002,7 @@ void Aquas_AqBacoon_Update(AqBacoon* this) {
 
                 AUDIO_PLAY_SFX(NA_SE_EN_SHELL_CLOSE, this->sfxSource, 4);
 
-                if (this->state < 14) {
+                if (this->state < 14 && !AquasPhoto_Survey()) {
                     for (i3 = 0, actor = &gActors[0]; i3 < ARRAY_COUNT(gActors); i3++, actor++) {
                         if ((actor->obj.id == OBJ_ACTOR_AQ_GAROA) && (actor->obj.status == OBJ_ACTIVE)) {
                             actor->iwork[0] = 1;
@@ -4788,7 +4811,7 @@ void Aquas_AqGaroa_Update(AqGaroa* this) {
             break;
 
         case 3:
-            if (this->timer_0BE == 0) {
+            if (this->timer_0BE == 0 && AquasPhoto_CanAttack(this)) {
                 for (i = 0; i < 2; i++) {
                     this->iwork[2 + i] = func_effect_80081B24(this->vwork[20 + i].x, this->vwork[20 + i].y,
                                                               this->vwork[20 + i].z, 0.1f) +
@@ -5190,7 +5213,7 @@ void Aquas_AqSquid_Update(AqSquid* this) {
                 }
             }
 
-            if ((this->animFrame > 36) && (i != 0) && (fabsf(gPlayer[0].trueZpos - this->obj.pos.z) > 1000.0f)) {
+            if (AquasPhoto_CanAttack(this) && (this->animFrame > 36) && (i != 0) && (fabsf(gPlayer[0].trueZpos - this->obj.pos.z) > 1000.0f)) {
                 spfA4 = gPlayer[0].pos.x + RAND_FLOAT_CENTERED(200.0f) - this->vwork[26].x;
                 spA0 = gPlayer[0].pos.y + RAND_FLOAT_CENTERED(200.0f) - this->vwork[26].y;
                 spf9C = gPlayer[0].trueZpos + RAND_FLOAT_CENTERED(200.0f) - this->vwork[26].z;
@@ -5242,6 +5265,7 @@ void Aquas_AqSquid_Update(AqSquid* this) {
                                           this->vwork[11].y + RAND_FLOAT_CENTERED(50.0f),
                                           this->vwork[11].z + RAND_FLOAT_CENTERED(100.0f), 2.0f, 0);
                     Matrix_MultVec3fNoTranslate(gCalcMatrix, &spDC, &spD0);
+                    if (!AquasPhoto_CanAttack(this)) break;
                     func_effect_8007F04C(OBJ_EFFECT_ENEMY_LASER_1, this->vwork[26].x + spD0.x,
                                          this->vwork[26].y + spD0.y, this->vwork[26].z + spD0.z, this->vwork[27].x,
                                          this->fwork[2], this->vwork[27].z, 0.0f, 0.0f, 0.0f, spD0.x, spD0.y, spD0.z,
@@ -5842,7 +5866,7 @@ void Aquas_AqJellyfish_Update(AqJellyfish* this) {
                 }
             }
 
-            if (((gGameFrameCount % 8) == 0)) {
+            if ((gGameFrameCount % 8) == 0 && AquasPhoto_CanAttack(this)) {
                 Effect_SpawnTimedSfxAtPos(&sp70->obj.pos, NA_SE_EN_WT_SPARK_BEAM);
             }
 
@@ -5876,7 +5900,7 @@ void Aquas_AqJellyfish_Update(AqJellyfish* this) {
                     sp6C->timer_0C6 = this->timer_0C6;
                 }
             }
-            if (((gGameFrameCount % 4) == 0)) {
+            if ((gGameFrameCount % 4) == 0 && AquasPhoto_CanAttack(this)) {
                 Effect_SpawnTimedSfxAtPos(&sp6C->obj.pos, NA_SE_EN_WT_SPARK_BEAM);
             }
 
@@ -5912,7 +5936,7 @@ void Aquas_AqJellyfish_Update(AqJellyfish* this) {
                 }
             }
 
-            if (((gGameFrameCount % 16) == 0)) {
+            if ((gGameFrameCount % 16) == 0 && AquasPhoto_CanAttack(this)) {
                 Effect_SpawnTimedSfxAtPos(&sp70->obj.pos, NA_SE_EN_WT_SPARK_BEAM);
             }
 
@@ -6725,7 +6749,9 @@ void Aquas_AqOyster_Update(AqOyster* this) {
                     sp58 = Math_RadToDeg(Math_Atan2F(sp68, sp60));
                     sp5C = Math_RadToDeg(-Math_Atan2F(sp64, sqrtf(SQ(sp68) + SQ(sp60))));
 
-                    Aquas_801BE274(this, sp58, sp5C);
+                    if (AquasPhoto_CanAttack(this)) {
+                        Aquas_801BE274(this, sp58, sp5C);
+                    }
 
                     if (this->timer_0BC == 0) {
                         this->timer_0BC = 40.0f + RAND_FLOAT(30.0f);

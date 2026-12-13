@@ -7,6 +7,7 @@
 #include "campaign.h"
 #include "prevent_bss_reordering.h"
 #include "global.h"
+#include "aquas_encounters.h"
 #include "finale.h"
 #include "crew_roster.h"
 #include "bolse_station.h"
@@ -591,7 +592,7 @@ s32 sRadioCheckMouthFlag;
 
 void Radio_Draw(void) {
     if (Campaign_IsReverse()) {
-        if (ReverseTitania_DrawRadio()) return;
+        if (ReverseTitania_DrawRadio() || AquasPhoto_DrawExchange()) return;
     }
     s32 idx;
     RadioCharacterId radioCharId;
