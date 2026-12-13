@@ -3,7 +3,7 @@ import struct
 
 from build_wolfen import TABLE, manifest, mio0
 from comptool import calculate_crcs
-from landmaster_jets import VERSUS_SPRITE, green_sprite, patch_jet_colors
+from landmaster_jets import VERSUS_SPRITE, legacy_green_sprite, patch_jet_colors, pink_sprite
 from starwolf_insignia import starwolf_insignia
 
 # Only the hull, hatches and turret plates are painted. The two models have
@@ -108,7 +108,7 @@ def native_resources(read):
         fit_versus_insignia_uvs(vertices, 68, before, after, '<')
         assets[path] = bytes(vertices)
     for path, recolor in ((f'ast_landmaster/{LIFE_PALETTE}', red_life_palette),
-                          (f'ast_versus/{VERSUS_SPRITE}', green_sprite)):
+                          (f'ast_versus/{VERSUS_SPRITE}', pink_sprite)):
         original = read(path)
         assets[path] = original[:80] + recolor(original[80:])
     return assets
@@ -175,14 +175,15 @@ def patch_rom(rom, source, *, hull_only=False):
                 name, recolor = LIFE_PALETTE, red_life_palette
                 size = 2 * int(fields[name]['colors'])
             else:
-                name, recolor = VERSUS_SPRITE, green_sprite
+                name, recolor = VERSUS_SPRITE, pink_sprite
                 size = 2 * int(fields[name]['width']) * int(fields[name]['height'])
             offset = int(fields[name]['offset'], 16) & 0xFFFFFF
             end = offset + size
             original = stock[offset:end]
             updated = recolor(original)
             if data[offset:end] != updated:
-                if data[offset:end] != original:
+                allowed = (original, legacy_green_sprite(original)) if name == VERSUS_SPRITE else (original,)
+                if data[offset:end] not in allowed:
                     raise ValueError(f'Unexpected Landmaster asset at {stem}/{name}')
                 data[offset:end] = updated
                 changed = True

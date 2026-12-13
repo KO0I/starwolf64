@@ -194,6 +194,8 @@ def main():
             changes.append(dict(name=name,rom_offset=offset,original=original))
         from landmaster_assets import patch_rom as patch_landmaster_assets
         rom = patch_landmaster_assets(rom, base)
+        from blue_marine_assets import patch_rom as patch_blue_marine_assets
+        rom = patch_blue_marine_assets(rom, base)
         from landmaster_lasers_rom import patch_landmaster_lasers
         rom = patch_landmaster_lasers(rom)
         from intro_cards_rom import patch as patch_intro_cards

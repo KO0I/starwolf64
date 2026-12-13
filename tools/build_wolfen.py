@@ -625,6 +625,8 @@ class Builder:
         build_lod(self, crc64)
         from landmaster_assets import install as install_landmaster
         install_landmaster(self)
+        from blue_marine_assets import install as install_blue_marine
+        install_blue_marine(self)
         from wolfen_icons import replace_icons
         replace_icons(self)
         from medusa import install_medusa

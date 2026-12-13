@@ -401,7 +401,7 @@ void Display_LandmasterThrusters(Player* player) {
         gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 150);
     } else {
         gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 192);
-        gDPSetEnvColor(gMasterDisp++, 0, 255, 0, 192);
+        gDPSetEnvColor(gMasterDisp++, 255, 80, 192, 192);
         RCP_SetupDL(&gMasterDisp, SETUPDL_67);
     }
 

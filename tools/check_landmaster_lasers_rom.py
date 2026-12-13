@@ -123,7 +123,7 @@ for versus in (0, 1):
         assert [read(matrices + i * 64 + 24, 'h')[0] for i in range(right + left)] == (
             ([20] if right else []) + ([-20] if left else []))
         if not versus:
-            assert (0xFB000000, 0x00FF00C0) in commands
+            assert (0xFB000000, 0xFF50C0C0) in commands
         else:
             assert (0xFA000000, 0xFFFFFF96) in commands
-    print(f'PASS {"Versus" if versus else "Story"} pink boost, individual green left and right lift jets and both together')
+    print(f'PASS {"Versus" if versus else "Story"} pink boost and lift jets, tested one at a time and together')

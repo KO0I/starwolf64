@@ -56,6 +56,7 @@ def browser_roster(root, rom):
 
 def prepare_original_cartridge(root, target, source, report):
     """Install the same default crew in the standalone build and in site downloads."""
+    from blue_marine_assets import patch_rom as patch_blue_marine_assets
     from landmaster_assets import patch_rom as patch_landmaster_assets
     from landmaster_lasers_rom import patch_landmaster_lasers
     from medusa import patch_effects as patch_medusa_effects, patch_faction_mark
@@ -68,6 +69,7 @@ def prepare_original_cartridge(root, target, source, report):
     target = patch_wolfen_exhaust(target)
     patch_cartridge_dialogue_names(target)
     target = patch_landmaster_assets(target, source)
+    target = patch_blue_marine_assets(target, source)
     patch_rear_crest(target, source)
     patch_faction_mark(target)
     patch_medusa_effects(target)
@@ -81,6 +83,7 @@ def prepare_original_cartridge(root, target, source, report):
 
 def files(root, original_rom=None, reverse_rom=None):
     sys.path.insert(0, str(root / 'tools'))
+    from blue_marine_assets import patch_rom as patch_blue_marine_assets
     from landmaster_assets import patch_rom as patch_landmaster_assets
     from medusa import patch_effects as patch_medusa_effects, patch_faction_mark
     from rom_patch import create_patch
@@ -129,6 +132,7 @@ def files(root, original_rom=None, reverse_rom=None):
             target = patch_wolfen_exhaust(target)
             patch_cartridge_dialogue_names(target)
             target = patch_landmaster_assets(target, source)
+            target = patch_blue_marine_assets(target, source)
             patch_rear_crest(target, source)
             patch_faction_mark(target)
             patch_medusa_effects(target)
@@ -150,6 +154,10 @@ def files(root, original_rom=None, reverse_rom=None):
                 else:
                     raise ValueError('Unknown cartridge crew role order')
                 from rom_roster_models import refresh_vitzy_models
+                from landmaster_jets import refresh_prepared_jets
+                from vehicle_accents_rom import ACCENT_ROM
+                refresh_prepared_jets(target, source)
+                target = patch_blue_marine_assets(target, source, limit=ACCENT_ROM)
                 target = patch_wolfen_exhaust(target)
                 refresh_vitzy_models(target, slots, browser_roster(root, source), source)
             else:
