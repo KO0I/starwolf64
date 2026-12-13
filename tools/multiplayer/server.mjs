@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { VERSION } from "./web/protocol.mjs";
+import { LOUNGE_TIMEOUT_MS, VERSION } from "./web/protocol.mjs";
 
 import { resolve, join } from "node:path";
 const webDir = new URL("./web/", import.meta.url);
@@ -58,7 +58,7 @@ function validSignal(data) {
     (c.sdpMLineIndex == null || (Number.isInteger(c.sdpMLineIndex) && c.sdpMLineIndex >= 0)) &&
     (c.usernameFragment == null || typeof c.usernameFragment === "string");
 }
-export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, allowedOrigins = [], siteDir = null } = {}) {
+export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, allowedOrigins = [], siteDir = null, turn = null } = {}) {
   if (!Number.isInteger(roomLimit) || roomLimit < 1 || !Number.isInteger(maxPeers) || maxPeers < 1 || maxPeers > 8 || !Number.isFinite(graceMs) || graceMs < 0 || !Array.isArray(iceServers) || !Array.isArray(allowedOrigins)) throw new TypeError("invalid signaling configuration");
 
   const siteFiles = (async () => {
@@ -104,21 +104,27 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   })();
   siteFiles.catch(() => {});
   const rooms = new Map();
+  const timedOutRooms = new Set();
   let closing = false;
-  const publicPeers = room => [...room.peers.values()].map(({ peer, slot, role, name, prepared, activity, percent }) => ({ peer, slot, role, name, prepared, activity, percent }));
+  const publicPeers = room => [...room.peers.values()].map(({ peer, slot, role, name, prepared, activity, percent, uplink }) => ({ peer, slot, role, name, prepared, activity, percent, uplink }));
   const event = (stream, type, data) => {
     if (!stream || stream.destroyed || stream.writableEnded) return;
     stream.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
     if (stream.writableLength > MAX_PENDING_BYTES) stream.destroy();
   };
+  const rosterState = room => ({peers: publicPeers(room), failures: [...room.failures.values()]});
   const roster = room => {
-    const peers = publicPeers(room);
-    for (const p of room.peers.values()) event(p.stream, "roster", { peers });
+    const snapshot = rosterState(room);
+    for (const p of room.peers.values()) event(p.stream, "roster", snapshot);
   };
-  function remove(room, p, reason) {
+  function remove(room, p, reason, failure = "Lounge connection timed out") {
     if (rooms.get(room.code) !== room || room.peers.get(p.peer) !== p) return;
     if (p.role === "host") {
       rooms.delete(room.code);
+      if (reason === "host disconnected") {
+        timedOutRooms.add(room.code);
+        if (timedOutRooms.size > roomLimit) timedOutRooms.delete(timedOutRooms.values().next().value);
+      }
       for (const member of room.peers.values()) {
         clearTimeout(member.timer);
         clearInterval(member.heartbeat);
@@ -129,6 +135,8 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       room.peers.clear();
     } else {
       room.peers.delete(p.peer);
+      if (reason === "guest disconnected")
+        room.failures.set(p.slot, {peer:p.peer, name:p.name, role:p.role, slot:p.slot, failure});
       clearTimeout(p.timer);
       clearInterval(p.heartbeat);
       p.stream?.end();
@@ -142,13 +150,14 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   }
   function scheduleRemoval(room, p) {
     clearTimeout(p.timer);
-    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? Math.max(graceMs, 90000) : graceMs);
+    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? Math.max(graceMs, LOUNGE_TIMEOUT_MS) : graceMs);
     p.timer.unref();
   }
   function addPeer(room, name, slot, prepared, polling) {
     let peer;
     do peer = randomBytes(16).toString("hex"); while (room.peers.has(peer));
     const p = { peer, prepared, activity: prepared ? "ready" : "logging-in", percent: null, polling, lastSignal: 0, token: randomBytes(32).toString("hex"), name, slot, role: slot === 0 ? "host" : "guest", stream: null, timer: null, heartbeat: null, pending: [], pendingBytes: 0 };
+    room.failures.delete(slot);
     room.peers.set(peer, p);
     scheduleRemoval(room, p);
     return p;
@@ -183,7 +192,13 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       if (req.method === 'GET' && url.pathname === '/api/game')
         return json(res,200,{available:false,reason:'Bring your own ROM to prepare the game in this browser.'});
       if (req.method === "POST" && !allowedOrigin(req)) return json(res, 403, { error: "origin denied" });
-      if (req.method === "GET" && url.pathname === "/api/config") return json(res, 200, { protocol: VERSION, iceServers });
+      if (req.method === "GET" && url.pathname === "/api/config") {
+        if (!turn) return json(res, 200, {protocol: VERSION, iceServers});
+        const username = Math.floor(Date.now() / 1000 + 86400) + ":" + randomBytes(12).toString("hex");
+        const credential = createHmac("sha1", turn.secret).update(username).digest("base64");
+        return json(res, 200, {protocol: VERSION, iceTransportPolicy: "relay",
+          iceServers: [...iceServers, {urls: turn.urls, username, credential}]});
+      }
       if (req.method === 'GET' && siteDir && !publicPath.startsWith('/api/')) {
         const entry = (await siteFiles).get(publicPath);
         if (!entry) return json(res,404,{error:'not found'});
@@ -203,15 +218,19 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         if (typeof body.name !== "string" || !body.name.trim() || body.name.length > 32) return json(res, 400, { error: "invalid name" });
         if (rooms.size >= roomLimit) return json(res, 429, { error: "room limit reached" });
         let code;
-        do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code));
-        const room = { code, peers: new Map() };
+        do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code) || timedOutRooms.has(code));
+        const room = { code, peers: new Map(), failures: new Map() };
         rooms.set(code, room);
         return json(res, 200, credentials(room, addPeer(room, body.name, 0, body.prepared !== false, body.polling === true)));
       }
       const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|poll|signal|leave|name|prepared|activity)$/.exec(url.pathname);
       if (!match) return json(res, 404, { error: "not found" });
       const room = rooms.get(match[1]);
-      if (!room) return json(res, 404, { error: "room not found" });
+      if (!room) {
+        if (["poll", "events"].includes(match[2]) && timedOutRooms.has(match[1]))
+          return json(res, 410, {error: "Host connection timed out"});
+        return json(res, 404, {error: "room not found"});
+      }
       const action = match[2];
       if (req.method === "GET" && action === "events") {
         const p = authorized(room, url.searchParams.get("peer"), url.searchParams.get("token"));
@@ -224,7 +243,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         previous?.end();
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", "x-accel-buffering": "no" });
         res.flushHeaders();
-        event(res, "roster", { peers: publicPeers(room) });
+        event(res, "roster", rosterState(room));
         for (const item of p.pending) event(res, "signal", { from: item.from, data: item.data });
         p.pending = [];
         p.pendingBytes = 0;
@@ -257,15 +276,22 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         if (!p.polling || !Number.isSafeInteger(body.ack) || body.ack < 0 || body.ack > p.lastSignal)
           return json(res, 400, { error: "invalid signal acknowledgement" });
         scheduleRemoval(room, p);
+        if (p.role === "host" && (body.uplink === null ||
+            (Number.isSafeInteger(body.uplink) && body.uplink >= 0 && body.uplink <= 1000000000)) &&
+            p.uplink !== body.uplink) {
+          p.uplink = body.uplink;
+          roster(room);
+        }
         while (p.pending.length && p.pending[0].id <= body.ack)
           p.pendingBytes -= p.pending.shift().bytes;
         return json(res, 200, {
-          peers: publicPeers(room),
+          ...rosterState(room),
           signals: p.pending.map(({id, from, data}) => ({id, from, data}))
         });
       }
       if (action === "leave") {
-        remove(room, p, "host left");
+        const failure = typeof body.failure === "string" ? body.failure.trim().slice(0, 200) : "";
+        remove(room, p, body.failed === true ? (p.role + " disconnected") : (p.role + " left"), failure || "Connection failed");
         return json(res, 200, { ok: true });
       }
       if (action === "activity") {
@@ -345,7 +371,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       else throw new Error(`unknown or incomplete argument: ${arg}`);
     }
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("invalid port");
-    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir });
+    let turn = null;
+    const secretFile = process.env.LOUNGE_TURN_SECRET_FILE;
+    const turnUrl = process.env.LOUNGE_TURN_URL;
+    if (secretFile || turnUrl) {
+      if (!secretFile || !turnUrl || !/^turns?:[^\s]+$/.test(turnUrl)) throw Error("Invalid Lounge TURN configuration");
+      const secret = (await readFile(secretFile, "utf8")).trim();
+      if (!secret) throw Error("Empty Lounge TURN secret");
+      turn = {secret, urls: [turnUrl]};
+    }
+    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn });
     await prepare();
     server.listen(port, host, () => console.log(`READY http://${host.includes(":") ? `[${host}]` : host}:${server.address().port}/`));
   } catch (err) { console.error(err.message); process.exitCode = 1; }

@@ -84,7 +84,7 @@ export class NetworkGame extends EventTarget {
       this.status(error.message);
       this.emit('error', {message: error.message});
       this.close();
-      if (this.running) void this.session.close();
+      if (this.running) void this.session.finish('error');
     }
   }
   prepare() {

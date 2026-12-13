@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readZip,zipStored} from './zip.mjs';
+import {readZip,zipStored,canonicalZip} from './zip.mjs';
+import {verifyArchive} from './archive-verification.mjs';
 import {Preparation,archiveDigest} from './preparation.mjs';
 import {sha256,archiveNames} from './files.mjs';
 const enc=new TextEncoder();
@@ -29,6 +30,37 @@ test('resource digest ignores ZIP packaging and matches the builder canonical fo
   const unicode=await archive([['🐺','wolf'],['é','accent'],['a','ascii']]);
   const expected=execFileSync('python3',['-c',"import hashlib,json\nr=[['a','ascii'],['é','accent'],['🐺','wolf']]\nr=[[n,hashlib.sha256(v.encode()).hexdigest()] for n,v in r]\nprint(hashlib.sha256(json.dumps(r,separators=(',',':')).encode()).hexdigest())"],{encoding:'utf8'}).trim();
   assert.equal(await archiveDigest(unicode),expected);
+});
+test('canonical archives keep compressed contents and ignore timestamps and ordering',async()=>{
+  const a=await canonicalZip(compressed),b=compressed.slice();
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  let offset=centralOffset(b);
+  for(let i=0;i<2;i++){
+    const local=v.getUint32(offset+42,true);v.setUint32(offset+12,0x12345678,true);v.setUint32(local+10,0x12345678,true);
+    offset+=46+v.getUint16(offset+28,true)+v.getUint16(offset+30,true)+v.getUint16(offset+32,true);
+  }
+  assert.deepEqual(await canonicalZip(b),a);
+  assert.deepEqual(await canonicalZip(a),a);
+  assert.deepEqual([...await readZip(a)],[...await readZip(compressed)].sort(([a],[b])=>a.localeCompare(b)));
+  assert.deepEqual(a,await canonicalZip(await canonicalZip(compressed)));
+});
+test('trusted whole-archive hashes verify without opening compressed resources',async t=>{
+  const name='sf64.o2r',canonical=await canonicalZip(compressed);
+  const manifest={archiveDigests:{[name]:await archiveDigest(compressed)},
+    archiveHashes:{[name]:{size:canonical.length,sha256:await sha256(canonical)}}};
+  const original=globalThis.DecompressionStream;
+  t.after(()=>{globalThis.DecompressionStream=original;});
+  globalThis.DecompressionStream=class {constructor(){throw Error('Should not decompress');}};
+  assert.deepEqual((await verifyArchive({name,bytes:canonical},manifest)).bytes,canonical);
+  assert.deepEqual((await verifyArchive({name,bytes:new Uint8Array(compressed)},manifest)).bytes,canonical);
+});
+test('legacy packaging still needs a matching trusted content digest',async()=>{
+  const name='sf64.o2r',canonical=await canonicalZip(compressed),stored=await archive([['a','one'],['b','two']]);
+  const manifest={archiveDigests:{[name]:await archiveDigest(compressed)},
+    archiveHashes:{[name]:{size:canonical.length,sha256:await sha256(canonical)}}};
+  assert.deepEqual((await verifyArchive({name,bytes:stored},manifest)).bytes,await canonicalZip(stored));
+  const forged=await archive([['a','changed'],['b','two']]);
+  await assert.rejects(verifyArchive({name,bytes:forged,sha256:await sha256(forged)},manifest),/do not match/);
 });
 async function fixture(){
   const archives=[];for(const name of archiveNames)archives.push({name,bytes:await archive([['resource',name]])});

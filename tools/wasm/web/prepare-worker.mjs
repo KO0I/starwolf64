@@ -1,6 +1,7 @@
 import {restoreModel} from './shared/restoration.mjs';
 import {readRomFile} from './rom-file.mjs';
 import {fetchVerified,sha256,archiveNames} from './shared/files.mjs';
+import {canonicalZip} from './shared/zip.mjs';
 // Torch logs one processed record per resource in the supported US 1.1 extraction.
 const expectedAssetCount = 13_043;
 let busy=false;
@@ -8,10 +9,9 @@ self.onmessage=async({data})=>{
   if(busy) return;
   busy=true;
   const logs=[];
-  const postProgress=(message,percent)=>self.postMessage({type:'progress',message,percent});
   try {
     const {file,manifest,base}=data;
-    postProgress('Checking your ROM');
+    self.postMessage({type:'progress',message:'Checking your ROM'});
     const rom=await readRomFile(file,manifest.rom.size);
     if(await sha256(rom)!==manifest.rom.sha256) throw Error('Choose an unmodified Star Fox 64 US v1.1 ROM.');
     self.postMessage({type:'progress',message:'Loading the asset extractor'});
@@ -47,10 +47,10 @@ self.onmessage=async({data})=>{
     if(result!==0) throw Error(logs.findLast(line=>line.startsWith('Preparation failed:'))||'The game could not be prepared.');
     const archives=[];
     for(const name of archiveNames) {
-      const bytes=engine.FS.readFile('/output/'+name).slice();
+      const bytes=await canonicalZip(engine.FS.readFile('/output/'+name));
       archives.push({name,bytes,sha256:await sha256(bytes)});
     }
-    self.postMessage({type:'complete',archives,rom},[...archives.map(a=>a.bytes.buffer),rom.buffer]);
+    self.postMessage({type:'complete',archives},archives.map(a=>a.bytes.buffer));
   } catch(error) {
     self.postMessage({type:'error',message:error.message||String(error),logs});
   }

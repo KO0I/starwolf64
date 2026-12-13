@@ -29,15 +29,20 @@ export class RadioRain {
       ctx.textAlign='start';ctx.textBaseline='alphabetic';
       return;
     }
-    const logging=this.mode==='logging-in',rising=this.mode==='synchronizing';
-    const glyphs=logging?'.:':'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',now=this.motion.matches?1200:time;
+    const logging=this.mode==='logging-in'||this.mode==='waiting-for-host';
+    const uploading=this.mode==='uploading', failed=this.mode==='failed';
+    const rising=this.mode==='synchronizing'||uploading;
+    const glyphs=uploading?'.:+oöÖO':failed?'?':logging?'.:':'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ',now=this.motion.matches?1200:time;
     for(let column=0;column<Math.ceil(width/8);column++){
       const period=height+60,head=(now*(.02+(column%4)*.006)+column*17)%period;
       for(let row=0;row<Math.ceil(height/10);row++){
         const y=row*10+9,distance=(head-(rising?height-y:y)+period)%period;
         if(distance>55)continue;
         ctx.globalAlpha=Math.max(.12,1-distance/60);
-        ctx.fillStyle=logging?'#cad3d7':distance<10?'#effff7':
+        const paletteIndex=(column+row+Math.floor(now/600));
+        ctx.fillStyle=uploading?['#41e5df','#71ec6b','#ffe66a'][paletteIndex%3]:
+          failed?['#ff8b46','#ff70cf'][paletteIndex%2]:
+          logging?'#cad3d7':distance<10?'#effff7':
           `hsl(${rising?(column*57+now/35)%360:125+(column*18)%105} 90% 65%)`;
         ctx.fillText(glyphs[(column*17+row*11+Math.floor(now/130))%glyphs.length],column*8,y);
       }

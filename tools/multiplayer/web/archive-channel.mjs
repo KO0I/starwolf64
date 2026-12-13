@@ -1,12 +1,12 @@
 import {archiveNames, validateArchives} from '../../shared/files.mjs';
+import {LOUNGE_TIMEOUT_MS} from './protocol.mjs';
 
 const CHUNK_SIZE = 16 * 1024;
 const MAX_ARCHIVE = 64 * 1024 * 1024;
-const MAX_BUFFERED = 256 * 1024;
+const MAX_BUFFERED = 64 * 1024;
 const ACK_WINDOW = 128 * 1024;
+const SEND_WINDOW = 512 * 1024;
 const MAX_QUEUED = 2 * 1024 * 1024;
-const IDLE_MS = 90000;
-const VERIFY_MS = 300000;
 const fingerprintPattern = /^[0-9a-f]{64}$/;
 const cancelled = () => Object.assign(new Error('Game transfer cancelled.'), {name: 'AbortError'});
 
@@ -36,15 +36,16 @@ function inbox(channel, signal) {
   if (signal?.aborted) onAbort();
   return {
     check() { if (failed) throw failed; },
-    checkIncoming() {
+    take() {
       if (failed) throw failed;
-      if (queue.length) { const item = queue.shift(); queued -= item.size; control(item.data); throw Error('Unexpected game transfer message.'); }
+      if (!queue.length) return null;
+      const item = queue.shift(); queued -= item.size; return item;
     },
-    next(timeout = IDLE_MS) {
+    next(message = 'Game transfer stalled for ten minutes.') {
       if (failed) return Promise.reject(failed);
       if (queue.length) { const item = queue.shift(); queued -= item.size; return Promise.resolve(item.data); }
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { pending = null; fail(Error('Game transfer timed out.')); reject(failed); }, timeout);
+        const timer = setTimeout(() => { pending = null; fail(Error(message)); reject(failed); }, LOUNGE_TIMEOUT_MS);
         pending = {resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); }};
       });
     },
@@ -75,7 +76,7 @@ function abortable(promise, signal) {
     Promise.resolve(promise).then(value => { cleanup(); resolve(value); }, error => { cleanup(); reject(error); });
   });
 }
-function waitFor(channel, event, box, signal, timeout = IDLE_MS) {
+function waitFor(channel, event, box, signal, timeout = LOUNGE_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     let timer;
     const cleanup = () => { clearTimeout(timer); channel.removeEventListener(event, success); channel.removeEventListener('close', closed); channel.removeEventListener('error', closed); signal?.removeEventListener('abort', abort); };
@@ -126,44 +127,71 @@ function prepared(preparation) {
   try { validateArchives(preparation.archives); return true; } catch { return false; }
 }
 
-export async function servePreparedGame(channel, preparation, signal) {
+export async function servePreparedGame(channel, preparation, signal, onUplink = () => {}) {
   const box = inbox(channel, signal);
   try {
     if (!prepared(preparation)) throw Error('The host must prepare the game before sharing it.');
     const fingerprint = preparation.fingerprint;
     checkFingerprint(fingerprint);
-    const archives = archiveNames.map(name => preparation.archives.find(a => a.name === name));
+    let archives = archiveNames.map(name => preparation.archives.find(a => a.name === name));
     if (archives.some(a => a.bytes.length > MAX_ARCHIVE)) throw Error('The prepared game files are too large to share.');
     await openChannel(channel, box, signal);
-    const hello = control(await box.next());
+    const hello = control(await box.next('The guest did not start receiving game files within ten minutes.'));
     if (hello.type !== 'hello' || typeof hello.ready !== 'boolean') throw Error('Invalid game transfer request.');
     checkFingerprint(hello.fingerprint);
     if (hello.fingerprint !== fingerprint) throw Error('The players have different game versions. Reload both pages and try again.');
     if (hello.ready) send(channel, {type: 'skip'});
     else {
+      if (hello.cached !== undefined) {
+        if (!Array.isArray(hello.cached) || new Set(hello.cached).size !== hello.cached.length ||
+            hello.cached.some(name => !archiveNames.includes(name))) throw Error('Invalid cached game description.');
+        archives = archives.filter(a => !hello.cached.includes(a.name));
+      }
       const ackWindow = hello.windowed === true ? ACK_WINDOW : 0;
-      let sent = 0, acknowledged = 0;
-      send(channel, {type: 'files', ackWindow, files: archives.map(a => ({name: a.name, size: a.bytes.length}))});
+      const window = ackWindow && hello.sliding === true ? SEND_WINDOW : ackWindow;
+      let sent = 0, acknowledged = 0, measuredBytes = 0;
+      const total = archives.reduce((sum,a)=>sum+a.bytes.length,0);
+      let measuredAt = performance.now();
+      const acknowledge = data => {
+        const receipt = control(data);
+        if (receipt.type !== 'received' || !Number.isSafeInteger(receipt.bytes) ||
+            receipt.bytes <= acknowledged || receipt.bytes > sent) throw Error('Invalid game transfer acknowledgment.');
+        const now = performance.now();
+        acknowledged = receipt.bytes;
+        if (now-measuredAt>=250) {
+          onUplink(Math.round(1000*(acknowledged-measuredBytes)/(now-measuredAt)));
+          measuredAt=now;measuredBytes=acknowledged;
+        }
+        if(acknowledged===total)onUplink(null);
+      };
+      const drain = () => { let item; while ((item = box.take())) acknowledge(item.data); };
+      onUplink(0);
+      send(channel, {type: 'files', ackWindow, sliding:hello.sliding === true,
+        files: archives.map(a => ({name: a.name, size: a.bytes.length}))});
       channel.bufferedAmountLowThreshold = MAX_BUFFERED / 2;
       for (const archive of archives) for (let offset = 0; offset < archive.bytes.length; offset += CHUNK_SIZE) {
-        box.checkIncoming();
+        drain();
+        while (window && sent - acknowledged >= window) acknowledge(await box.next());
         if (channel.bufferedAmount > MAX_BUFFERED) await waitFor(channel, 'bufferedamountlow', box, signal);
-        box.checkIncoming();
+        drain();
         const bytes = archive.bytes.subarray(offset, Math.min(offset + CHUNK_SIZE, archive.bytes.length));
         send(channel, bytes);
         sent += bytes.length;
-        if (ackWindow && sent - acknowledged >= ackWindow) {
-          const receipt = control(await box.next());
-          if (receipt.type !== 'received' || receipt.bytes !== sent) throw Error('Invalid game transfer acknowledgment.');
-          acknowledged = sent;
-        }
       }
       send(channel, {type: 'end'});
+      // Receipts continue while the last queued bytes travel to the guest.
+      for (;;) {
+        const message = acknowledged === total ? 'Guest verification of the game files timed out.' : undefined;
+        const data = await box.next(message), receipt = control(data);
+        if (receipt.type === 'done') return;
+        acknowledge(data);
+      }
     }
-    const done = control(await box.next(VERIFY_MS));
+    onUplink(null);
+    const done = control(await box.next('The guest did not confirm their game files.'));
     if (done.type !== 'done') throw Error('Invalid game transfer confirmation.');
   } catch (error) { reportError(channel, error); throw error; }
-  finally { box.dispose(); }
+  finally { onUplink(null); box.dispose(); }
 }
 
 export async function receivePreparedGame(channel, preparation, signal, onProgress = () => {}) {
@@ -175,14 +203,20 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
     checkFingerprint(fingerprint);
     const ready = prepared(preparation) && preparation.fingerprint === fingerprint;
     await openChannel(channel, box, signal);
-    send(channel, {type: 'hello', fingerprint, ready, windowed: true});
-    const start = control(await box.next());
+    const cached = preparation.cachedArchives || [];
+    send(channel, {type: 'hello', fingerprint, ready, windowed: true, sliding:true,
+      cached:cached.map(a => a.name)});
+    const start = control(await box.next('The host did not start sending game files within ten minutes.'));
     if (start.type === 'skip') {
       if (!ready) throw Error('The host skipped game files that are needed.');
       send(channel, {type: 'done'});
       return;
     }
-    if (start.type !== 'files' || !Array.isArray(start.files) || start.files.length !== archiveNames.length || start.files.some((file, i) => !file || file.name !== archiveNames[i] || !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > MAX_ARCHIVE)) throw Error('Invalid prepared game file description.');
+    if (start.type !== 'files' || !Array.isArray(start.files) || start.files.length > archiveNames.length ||
+        new Set(start.files.map(f => f?.name)).size !== start.files.length ||
+        start.files.some(file => !file || !archiveNames.includes(file.name) || !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > MAX_ARCHIVE) ||
+        archiveNames.some(name => !start.files.some(f => f.name === name) && !cached.some(a => a.name === name)))
+      throw Error('Invalid prepared game file description.');
     const total = start.files.reduce((sum, file) => sum + file.size, 0);
     const archives = start.files.map(file => ({name: file.name, bytes: new Uint8Array(file.size)}));
     if (start.ackWindow && start.ackWindow !== ACK_WINDOW) throw Error('Invalid game transfer window.');
@@ -202,9 +236,11 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
       if (percent !== lastPercent) { lastPercent = percent; onProgress(`Receiving game: ${percent}%`, percent); }
     }
     if (control(await box.next()).type !== 'end') throw Error('Invalid end of game transfer.');
-    validateArchives(archives);
+    if (start.sliding && received > acknowledged) send(channel, {type:'received',bytes:received});
+    const complete = archiveNames.map(name => archives.find(a => a.name === name) || cached.find(a => a.name === name));
+    validateArchives(complete);
     onProgress('Verifying the game files…', 100);
-    await abortable(preparation.accept(archives, {signal, remember: false}), signal);
+    await abortable(preparation.accept(complete, {signal}), signal);
     box.check();
     send(channel, {type: 'done'});
   } catch (error) { reportError(channel, error); throw error; }

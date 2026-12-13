@@ -147,12 +147,12 @@ button:disabled { color: #636174; background: #9291a7; border-color: #b3b1c4; cu
 .name-field input { width: 100%; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .or { color: #cfbadc; font-style: italic; }
-#code[readonly] { color: #ff9ed8; font-weight: bold; }
 #code { width: 180px; text-transform: uppercase; letter-spacing: 2px; }
 
 .room-heading { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .eyebrow { display: block; color: #ac96d5; font: 11px "Courier New", monospace; margin-bottom: 8px; }
 #room-code { color: #9cffff; font: bold clamp(18px, 4.7vw, 28px) "Courier New", monospace; letter-spacing: 2px; }
+#room[data-role="host"] #room-code { color: #ff9ed8; }
 #status { color: #f5e1ff; font: 13px/1.5 "Courier New", monospace; }
 #peers { list-style: none; padding: 0; margin: 0; }
 #peers li { display: flex; justify-content: space-between; gap: 14px; padding: 11px 0; border-top: 1px solid #545079; }
@@ -192,8 +192,7 @@ footer { padding: 4px 0 0; text-align: center; color: #c7bed9; font-size: 13px; 
   .name-field { max-width: none; }
   .setup .actions { display: grid; grid-template-columns: minmax(0, 1fr); }
   .setup .actions .or { display: none; }
-  .setup .actions button, #code[readonly] { color: #ff9ed8; font-weight: bold; }
-#code { width: 100%; }
+  .setup .actions button, #code { width: 100%; }
   .room-heading { flex-wrap: wrap; }
   input { font-size: 16px; }
   .proof .actions button { width: 100%; }
@@ -279,6 +278,13 @@ main {background:#030318cc;width:min(1120px,100%);}
 .squadron-card .roster-identity {display:flex;gap:10px;align-items:center;}
 .squadron-card .roster-ship {display:block;width:100%;height:140px;background:radial-gradient(ellipse,#2d1648,#080516);border:1px solid #554363;}
 .squadron-card figcaption {font:11px/1.5 "Courier New",monospace;color:var(--pilot-hue,#bff7ff);}
+#peers .squadron-card[data-role="host"] {
+  border-color: #fff075;
+}
+.squadron-card[data-role="host"] .roster-identity strong {
+  color: #fff075;
+  font-weight: bold;
+}
 .squadron-card .roster-detail {display:block;margin-top:4px;font-size:12px;}
 #proof {font-size:12px;} #proof summary {cursor:pointer;color:#bff7ff;font-style:italic;}
 #launch-availability {font:italic 13px/1.6 Georgia,serif;color:#ffddad;}
@@ -295,3 +301,6 @@ main {background:#030318cc;width:min(1120px,100%);}
 [data-byorom-progress] progress { display:block; width:100%; height:8px; accent-color:#75ffff; }
 .squadron-card .roster-identity { position:relative; min-height:44px; }
 .squadron-card .roster-progress { position:absolute; left:54px; bottom:0; width:calc(100% - 54px); height:4px; accent-color:#75ffff; }
+
+.squadron-card[data-activity="failed"] .roster-detail { color: #ffad82; }
+.squadron-card[data-activity="uploading"] .roster-detail { color: #75ffec; }

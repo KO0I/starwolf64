@@ -1,4 +1,4 @@
-import {readZip} from './zip.mjs';
+import {openZip} from './zip.mjs';
 
 const MASK = (1n << 64n) - 1n;
 const TABLE = Array.from({length:256}, (_, byte) => {
@@ -82,21 +82,49 @@ export function wireframe(resources, root) {
 export async function derivePresentation(archives) {
   const baseArchive=archives.find(a=>a.name==='sf64.o2r'), modArchive=archives.find(a=>a.name==='wolfen.o2r');
   if(!baseArchive || !modArchive)throw Error('Prepare your game before loading pilot artwork.');
-  const [base,mod]=await Promise.all([readZip(baseArchive.bytes),readZip(modArchive.bytes)]);
-  const resources=new Map([...base,...mod]), portraits={};
+  const [base,mod]=await Promise.all([openZip(baseArchive.bytes),openZip(modArchive.bytes)]);
+  const modNames=new Set(mod.names),names=[...new Set([...base.names,...mod.names])];
+  const hashes=new Map(names.map(name=>[hashPath(name),name])),portraits={};
+  const read=name=>modNames.has(name)?mod.read(name):base.read(name);
+  // Ship display lists reference other lists and vertex buffers by path hash.
+  // Read that small graph instead of inflating thousands of unrelated assets.
+  const geometry=async(get,root)=>{
+    const resources=new Map(),visiting=new Set();
+    async function visit(path,depth=0){
+      if(depth>16||visiting.has(path))throw Error('A local ship preview is recursive.');
+      if(resources.has(path))return;
+      const bytes=await get(path);
+      if(!bytes||bytes.length<80)throw Error('A local ship preview is missing.');
+      resources.set(path,bytes);visiting.add(path);
+      const data=view(bytes);
+      for(let offset=72;offset+8<=bytes.length;offset+=8){
+        const a=data.getUint32(offset,true),opcode=a>>>24;
+        if(opcode===0xb8)break;
+        if([0x20,0x31,0x32,0x33,0x35,0x36].includes(opcode)){
+          if(offset+16>bytes.length)throw Error('A local ship reference is incomplete.');
+          const hash=BigInt(data.getUint32(offset+8,true))<<32n|BigInt(data.getUint32(offset+12,true)),target=hashes.get(hash);
+          offset+=8;
+          if(opcode===0x31){await visit(target,depth+1);if((a&0xffffff)!==0)break;}
+          else if(opcode===0x32)resources.set(target,await get(target));
+        }
+      }
+      visiting.delete(path);
+    }
+    await visit(root);return wireframe(resources,root);
+  };
   const stock={
     fox_original:'ast_common/aFoxPortraitTex',falco_original:'ast_common/aFalcoPortraitTex',
     slippy_original:'ast_common/aSlippyPortraitTex',peppy_original:'ast_common/aPeppyPortraitTex',
     wolf:'ast_star_wolf/D_STAR_WOLF_F00B580',leon:'ast_star_wolf/D_STAR_WOLF_F007900',
     pigma:'ast_star_wolf/D_STAR_WOLF_F003C80',katt:'ast_allies/D_D003DF0'
   };
-  for(const [pilot,path]of Object.entries(stock))portraits[pilot]=portraitPixels(base.get(path));
+  for(const [pilot,path]of Object.entries(stock))portraits[pilot]=portraitPixels(await base.read(path));
   for(const [pilot,path]of Object.entries({panther:'ast_common/aFalcoPortraitTex',krystal:'ast_common/aPeppyPortraitTex',kami:'ast_common/aSlippyPortraitTex'}))
-    portraits[pilot]=portraitPixels(mod.get(path));
+    portraits[pilot]=portraitPixels(await mod.read(path));
   return {portraits,meshes:{
-    arwing:wireframe(base,'ast_versus/D_versus_300EE80'),
-    wolfen:wireframe(resources,'ast_versus/D_versus_300EE80'),
-    katt_fighter:wireframe(resources,'ast_allies/aKattShipDL'),
-    vitzy_fighter:wireframe(resources,'ships/vitzy_fighter/HullDL')
+    arwing:await geometry(base.read,'ast_versus/D_versus_300EE80'),
+    wolfen:await geometry(read,'ast_versus/D_versus_300EE80'),
+    katt_fighter:await geometry(read,'ast_allies/aKattShipDL'),
+    vitzy_fighter:await geometry(read,'ships/vitzy_fighter/HullDL')
   }};
 }

@@ -38,6 +38,14 @@ function validatePath(name) {
 
 export function zipStored(files) {
   if (!Array.isArray(files)) throw new Error('files must be an array');
+  return zipPacked(files.map(entry => {
+    if (!entry || !(entry.bytes instanceof Uint8Array)) throw new Error('bytes must be Uint8Array');
+    return {...entry, size:entry.bytes.length, crc:crc32(entry.bytes), method:0};
+  }));
+}
+
+function zipPacked(files) {
+  if (!Array.isArray(files)) throw new Error('files must be an array');
   if (files.length > 0xFFFF) throw new Error('Too many files for ZIP32');
 
   const nameSet = new Set();
@@ -47,14 +55,12 @@ export function zipStored(files) {
 
   for (const entry of files) {
     if (!entry || typeof entry !== 'object') throw new Error('Each entry must be an object');
-    const { name, bytes } = entry;
+    const { name, bytes, size, crc, method } = entry;
     if (!(bytes instanceof Uint8Array)) throw new Error('bytes must be Uint8Array');
     const nameBytes = validatePath(name);
     if (nameSet.has(name)) throw new Error(`Duplicate file name: ${name}`);
     nameSet.add(name);
 
-    const crc = crc32(bytes);
-    const size = bytes.length;
     if (size > 0xffffffff) throw new Error('File too large for ZIP32');
     if (offset > 0xffffffff) throw new Error('Archive offset exceeds ZIP32 limits');
 
@@ -64,11 +70,11 @@ export function zipStored(files) {
     dv.setUint32(pos, 0x04034b50, true); pos += 4;
     dv.setUint16(pos, 20, true); pos += 2;
     dv.setUint16(pos, 0x800, true); pos += 2;
-    dv.setUint16(pos, 0, true); pos += 2;
+    dv.setUint16(pos, method, true); pos += 2;
     dv.setUint16(pos, DOS_TIME, true); pos += 2;
     dv.setUint16(pos, DOS_DATE, true); pos += 2;
     dv.setUint32(pos, crc, true); pos += 4;
-    dv.setUint32(pos, size, true); pos += 4;
+    dv.setUint32(pos, bytes.length, true); pos += 4;
     dv.setUint32(pos, size, true); pos += 4;
     dv.setUint16(pos, nameBytes.length, true); pos += 2;
     dv.setUint16(pos, 0, true); pos += 2;
@@ -83,11 +89,11 @@ export function zipStored(files) {
     cdv.setUint16(pos, 0x0314, true); pos += 2;
     cdv.setUint16(pos, 20, true); pos += 2;
     cdv.setUint16(pos, 0x800, true); pos += 2;
-    cdv.setUint16(pos, 0, true); pos += 2;
+    cdv.setUint16(pos, method, true); pos += 2;
     cdv.setUint16(pos, DOS_TIME, true); pos += 2;
     cdv.setUint16(pos, DOS_DATE, true); pos += 2;
     cdv.setUint32(pos, crc, true); pos += 4;
-    cdv.setUint32(pos, size, true); pos += 4;
+    cdv.setUint32(pos, bytes.length, true); pos += 4;
     cdv.setUint32(pos, size, true); pos += 4;
     cdv.setUint16(pos, nameBytes.length, true); pos += 2;
     cdv.setUint16(pos, 0, true); pos += 2;
@@ -99,7 +105,7 @@ export function zipStored(files) {
     centralHeader.set(nameBytes, pos);
     centralParts.push(centralHeader);
 
-    offset += localHeader.length + size;
+    offset += localHeader.length + bytes.length;
   }
 
   const centralSize = centralParts.reduce((s, part) => s + part.length, 0);
@@ -120,7 +126,7 @@ export function zipStored(files) {
   return new Blob(allParts, { type: 'application/zip' });
 }
 
-export async function readZip(input,{maxEntries=50000,maxFileSize=64*1024*1024,maxTotalSize=256*1024*1024}={}) {
+async function zipEntries(input,{maxEntries=50000,maxFileSize=64*1024*1024,maxTotalSize=256*1024*1024}={}) {
   const bytes=input instanceof Uint8Array?input:new Uint8Array(await input.arrayBuffer());
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const fail=()=>{throw Error('The ZIP file is invalid or too large.');};
@@ -151,8 +157,37 @@ export async function readZip(input,{maxEntries=50000,maxFileSize=64*1024*1024,m
     p+=46+n+extra+comment;
   }
   if(p!==end)fail();
+  return {bytes,entries};
+}
+
+// Keep compressed payloads intact; remove ordering, timestamps and extra fields.
+// This gives the same extractor output one stable byte hash on every device.
+export async function canonicalZip(input) {
+  const {bytes,entries}=await zipEntries(input);
+  entries.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+  const packed=zipPacked(entries.map(e=>({name:e.name,bytes:bytes.subarray(e.data,e.data+e.compressed),
+    size:e.uncompressed,crc:e.crc,method:e.method})));
+  return new Uint8Array(await packed.arrayBuffer());
+}
+
+export async function readZip(input,options) {
+  const {bytes,entries}=await zipEntries(input,options);
   const files=new Map();
-  for(const entry of entries){
+  for(const entry of entries)files.set(entry.name,await inflateEntry(bytes,entry));
+  return files;
+}
+
+export async function openZip(input,options) {
+  const {bytes,entries}=await zipEntries(input,options),index=new Map(entries.map(e=>[e.name,e])),loaded=new Map();
+  return {names:[...index.keys()],read(name){
+    if(!index.has(name))return Promise.resolve(undefined);
+    if(!loaded.has(name))loaded.set(name,inflateEntry(bytes,index.get(name)));
+    return loaded.get(name);
+  }};
+}
+
+async function inflateEntry(bytes,entry) {
+  const fail=()=>{throw Error('The ZIP file is invalid or too large.');};
     const part=bytes.subarray(entry.data,entry.data+entry.compressed);let result;
     if(entry.method===0)result=part.slice();
     else{
@@ -161,7 +196,6 @@ export async function readZip(input,{maxEntries=50000,maxFileSize=64*1024*1024,m
       try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>entry.uncompressed)fail();chunks.push(value);}}finally{reader.releaseLock();}
       result=new Uint8Array(length);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length;}
     }
-    if(result.length!==entry.uncompressed||crc32(result)!==entry.crc)fail();files.set(entry.name,result);
-  }
-  return files;
+    if(result.length!==entry.uncompressed||crc32(result)!==entry.crc)fail();
+    return result;
 }

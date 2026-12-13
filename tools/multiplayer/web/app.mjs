@@ -174,6 +174,7 @@ function renderSelection(state,active) {
   $('save-match').disabled = matchBusy || loadoutLocked;
   syncPresence();
 }
+let unmountHostPreparation;
 function render() {
   if(disposed)return;
   const state = session.state;
@@ -181,27 +182,31 @@ function render() {
   const connections = state.connections || [];
   const live = connections.filter(connection => connection.state === 'connected').length;
   const active = !['idle','closed','error'].includes(state.phase);
-  $('room').hidden = !state.room || !active;
-  $('preparation-panel').hidden = !active || !state.room || state.role !== 'host';
+  const inRoom = active && Boolean(state.room);
+  const hosting = inRoom && state.role === 'host';
+  $('setup').hidden = inRoom;
+  $('room').hidden = !inRoom && !state.failures.length;
+  $('room').querySelector('.room-heading').hidden = !inRoom;
+  $('room').dataset.role = state.role || '';
+  $('preparation-panel').hidden = !hosting || preparation.phase === 'ready';
+  if (hosting && !unmountHostPreparation) {
+    unmountHostPreparation = mountPreparation($('local-preparation'), {singlePicker:true, hideControlsAfterExtraction:true});
+  } else if (!hosting && unmountHostPreparation) {
+    unmountHostPreparation();
+    unmountHostPreparation = undefined;
+    $('local-preparation').replaceChildren();
+  }
   if (state.role === 'host' && preparation.phase !== 'ready')
     session.reportActivity(preparation.phase === 'preparing' ? 'hacking' : 'logging-in', preparation.percent ?? null);
   const confirmed = state.setup?.members.some(member => member.peer === state.peer && member.selection);
   $('game-panel').hidden = !active || !confirmed;
-  const hosting = active && state.role === 'host';
-  const code = $('code');
-  if (hosting) {
-    if (code.value !== (state.room || '')) code.value = state.room || '';
-  } else if (code.readOnly) {
-    code.value = '';
-  }
-  code.readOnly = hosting;
-  $('join').hidden = hosting;
-  $('join-or').hidden = hosting;
-  $('room-code').textContent = active && state.room ? state.room : 'No room yet';
+  $('room-code').textContent = inRoom ? state.room : '';
+  if (inRoom) $('code').value = '';
   $('status').textContent = state.phase === 'idle' ? 'Create a room, or enter a friend’s code.' :
     state.phase === 'closed' ? 'Room connection ended. You can create or join another room.' :
     state.phase === 'error' ? (state.error || 'The connection stopped. Try another room.') :
     !state.room ? 'Connecting to the room…' :
+    state.role === 'host' && preparation.phase === 'preparing' ? 'Preparing the game for your guests…' :
     state.role === 'host' && preparation.phase !== 'ready' ? 'Share the code and choose your game file below.' :
     state.role === 'guest' && preparation.phase !== 'ready' ?
       (transferMessage || (state.peers.some(p => p.role === 'host' && p.prepared) ? 'Connecting to receive the host’s game…' : 'Waiting for the host to prepare the game…')) :
@@ -210,30 +215,56 @@ function render() {
   $('host').disabled = active; $('join').disabled = active; $('leave').disabled = !active;
   $('send-input').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'guest' || live === 0;
   $('send-state').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'host' || live === 0;
-  const present=new Set(state.peers.map(peer=>peer.peer));
-  for(const [peer,view]of rosterViews)if(!present.has(peer)){view.preview?.destroy();view.rain?.destroy();view.item.remove();rosterViews.delete(peer);}
-  for(const peer of state.peers){
+  const failed = new Map(state.failures.map(peer => [peer.peer, peer]));
+  const roster = inRoom ? state.peers.map(peer => failed.get(peer.peer) || peer) : [];
+  for (const [id, peer] of failed) {
+    if (!roster.some(member => member.peer === id)) roster.push(peer);
+  }
+  const present=new Set(roster.map(peer=>peer.peer));
+  for(const [peer,view]of rosterViews)if(!present.has(peer)){clearTimeout(view.loginTimer);view.preview?.destroy();view.rain?.destroy();view.item.remove();rosterViews.delete(peer);}
+  for(const peer of roster){
     let view=rosterViews.get(peer.peer);
     if(!view){
       const item=document.createElement('li'),identity=document.createElement('div'),image=document.createElement('img'),text=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('small'),status=document.createElement('span'),canvas=document.createElement('canvas'),caption=document.createElement('figcaption'),rainCanvas=document.createElement('canvas');
-      item.className='squadron-card';item.dataset.peer=peer.peer;identity.className='roster-identity';image.className='roster-portrait';image.width=image.height=44;detail.className='roster-detail';
+      item.className='squadron-card';item.dataset.peer=peer.peer;item.dataset.role=peer.role;identity.className='roster-identity';image.className='roster-portrait';image.width=image.height=44;detail.className='roster-detail';
       rainCanvas.className='radio-rain';rainCanvas.setAttribute('role','img');rainCanvas.setAttribute('aria-label','Anonymous radio transmission');canvas.className='roster-ship';
       const progress = document.createElement('progress');
       progress.className = 'roster-progress'; progress.max = 100; progress.hidden = true;
       text.append(name,detail);identity.append(rainCanvas,image,text,progress);item.append(identity,canvas,caption,status);$('peers').append(item);
-      view={item,image,name,detail,status,canvas,caption,progress,rainCanvas,rain:new RadioRain(rainCanvas),preview:null};rosterViews.set(peer.peer,view);
+      view={item,image,name,detail,status,canvas,caption,progress,rainCanvas,rain:new RadioRain(rainCanvas),preview:null};
+      if (peer.role === 'guest') {
+        view.loggingIn = true;
+        view.loginTimer = setTimeout(() => {
+          view.loggingIn = false;
+          render();
+        }, 1000);
+      }
+      rosterViews.set(peer.peer,view);
     }
     view.name.textContent=peer.name+(peer.peer===state.peer?' / you':'');
-    const member=state.setup?.members.find(member=>member.peer===peer.peer),selected=member?.selection;
+    const member=state.setup?.members.find(member=>member.peer===peer.peer);
+    const uplink = peer.role === 'host' && !peer.failure
+      ? (peer.peer === state.peer ? state.uplink : peer.uplink) : null;
+    const uploading = Number.isFinite(uplink);
+    const selected = !peer.failure && !uploading && member?.selection;
     const hue=hueById(selected?.hue??member?.hue??0);
     const hasPortrait=preparation.phase==='ready' && Boolean(selected&&preparation.presentation?.portraits?.[selected.pilot]);
     const hasShip=preparation.phase==='ready' && Boolean(selected&&preparation.presentation?.meshes?.[selected.vehicle]);
     view.rainCanvas.hidden=hasPortrait;
-    const activity = peer.peer === state.peer
+    let activity = peer.peer === state.peer
       ? (preparation.phase === 'ready' ? 'ready' : session.activity.activity)
       : peer.activity;
+    if (peer.failure) activity = 'failed';
+    else if (uploading) activity = 'uploading';
+    else if (peer.role === 'guest' && activity === 'logging-in' && !view.loggingIn) activity = 'waiting-for-host';
+    const activityLabel = peer.failure || (uploading
+      ? 'Uplink ' + (uplink >= 1e6 ? (uplink / 1e6).toFixed(1) + ' MB/s' : Math.round(uplink / 1000) + ' kB/s')
+      : activity === 'ready' ? 'Choosing a pilot' : activity === 'hacking' ? 'Hacking' :
+      activity === 'synchronizing' ? 'Synchronizing' : activity === 'waiting-for-host' ? 'Waiting for Host' : 'Logging in');
     const percent = peer.peer === state.peer ? session.activity.percent : peer.percent;
     view.item.dataset.activity = selected ? 'confirmed' : activity;
+    if (peer.failure) view.detail.setAttribute('role','alert');
+    else view.detail.removeAttribute('role');
     view.progress.hidden = Boolean(selected) || (activity !== 'hacking' && activity !== 'synchronizing');
     if (!view.progress.hidden) {
       view.progress.setAttribute('aria-label', peer.name + (activity === 'hacking' ? ' extraction progress' : ' transfer progress'));
@@ -241,7 +272,7 @@ function render() {
       else view.progress.removeAttribute('value');
     }
     view.rain.setMode(activity);
-    view.rainCanvas.setAttribute('aria-label', activity === 'ready' ? 'Unknown pilot' : activity === 'synchronizing' ? 'Synchronizing' : activity === 'hacking' ? 'Hacking' : 'Logging in');
+    view.rainCanvas.setAttribute('aria-label', activity === 'ready' ? 'Unknown pilot' : activityLabel);
     view.canvas.hidden=!hasShip;view.caption.hidden=!hasShip;
     if(selected){
       if(hasPortrait)setPortrait(view.image,pilotById(selected.pilot),selected.hue);
@@ -251,15 +282,13 @@ function render() {
       if(hasShip){view.preview??=new ShipPreview(view.canvas,view.caption);view.preview.select(selected.vehicle,vehicleById(selected.vehicle).name,hue.color);}
     }else{
       view.image.hidden=true;view.image.removeAttribute('src');
-      const label = activity === 'ready' ? 'Choosing a pilot' : activity === 'hacking' ? 'Hacking' :
-        activity === 'synchronizing' ? 'Synchronizing' : 'Logging in';
       view.detail.textContent = (activity === 'hacking' || activity === 'synchronizing') && Number.isInteger(percent)
-        ? label + ' ' + percent + '%' : label;
+        ? activityLabel + ' ' + percent + '%' : activityLabel;
       view.item.style.setProperty('--pilot-hue',hue.color);
     }
     if(!hasShip){view.preview?.destroy();view.preview=null;}
     const connection=connections.find(item=>item.peer===peer.peer);
-    view.status.textContent=peer.role==='host'?'Host':connection?.state||'Guest';
+    view.status.textContent=peer.failure?'Disconnected':peer.role==='host'?'Host':connection?.state||'Guest';
 
   }
   const availability=window.STARWOLF_GAME?.launchAvailability(state.setup);
@@ -276,7 +305,7 @@ function render() {
 function newSession() {
   requestedName = null;presenceKey=presenceTransport=null;
   transferMessage = '';launching = false;
-  for(const view of rosterViews.values()){view.preview?.destroy();view.rain?.destroy();view.item.remove();}rosterViews.clear();
+  for(const view of rosterViews.values()){clearTimeout(view.loginTimer);view.preview?.destroy();view.rain?.destroy();view.item.remove();}rosterViews.clear();
   inputSequence = snapshotTick = 0; lastInputs.clear();
   draftSelection = draftMatch = null; selectionBusy = matchBusy = false;
   window.STARWOLF_GAME?.close();
@@ -315,12 +344,18 @@ async function connect(role) {
   notice('');
   try {
     if (session.state.phase !== 'idle') { await session.close(); newSession(); }
-    if (role === 'host') await session.host($('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
+    if (role === 'host') {
+      await session.host($('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
+      void preparation.warmup();
+    }
     else await session.join($('code').value.trim().toUpperCase(),$('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
   } catch(error) { notice(error.message); }
 }
 $('host').addEventListener('click',() => connect('host'));
 $('join').addEventListener('click',() => connect('guest'));
+$('code').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !$('join').disabled) void connect('guest');
+});
 $('leave').addEventListener('click',async () => { try { await session.close(); } catch(error) { notice(error.message); } render(); });
 $('vehicle').addEventListener('change',() => { draftSelection.vehicle = $('vehicle').value; syncPresence(true);render(); });
 $('loadout-form').addEventListener('submit',async event => {
@@ -368,15 +403,15 @@ const reportPrepared = () => {
 };
 preparation.addEventListener('ready',reportPrepared);
 preparation.addEventListener('statechange',preparationChanged);
-const unmountPreparation=mountPreparation($('local-preparation'));
+void preparation.init();
 function dispose(){
   if(disposed)return;
   disposed=true;
   preparation.removeEventListener('ready',reportPrepared);
   preparation.removeEventListener('statechange',preparationChanged);
-  unmountPreparation();
+  unmountHostPreparation?.();
   shipPreview.destroy();
-  for(const view of rosterViews.values()){view.preview?.destroy();view.rain.destroy();}
+  for(const view of rosterViews.values()){clearTimeout(view.loginTimer);view.preview?.destroy();view.rain.destroy();}
   rosterViews.clear();
 }
 window.STARWOLF_DISPOSE=dispose;

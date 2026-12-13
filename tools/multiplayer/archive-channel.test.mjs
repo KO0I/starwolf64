@@ -28,7 +28,7 @@ test('shares three archives and waits for verified acceptance', async () => {
   const [server, client] = pair(), source = host(), target = guest(), progress = [], controller = new AbortController();
   await Promise.all([servePreparedGame(server, source, controller.signal), receivePreparedGame(client, target, controller.signal, value => progress.push(value))]);
   assert.deepEqual(target.received, source.archives);
-  assert.deepEqual(target.options, {signal: controller.signal, remember: false});
+  assert.deepEqual(target.options, {signal: controller.signal});
   assert.ok(progress.length > 0); assert.ok(progress.includes('Receiving game: 100%')); assert.equal(progress.at(-1), 'Verifying the game files…');
   assert.equal(new Set(progress).size, progress.length);
   assert.ok(server.sent.filter(value => value instanceof ArrayBuffer).every(value => value.byteLength <= 16384));
@@ -133,7 +133,7 @@ test('a slowly draining sender can take longer than the idle timeout', async t =
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(server.bufferedAmount > server.bufferedAmountLowThreshold);
   server.bufferedAmount -= 16 * 1024;
-  t.mock.timers.tick(90000);
+  t.mock.timers.tick(10 * 60 * 1000);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(sent, ['files']);
   congested = false;
@@ -145,26 +145,116 @@ test('a slowly draining sender can take longer than the idle timeout', async t =
   await sending;
 });
 
-test('the host waits for the receiver to acknowledge each advertised window', async () => {
+test('successful transfer stages each start a new ten-minute window', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const [server, client] = pair(), controller = new AbortController();
+  t.after(() => controller.abort());
+  const loading = Promise.withResolvers();
+  const verifying = Promise.withResolvers();
+  const verificationStarted = Promise.withResolvers();
+  const target = guest({
+    init: () => loading.promise,
+    async accept(input) {
+      verificationStarted.resolve();
+      await verifying.promise;
+      this.received = input;
+    }
+  });
+  let hostFinished = false;
+  const sending = servePreparedGame(server, host(), controller.signal);
+  sending.then(() => { hostFinished = true; }, () => { hostFinished = true; });
+  const receiving = receivePreparedGame(client, target, controller.signal);
+  const complete = Promise.all([sending, receiving]);
+  complete.catch(() => {});
+  await new Promise(resolve => setImmediate(resolve));
+
+  t.mock.timers.tick(9 * 60 * 1000);
+  assert.equal(hostFinished, false);
+  loading.resolve();
+  await Promise.race([verificationStarted.promise, complete]);
+  await new Promise(resolve => setImmediate(resolve));
+
+  t.mock.timers.tick(9 * 60 * 1000);
+  assert.equal(hostFinished, false);
+  verifying.resolve();
+  await complete;
+  assert.equal(target.received.length, 3);
+});
+
+test('a stalled game transfer reports the wait stage', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const [server] = pair();
+  const sending = servePreparedGame(server, host());
+  const rejected = assert.rejects(sending, /guest did not start receiving game files within ten minutes/);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(10 * 60 * 1000);
+  await rejected;
+});
+
+test('the sender pipelines receipts while bounding unacknowledged bytes', async t => {
   const [server, client] = pair(), source = host(), target = guest(), pending = [];
-  source.archives[0].bytes = new Uint8Array(1024 * 1024);
+  source.archives[0].bytes = new Uint8Array(3 * 1024 * 1024);
+  const controller=new AbortController();t.after(()=>controller.abort());
   const send = client.send.bind(client);
   client.send = message => {
     if (typeof message === 'string' && JSON.parse(message).type === 'received') pending.push(message);
     else send(message);
   };
-  const transfer = Promise.all([servePreparedGame(server, source), receivePreparedGame(client, target)]);
+  let complete=false;
+  const transfer = Promise.all([servePreparedGame(server, source,controller.signal), receivePreparedGame(client, target,controller.signal)]);
+  transfer.then(()=>{complete=true;},()=>{});
+  const sent=()=>server.sent.filter(data=>data instanceof ArrayBuffer).reduce((n,data)=>n+data.byteLength,0);
+  for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(sent()>128*1024,'sender continues past the first delayed receipt');
+  assert.ok(sent()<=512*1024+16384,'unacknowledged data remains bounded');
   let ack = 0;
-  for (;;) {
+  for (let i=0;i<1000&&!complete;i++) {
     await new Promise(resolve => setImmediate(resolve));
-    if (!pending.length) break;
+    if (!pending.length) continue;
     const receipt = pending.shift();
-    const bytes = server.sent.filter(data => data instanceof ArrayBuffer).reduce((n, data) => n + data.byteLength, 0);
-    assert.equal(bytes, JSON.parse(receipt).bytes);
-    assert.ok(bytes - ack <= 128 * 1024 + 16 * 1024);
-    ack = bytes;
+    assert.ok(sent()-ack<=512*1024+16384);
+    assert.ok(JSON.parse(receipt).bytes>ack);
+    ack = JSON.parse(receipt).bytes;
     send(receipt);
   }
+  assert.ok(complete,'transfer finishes as cumulative receipts arrive');
   await transfer;
-  assert.ok(ack >= source.archives[0].bytes.length);
+  assert.ok(ack > 128*1024);
+  assert.deepEqual(target.received,source.archives);
+});
+
+test('a partially cached guest receives only its missing archives',async()=>{
+  const [server,client]=pair(),source=host(),target=guest({cachedArchives:[archives()[0]]});
+  await Promise.all([servePreparedGame(server,source),receivePreparedGame(client,target)]);
+  assert.deepEqual(target.received,source.archives);
+  const description=server.sent.filter(v=>typeof v==='string').map(JSON.parse).find(v=>v.type==='files');
+  assert.deepEqual(description.files.map(f=>f.name),names.slice(1));
+});
+
+test('a guest without sliding-window support retains the legacy receipt protocol',async()=>{
+  const [server,client]=pair(),source=host(),target=guest();
+  source.archives[0].bytes=new Uint8Array(256*1024);
+  const send=client.send.bind(client);
+  client.send=message=>{
+    const data=typeof message==='string'?JSON.parse(message):null;
+    if(data?.type==='hello'){delete data.sliding;delete data.cached;message=JSON.stringify(data);}
+    send(message);
+  };
+  await Promise.all([servePreparedGame(server,source),receivePreparedGame(client,target)]);
+  assert.deepEqual(target.received,source.archives);
+  const start=server.sent.filter(v=>typeof v==='string').map(JSON.parse).find(v=>v.type==='files');
+  assert.equal(start.sliding,false);
+});
+
+test('a forged receipt cannot acknowledge bytes that were never sent',async()=>{
+  const [server,client]=pair(),source=host(),target=guest();
+  source.archives[0].bytes=new Uint8Array(2*1024*1024);
+  const send=client.send.bind(client);
+  client.send=message=>{
+    const value=typeof message==='string'?JSON.parse(message):null;
+    send(value?.type==='received'?JSON.stringify({...value,bytes:999999999}):message);
+  };
+  const results=await Promise.allSettled([servePreparedGame(server,source),receivePreparedGame(client,target)]);
+  assert.ok(results.every(r=>r.status==='rejected'));
+  assert.match(results[0].reason.message,/acknowledgment/);
 });
