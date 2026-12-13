@@ -303,13 +303,15 @@ export class BrowserSession extends EventTarget {
     const {pc} = link;
     const codes = [...(link.iceErrorCodes || [])];
     if (pc.connectionState === 'closed') return 'The browser closed the peer connection.';
-    if (pc.iceConnectionState === 'failed' && link.hasLocalCandidate)
-      return 'ICE could not establish a working route between the browsers.';
+    if (pc.iceConnectionState === 'failed') {
+      if (link.hasLocalCandidate) return 'ICE could not establish a working route between the browsers.';
+      const reason = pc.iceGatheringState === 'gathering'
+        ? 'ICE failed while the browser was still gathering connection addresses.'
+        : 'ICE failed before finding a local route.';
+      return codes.length ? reason + ` Relay server codes: ${codes.join(', ')}.` : reason;
+    }
     if (pc.sctp?.transport?.state === 'failed')
       return 'The secure WebRTC handshake (DTLS) failed.';
-    if (pc.iceConnectionState === 'failed')
-      return codes.length ? `ICE failed before finding a local route (server codes ${codes.join(', ')}).` :
-        'ICE failed before finding a local route.';
     return 'The browser reported a WebRTC transport failure.';
   }
 

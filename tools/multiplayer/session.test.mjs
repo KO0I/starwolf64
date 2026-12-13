@@ -91,8 +91,10 @@ test('peer failures distinguish route checks from encryption setup', () => {
   assert.match(session.peerFailureReason(link), /ICE could not establish a working route/);
   link.hasLocalCandidate = false;
   link.iceErrorCodes = new Set([701]);
-  assert.match(session.peerFailureReason(link), /ICE failed before finding a local route \(server codes 701\)/);
-  link.pc.iceConnectionState = 'connected';
+  assert.match(session.peerFailureReason(link), /ICE failed before finding a local route.*Relay server codes: 701/);
+  link.pc.iceGatheringState = 'gathering';
   link.pc.sctp = {transport:{state:'failed'}};
+  assert.match(session.peerFailureReason(link), /ICE failed while the browser was still gathering/);
+  link.pc.iceConnectionState = 'connected';
   assert.match(session.peerFailureReason(link), /handshake \(DTLS\) failed/);
 });
