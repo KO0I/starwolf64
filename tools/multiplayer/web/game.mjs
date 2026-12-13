@@ -22,11 +22,12 @@ export class NetworkGame extends EventTarget {
     this.pending = null;
     this.closed = false;
     this.abort = new AbortController();
-    session.addEventListener(
+    const listen = (type, handler) => session.addEventListener(type, handler, {signal:this.abort.signal});
+    listen(
         'game', e => this.receive(e.detail).catch(error => this.peerFailure(e.detail.peer, error)));
-    session.addEventListener('world', e => this.world(e.detail));
-    session.addEventListener('stage',e=>this.receiveStage(e.detail));
-    session.addEventListener('input', e => {
+    listen('world', e => this.world(e.detail));
+    listen('stage',e=>this.receiveStage(e.detail));
+    listen('input', e => {
       if (session.role !== 'host' || !this.running) return;
       const member = this.members.get(e.detail.peer), m = e.detail.message;
       if (member?.active && m.spawn === member.incarnation)
@@ -41,7 +42,11 @@ export class NetworkGame extends EventTarget {
             })
             .catch(e => this.ignoreStale(e));
     });
-    session.addEventListener('peer-left', e => {
+    listen('peer-left', e => {
+      if (session.role === 'guest') {
+        if (this.engine || this.invitation) this.close();
+        return;
+      }
       const m = this.members.get(e.detail.peer);
       this.members.delete(e.detail.peer);
       clearTimeout(m?.timer);
@@ -53,7 +58,7 @@ export class NetworkGame extends EventTarget {
               }
             }).catch(e => this.ignoreStale(e));
     });
-    session.addEventListener('selection-withdrawn',e=>{
+    listen('selection-withdrawn',e=>{
       if(session.role==='host'){
         const member=this.members.get(e.detail.peer);
         if(member && !member.active){clearTimeout(member.timer);this.members.delete(e.detail.peer);}
@@ -64,7 +69,7 @@ export class NetworkGame extends EventTarget {
         this.status('pilot signing in…');
       }
     });
-    session.addEventListener('statechange', () => {
+    listen('statechange', () => {
       if (['closed', 'error'].includes(session.phase))
         this.close();
       else
@@ -122,7 +127,7 @@ export class NetworkGame extends EventTarget {
       try {
         if (this.session.role === 'host')
           this.engine.submitInput({...input,slot:0,incarnation:1,epoch:this.mode==='campaign'?this.epoch:0}).catch(e=>this.ignoreStale(e));
-        else
+        else if ([...this.session.links.values()].some(link => link.state === 'connected' && link.control?.readyState === 'open'))
           this.session.sendInput(
               {...input, stickX: input.stickX / 85, stickY: input.stickY / 85, spawn: this.incarnation});
       } catch (e) {

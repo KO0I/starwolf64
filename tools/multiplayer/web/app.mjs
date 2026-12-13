@@ -378,20 +378,39 @@ function render() {
   $('choose-versus').setAttribute('aria-pressed',String(draftMatch?.kind!=='campaign'));
   renderSelection(state,active);
 }
-function newSession(previousDraft = null) {
-  requestedName = null;presenceKey=presenceTransport=null;
-  transferMessage = '';launching = false;
-  for(const view of rosterViews.values()){clearTimeout(view.loginTimer);view.preview?.destroy();view.rain?.destroy();view.item.remove();}rosterViews.clear();
-  inputSequence = snapshotTick = 0; lastInputs.clear();
-  draftSelection = previousDraft; draftMatch = null; selectionBusy = matchBusy = false;
+function resetGame(created) {
   window.STARWOLF_GAME?.close();
   $('launch-game').disabled=true;
   $('game-status').textContent='';
   $('game-container').replaceChildren();
-  const created = session = new BrowserSession({preparation});
   const game=window.STARWOLF_GAME=new NetworkGame(created,$('game-container'));
   game.addEventListener('status',event=>{if(session!==created)return;render();$('game-status').textContent=event.detail.message;});
   game.addEventListener('error',event=>{if(session===created)notice(event.detail.message);});
+}
+function resetRosterViews() {
+  for(const view of rosterViews.values()){clearTimeout(view.loginTimer);view.preview?.destroy();view.rain?.destroy();view.item.remove();}rosterViews.clear();
+}
+function newSession(previousDraft = null) {
+  requestedName = null;presenceKey=presenceTransport=null;
+  transferMessage = '';launching = false;
+  resetRosterViews();
+  inputSequence = snapshotTick = 0; lastInputs.clear();
+  draftSelection = previousDraft; draftMatch = null; selectionBusy = matchBusy = false;
+  const created = session = new BrowserSession({preparation});
+  resetGame(created);
+  created.addEventListener('host-changed', ({detail}) => {
+    if (session !== created) return;
+    draftMatch = null;
+    inputSequence = snapshotTick = 0;
+    lastInputs.clear();
+    selectionBusy = matchBusy = launching = false;
+    presenceKey = presenceTransport = null;
+    transferMessage = '';
+    resetRosterViews();
+    resetGame(created);
+    notice(created.role === 'host' ? 'The previous host left. You are now the host.' :
+      detail.host.name + ' is now hosting this room.');
+  });
   window.STARWOLF_MP = created;
   created.addEventListener('transfer', event => {
     if (session !== created) return;

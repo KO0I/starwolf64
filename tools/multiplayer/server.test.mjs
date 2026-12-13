@@ -171,7 +171,7 @@ test("bounded queue and request validation", { timeout: 10000 }, async t => {
   assert.equal((await f.signal(host, guest, { type: "ice", candidate: null })).status, 429);
 });
 
-test("disconnected guest is removed after grace and host disconnect closes room", { timeout: 10000 }, async t => {
+test("disconnected guest is removed after grace and host disconnect promotes the remaining guest", { timeout: 10000 }, async t => {
   const f = await fixture(t, { graceMs: 200 });
   const host = await f.make();
   const he = await f.events(host);
@@ -191,11 +191,14 @@ test("disconnected guest is removed after grace and host disconnect closes room"
   t.after(g2e.close);
   await g2e.next();
   he.close();
-  assert.deepEqual(await g2e.next(), { type: "room-closed", data: { reason: "host disconnected" } });
-  assert.equal((await f.leave(guest2)).status, 404);
+  const next = await g2e.next();
+  assert.equal(next.type, "roster");
+  assert.deepEqual(next.data.peers.map(p => [p.peer, p.slot, p.role]), [[guest2.peer, 0, "host"]]);
+  assert.equal((await f.leave(guest2)).status, 200);
+  assert.equal((await f.request(`/api/rooms/${host.room}/join`, {name:"Late"})).status, 404);
 });
 
-test("reconnect before grace retains participant; host leave closes guests", { timeout: 10000 }, async t => {
+test("reconnect before grace retains participant and explicit host leave promotes it", { timeout: 10000 }, async t => {
   const f = await fixture(t, { graceMs: 500 });
   const host = await f.make();
   const he = await f.events(host);
@@ -213,8 +216,33 @@ test("reconnect before grace retains participant; host leave closes guests", { t
   assert.equal((await f.signal(guest, host, { type: "ice", candidate: null })).status, 200);
   await he.next();
   assert.equal((await f.leave(host)).status, 200);
-  assert.deepEqual(await second.next(), { type: "room-closed", data: { reason: "host left" } });
-  assert.equal((await f.leave(guest)).status, 404);
+  const next = await second.next();
+  assert.equal(next.type, "roster");
+  assert.deepEqual(next.data.peers.map(p => [p.peer, p.slot, p.role]), [[guest.peer, 0, "host"]]);
+  assert.equal((await f.leave(guest)).status, 200);
+  assert.equal((await f.request(`/api/rooms/${host.room}/join`, {name:"Late"})).status, 404);
+});
+
+test("polling host expires and the oldest guest inherits slot zero and host authority", async t => {
+  const f = await fixture(t, {pollGraceMs:250});
+  const host = (await f.request('/api/rooms', {name:'Host',polling:true})).body;
+  const departed = await f.join(host, 'Departed');
+  const next = await f.join(host, 'Successor');
+  await f.leave(departed);
+  const replacement = await f.join(host, 'Replacement');
+  assert.ok(replacement.slot < next.slot);
+  await delay(350);
+  const info = await f.join(host, 'Newcomer');
+  assert.deepEqual(info.peers.filter(p => p.role === 'host').map(p => [p.peer,p.slot]), [[next.peer,0]]);
+  assert.equal((await f.leave(host)).status,403);
+  const kick = await f.request(`/api/rooms/${host.room}/kick`, {peer:next.peer,token:next.token,target:info.peer});
+  assert.equal(kick.status,200);
+  await f.leave(next);
+  const another = await f.join(host, 'Last');
+  assert.equal(another.peers.find(p => p.role === 'host').peer,replacement.peer);
+  await f.leave(replacement);
+  await f.leave(another);
+  assert.equal((await f.request(`/api/rooms/${host.room}/join`, {name:'Late'})).status,404);
 });
 
 test("origin policy, static allowlist and shutdown", { timeout: 10000 }, async t => {

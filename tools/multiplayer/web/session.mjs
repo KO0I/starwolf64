@@ -94,6 +94,8 @@ export class BrowserSession extends EventTarget {
       this.peers = result.peers;
       if (role === 'host') this.setup = {revision:0, match:{...DEFAULT_MATCH}, members:result.peers.map(p => ({peer:p.peer, slot:p.slot, selection:null,status:'hacking',hue:0}))};
       this.polling = result.polling === true;
+      // Allow a missed host heartbeat to trigger an election before abandoning the room.
+      this.hostLeaseMs = result.hostLeaseMs ? result.hostLeaseMs + 3000 : 0;
       if (this.polling) void this.pollEvents(epoch);
       else this.openEvents(epoch);
       if (!prepared && this.preparation?.phase === 'ready') await this.reportPrepared();
@@ -238,9 +240,37 @@ export class BrowserSession extends EventTarget {
           peers.some(member => member.slot === peer.slot && member.peer !== id)) this.peerFailures.delete(id);
     }
     for (const peer of failures) this.peerFailures.set(peer.peer, peer);
+    const previousHost = this.peers.find(peer => peer.role === 'host');
+    const host = peers.find(peer => peer.role === 'host');
+    const self = peers.find(peer => peer.peer === this.peer);
+    if (self && host && previousHost && previousHost.peer !== host.peer) {
+      // Only the signaling roster can transfer authority. Retire the old host's links first.
+      clearTimeout(this.peerErrorTimer);
+      this.peerErrorTimer = null;
+      for (const link of this.links.values()) this.removeLink(link);
+      this.lockedLoadouts.clear();
+      this.lastTick = -1;
+      this.role = self.role;
+      this.slot = self.slot;
+      this.phase = self.role === 'host' ? 'hosting' : 'joining';
+      if (self.role === 'host') {
+        const previous = this.setup;
+        this.setup = {
+          revision: (previous?.revision ?? 0) + 1,
+          match: previous?.match ?? {...DEFAULT_MATCH},
+          members: peers.map(peer => {
+            const member = previous?.members.find(item => item.peer === peer.peer);
+            return member ? {...member, slot:peer.slot} :
+              {peer:peer.peer, slot:peer.slot, selection:null, status:'hacking', hue:0};
+          }).sort((a,b) => a.slot - b.slot)
+        };
+      } else {
+        this.setup = null;
+      }
+      this.emit('host-changed', {host});
+    }
     this.peers = peers;
     for(const [peer,timer] of this.departureTimers){if(!peers.some(member=>member.peer===peer)){clearTimeout(timer);this.departureTimers.delete(peer);}}
-    const host = peers.find(peer => peer.role === 'host');
     const wanted = host && host.prepared !== false
       ? peers.filter(peer => peer.peer !== this.peer && (this.role === 'host' || peer === host))
       : [];
@@ -734,7 +764,7 @@ export class BrowserSession extends EventTarget {
         this.gameTransferFailed = this.preparation?.phase !== 'ready';
         this.retryableRelayFailure = retryable;
         this.fail(detail.message, detail);
-      }, this.timeoutMs);
+      }, this.polling ? Math.max(this.timeoutMs, this.hostLeaseMs ?? 0) : this.timeoutMs);
       this.changed();
     } else {
       this.markPeerFailure(link.peer,detail.message);

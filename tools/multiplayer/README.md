@@ -15,6 +15,8 @@ node tools/multiplayer/server.mjs --host 127.0.0.1 --port 8670 --site-dir build/
 
 Open http://127.0.0.1:8670/ and enter **Multiplayer / Sargasso Lounge**. Create a room, share the code with your guests, then choose your ROM or import a prepared ZIP. Guests can enter the room while you prepare. Once their files arrive, each player confirms a pilot, aircraft, and hue. Valid confirmations register automatically; repeated pilots receive distinct hues.
 
+Leaving the Lounge hands the room to the earliest guest still present. If the host closes their tab or loses the signaling connection, the server waits 30 seconds for their heartbeat before promoting a guest. The room code stays valid. A match in progress returns to the Lounge, where the new host can launch with the last synchronized settings and pilot selections. The room closes when its last player leaves or times out.
+
 The roster shows **Logging in** on entry. During extraction, guests see the host’s **Hacking** progress. Guests receiving files appear as **Synchronizing** with rising rainbow glyphs. Verified players have a **?** portrait until they confirm a pilot. Pilot and ship stay private until confirmed. Editing before spawning withdraws confirmation. Active pilots remain fixed.
 
 Each viewer derives confirmed portraits and hue-coordinated wireframes from their own archives. Unprepared viewers see code rain. Reduced-motion preferences use static glyphs. Main-page preparation survives entry into Sargasso and return.

@@ -142,3 +142,24 @@ test('local preparation is offered only after a guest peer fails before the game
     await session.close();
   }
 });
+
+test('a guest becomes host before preparation and keeps the room open for the remaining guest', t => {
+  const peers = ['host', 'successor', 'wingmate'].map((peer, slot) => ({
+    peer, slot, role:slot === 0 ? 'host' : 'guest', prepared:false
+  }));
+  const session = new BrowserSession({baseURL:'https://example.test', iceServers:[]});
+  Object.assign(session, {role:'guest', peer:'successor', slot:1, peers, phase:'joining', room:'TEST'});
+  session.peerErrorTimer = setTimeout(() => assert.fail('old host failure fired'), 10000);
+  t.after(() => clearTimeout(session.peerErrorTimer));
+  let changes = 0;
+  session.addEventListener('host-changed', () => changes++);
+  const next = [{...peers[1], role:'host', slot:0}, peers[2]];
+  session.updateRoster(next);
+  session.updateRoster(next);
+  assert.equal(changes, 1);
+  assert.equal(session.peerErrorTimer, null);
+  assert.equal(session.phase, 'hosting');
+  assert.equal(session.slot, 0);
+  assert.deepEqual(session.setup.members.map(m => [m.peer,m.slot]), [['successor',0],['wingmate',2]]);
+  assert.equal(session.links.size, 0);
+});

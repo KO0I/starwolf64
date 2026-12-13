@@ -393,10 +393,18 @@ try {
     'replacement does not recolor remaining duplicate pilots',null);
   await screenshot('screenshot.png');
   await invoke(host, 'close');
-  await wait('host departure closes guest', async () => (await state(guest2)).phase === 'closed');
-  await wait('host departure closes replacement',async () => (await state(replacement)).phase === 'closed');
-  report.assertions['host departure ends remaining guest'] = true;
-  assert(await value(guest2, 'window.STARWOLF_DELAYED_CLOSE_TEST'), 'delayed room-close notice handled', null);
+  await wait('next guest hosts the same room', async () => {
+    const s = await state(guest2);
+    return s.room === hostState.room && s.role === 'host' && s.slot === 0 && s.phase === 'connected';
+  },45000);
+  await wait('replacement connects to the promoted host', async () => {
+    const s = await state(replacement);
+    return s.phase === 'connected' && s.setup?.members.some(m => m.peer === b.peer && m.slot === 0);
+  });
+  assert(await value(guest2, "!document.getElementById('match-form').hidden"), 'promoted host can edit room settings');
+  await invoke(guest2, 'close');
+  await wait('last player becomes host', async () => (await state(replacement)).role === 'host');
+  await invoke(replacement, 'close');
   report.finalStates = Object.fromEntries(await Promise.all([host, guest1, guest2, replacement].map(async p => [p.label, await state(p)])));
   const recorded = await Promise.all([host, guest1, guest2, replacement].map(events));
   assert(recorded.every(events => events.errors.length === 0), 'no session errors during normal departure', recorded.map(events => events.errors));

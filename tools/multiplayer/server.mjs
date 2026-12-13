@@ -3,7 +3,7 @@ import { connect, createServer as createTCPServer } from "node:net";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { lstat, readFile, realpath, unlink } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { GUEST_REMOVED_MESSAGE, LOUNGE_TIMEOUT_MS, PEER_ERROR_CODES, VERSION } from "./web/protocol.mjs";
+import { GUEST_REMOVED_MESSAGE, PEER_ERROR_CODES, VERSION } from "./web/protocol.mjs";
 
 import { resolve, join } from "node:path";
 const webDir = new URL("./web/", import.meta.url);
@@ -131,8 +131,8 @@ function validSignal(data) {
     (c.sdpMLineIndex == null || (Number.isInteger(c.sdpMLineIndex) && c.sdpMLineIndex >= 0)) &&
     (c.usernameFragment == null || typeof c.usernameFragment === "string");
 }
-export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, allowedOrigins = [], siteDir = null, turn = null, onPeerDiagnostic = null } = {}) {
-  if (!Number.isInteger(roomLimit) || roomLimit < 1 || !Number.isInteger(maxPeers) || maxPeers < 1 || maxPeers > 8 || !Number.isFinite(graceMs) || graceMs < 0 || !Array.isArray(iceServers) || !Array.isArray(allowedOrigins)) throw new TypeError("invalid signaling configuration");
+export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, pollGraceMs = 30000, allowedOrigins = [], siteDir = null, turn = null, onPeerDiagnostic = null } = {}) {
+  if (!Number.isInteger(roomLimit) || roomLimit < 1 || !Number.isInteger(maxPeers) || maxPeers < 1 || maxPeers > 8 || !Number.isFinite(graceMs) || graceMs < 0 || !Number.isFinite(pollGraceMs) || pollGraceMs <= 0 || !Array.isArray(iceServers) || !Array.isArray(allowedOrigins)) throw new TypeError("invalid signaling configuration");
 
   const siteFiles = (async () => {
     const entries = new Map();
@@ -199,39 +199,41 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   }
   function remove(room, p, reason, failure = "Lounge connection timed out") {
     if (rooms.get(room.code) !== room || room.peers.get(p.peer) !== p) return;
-    if (p.role === "host") {
+    room.peers.delete(p.peer);
+    clearTimeout(p.timer);
+    clearInterval(p.heartbeat);
+    if (closing || reason === "guest removed") event(p.stream, "room-closed", {reason});
+    p.stream?.end();
+    p.stream = null;
+    if (!room.peers.size) {
       rooms.delete(room.code);
       if (reason === "host disconnected") {
         timedOutRooms.add(room.code);
         if (timedOutRooms.size > roomLimit) timedOutRooms.delete(timedOutRooms.values().next().value);
       }
-      for (const member of room.peers.values()) {
-        clearTimeout(member.timer);
-        clearInterval(member.heartbeat);
-        event(member.stream, "room-closed", { reason });
-        member.stream?.end();
-        member.stream = null;
-      }
-      room.peers.clear();
-    } else {
-      room.peers.delete(p.peer);
-      if (reason === "guest disconnected")
-        room.failures.set(p.slot, {peer:p.peer, name:p.name, role:p.role, slot:p.slot, failure});
-      clearTimeout(p.timer);
-      clearInterval(p.heartbeat);
-      if (reason === "guest removed") event(p.stream, "room-closed", {reason});
-      p.stream?.end();
-      p.stream = null;
-      for (const member of room.peers.values()) {
-        member.pending = member.pending.filter(item => item.from !== p.peer);
-        member.pendingBytes = member.pending.reduce((n, item) => n + item.bytes, 0);
-      }
-      roster(room);
+      return;
     }
+    if (closing) return;
+    if (p.role === "host") {
+      // Map insertion order preserves join order even when a newer guest reuses a slot.
+      const next = room.peers.values().next().value;
+      room.failures.delete(next.slot);
+      next.role = "host";
+      next.slot = 0;
+      next.activity = next.prepared ? "ready" : "logging-in";
+      next.percent = null;
+    } else if (reason === "guest disconnected") {
+      room.failures.set(p.slot, {peer:p.peer, name:p.name, role:p.role, slot:p.slot, failure});
+    }
+    for (const member of room.peers.values()) {
+      member.pending = member.pending.filter(item => item.from !== p.peer);
+      member.pendingBytes = member.pending.reduce((n, item) => n + item.bytes, 0);
+    }
+    roster(room);
   }
   function scheduleRemoval(room, p) {
     clearTimeout(p.timer);
-    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? Math.max(graceMs, LOUNGE_TIMEOUT_MS) : graceMs);
+    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? pollGraceMs : graceMs);
     p.timer.unref();
   }
   function addPeer(room, name, slot, prepared, polling) {
@@ -244,7 +246,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
     return p;
   }
   function credentials(room, p) {
-    return { room: room.code, polling: p.polling, peer: p.peer, token: p.token, slot: p.slot, role: p.role, peers: publicPeers(room) };
+    return { room: room.code, polling: p.polling, hostLeaseMs: pollGraceMs, peer: p.peer, token: p.token, slot: p.slot, role: p.role, peers: publicPeers(room) };
   }
   function authorized(room, peer, token) {
     const p = typeof peer === "string" ? room.peers.get(peer) : null;
@@ -448,8 +450,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   async function close() {
     closing = true;
     for (const room of rooms.values()) {
-      const p = [...room.peers.values()][0];
-      if (p) remove(room, p, "server closed");
+      for (const p of room.peers.values()) remove(room, p, "server closed");
     }
     await new Promise((resolve, reject) => {
       server.close(err => err && err.code !== "ERR_SERVER_NOT_RUNNING" ? reject(err) : resolve());
