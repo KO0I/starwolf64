@@ -22,6 +22,23 @@ test('stored and deflated ZIP input enforces bounds, CRC, and safe paths',async(
   const outside=good.slice();new DataView(outside.buffer).setUint32(cd+42,0xffffffff,true);
   await assert.rejects(readZip(outside),/invalid|large/i);
 });
+test('compressed game resources open when the browser only supports gzip', async t => {
+  const NativeDecompressionStream = globalThis.DecompressionStream;
+  t.after(() => { globalThis.DecompressionStream = NativeDecompressionStream; });
+  globalThis.DecompressionStream = class extends NativeDecompressionStream {
+    constructor(format) {
+      if (format !== 'gzip') throw TypeError('Unsupported compression format');
+      super(format);
+    }
+  };
+  const plain = await readZip(compressed);
+  assert.equal(new TextDecoder().decode(plain.get('b')), 'two');
+
+  const invalid = new Uint8Array(compressed);
+  const central = new DataView(invalid.buffer, centralOffset(invalid));
+  central.setUint32(16, central.getUint32(16, true) ^ 1, true);
+  await assert.rejects(readZip(invalid), /ZIP file is invalid/);
+});
 test('resource digest ignores ZIP packaging and matches the builder canonical format',async()=>{
   const stored=await archive([['a','one'],['b','two']]);
   assert.notDeepEqual(stored,new Uint8Array(compressed));

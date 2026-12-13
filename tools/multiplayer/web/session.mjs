@@ -17,6 +17,7 @@ export class BrowserSession extends EventTarget {
     this.sendingActivity = false;
     this.timeoutMs = timeoutMs;
     this.phase = 'idle';
+    this.polling = false;
     this.role = this.room = this.slot = this.peer = this.token = null;
     this.peers = [];
     this.peerFailures = new Map();
@@ -89,7 +90,8 @@ export class BrowserSession extends EventTarget {
       this.token = result.token;
       this.peers = result.peers;
       if (role === 'host') this.setup = {revision:0, match:{...DEFAULT_MATCH}, members:result.peers.map(p => ({peer:p.peer, slot:p.slot, selection:null,status:'hacking',hue:0}))};
-      if (result.polling) void this.pollEvents(epoch);
+      this.polling = result.polling === true;
+      if (this.polling) void this.pollEvents(epoch);
       else this.openEvents(epoch);
       if (!prepared && this.preparation?.phase === 'ready') await this.reportPrepared();
       this.changed();
@@ -133,7 +135,7 @@ export class BrowserSession extends EventTarget {
   }
 
   async reportPrepared() {
-    if (!this.token || this.abort.signal.aborted || this.preparation?.phase !== 'ready') return;
+    if (this.polling || !this.token || this.abort.signal.aborted || this.preparation?.phase !== 'ready') return;
     await this.request(`/api/rooms/${encodeURIComponent(this.room)}/prepared`, {peer:this.peer, token:this.token});
   }
 
@@ -145,7 +147,8 @@ export class BrowserSession extends EventTarget {
       if (epoch !== this.epoch) return;
       try {
         const result = await this.request(`/api/rooms/${encodeURIComponent(this.room)}/poll`, {
-          peer: this.peer, token: this.token, ack, uplink: this.state.uplink
+          peer: this.peer, token: this.token, ack, uplink: this.state.uplink,
+          prepared: this.preparation?.phase === 'ready'
         });
         if (epoch !== this.epoch) return;
         const nextRoster = JSON.stringify([result.peers, result.failures]);
@@ -253,13 +256,14 @@ export class BrowserSession extends EventTarget {
     const pc = new RTCPeerConnection({iceServers: this.iceServers, iceTransportPolicy: this.forceRelay ? 'relay' : 'all'});
     const link = {peer: peer.peer, slot: peer.slot, pc, control: null, stateChannel: null, state: 'connecting', hello: false, lastSeq: -1, pendingIce: [], chain: Promise.resolve(), timer: null, closed: false, abort: new AbortController()};
     this.links.set(link.peer, link);
-    link.timer = setTimeout(() => this.linkError(link, 'Connecting to the peer timed out'), LOUNGE_TIMEOUT_MS);
+    link.timer = setTimeout(() => this.linkError(link, this.connectionFailure(link, 'Connection timed out.')), LOUNGE_TIMEOUT_MS);
     pc.onicecandidate = event => {
+      if (event.candidate) link.hasLocalCandidate = true;
       if (!link.closed) this.sendSignal(link, {type: 'ice', candidate: event.candidate ? event.candidate.toJSON() : null}).catch(error => this.linkError(link, error.message));
     };
     pc.onconnectionstatechange = () => {
       if (link.closed) return;
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') this.transportError(link, 'Peer connection failed');
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') this.transportError(link, this.connectionFailure(link, 'WebRTC reported a connection failure.'));
       else this.refresh();
     };
     pc.ondatachannel = event => {
@@ -274,6 +278,23 @@ export class BrowserSession extends EventTarget {
       this.offer(link).catch(error => this.linkError(link, error.message));
     }
     return link;
+  }
+
+  connectionFailure(link, reason) {
+    const preparing = this.role === 'guest' && this.preparation?.phase !== 'ready';
+    const percent = link.archiveProgress;
+    const stage = !preparing ? 'Lost the peer connection.' :
+      percent === 100 ? 'Lost the connection while verifying the downloaded game files.' :
+      Number.isInteger(percent) ? `Lost the connection while downloading the game (${percent}% received).` :
+      'Could not connect to the host to download the game.';
+    const relay = this.forceRelay && !link.hasLocalCandidate && link.pc.iceGatheringState === 'complete'
+      ? ' The browser could not obtain an address from the relay.' : '';
+    return stage + ' ' + reason + relay;
+  }
+
+  channelFailure(link, channel, reason) {
+    if (this.role !== 'guest' || this.preparation?.phase === 'ready') return 'Data channel ' + reason;
+    return this.connectionFailure(link, 'The ' + channel.label + ' data channel ' + reason + '.');
   }
 
   async offer(link) {
@@ -323,6 +344,7 @@ export class BrowserSession extends EventTarget {
           this.changed();
         })
         : receivePreparedGame(channel, this.preparation, signal, (message, percent) => {
+          link.archiveProgress = percent;
           this.reportActivity('synchronizing', percent);
           this.emit('transfer', {message});
         });
@@ -340,8 +362,8 @@ export class BrowserSession extends EventTarget {
       if (channel === link.control) this.sendControl(link, {type: 'hello', version: VERSION});
       this.refresh();
     };
-    channel.onclose = () => { if (!link.closed) this.transportError(link, 'Data channel closed'); };
-    channel.onerror = () => { if (!link.closed) this.transportError(link, 'Data channel failed'); };
+    channel.onclose = () => { if (!link.closed) this.transportError(link, this.channelFailure(link, channel, 'closed')); };
+    channel.onerror = () => { if (!link.closed) this.transportError(link, this.channelFailure(link, channel, 'failed')); };
     channel.onmessage = event => {
       if (link.closed) return;
       try {
@@ -585,7 +607,7 @@ export class BrowserSession extends EventTarget {
       const connected = link.pc.connectionState === 'connected' && link.hello && link.control?.readyState === 'open' && link.stateChannel?.readyState === 'open';
       link.state = connected ? 'connected' : 'connecting';
       if (connected) clearTimeout(link.timer);
-      else if (wasConnected) link.timer = setTimeout(() => this.linkError(link, 'Reconnecting to the peer timed out'), LOUNGE_TIMEOUT_MS);
+      else if (wasConnected) link.timer = setTimeout(() => this.linkError(link, this.connectionFailure(link, 'Reconnection timed out.')), LOUNGE_TIMEOUT_MS);
     }
     const connected = [...this.links.values()].some(link => link.state === 'connected');
     if (this.role === 'host') this.phase = connected ? 'connected' : 'hosting';

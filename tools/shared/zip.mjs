@@ -186,16 +186,54 @@ export async function openZip(input,options) {
   }};
 }
 
-async function inflateEntry(bytes,entry) {
-  const fail=()=>{throw Error('The ZIP file is invalid or too large.');};
-    const part=bytes.subarray(entry.data,entry.data+entry.compressed);let result;
-    if(entry.method===0)result=part.slice();
-    else{
-      let reader;try{reader=new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();}catch{throw Error('This browser cannot open compressed ZIP files.');}
-      const chunks=[];let length=0;
-      try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>entry.uncompressed)fail();chunks.push(value);}}finally{reader.releaseLock();}
-      result=new Uint8Array(length);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length;}
+function deflateReader(part, entry) {
+  try {
+    return new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  } catch {
+    // ZIP already supplies the CRC and length required by a gzip trailer.
+    const header = Uint8Array.of(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255);
+    const trailer = new DataView(new ArrayBuffer(8));
+    trailer.setUint32(0, entry.crc, true);
+    trailer.setUint32(4, entry.uncompressed, true);
+    try {
+      return new Blob([header, part, trailer.buffer]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    } catch {
+      throw Error('This browser cannot open compressed ZIP files.');
     }
-    if(result.length!==entry.uncompressed||crc32(result)!==entry.crc)fail();
-    return result;
+  }
+}
+
+async function inflateEntry(bytes, entry) {
+  const fail = () => { throw Error('The ZIP file is invalid or too large.'); };
+  const part = bytes.subarray(entry.data, entry.data + entry.compressed);
+  let result;
+  if (entry.method === 0) {
+    result = part.slice();
+  } else {
+    const reader = deflateReader(part, entry);
+    const chunks = [];
+    let length = 0;
+    try {
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        length += value.length;
+        if (length > entry.uncompressed) fail();
+        chunks.push(value);
+      }
+    } catch {
+      await reader.cancel().catch(() => {});
+      fail();
+    } finally {
+      reader.releaseLock();
+    }
+    result = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      result.set(chunk, offset);
+      offset += chunk.length;
+    }
+  }
+  if (result.length !== entry.uncompressed || crc32(result) !== entry.crc) fail();
+  return result;
 }

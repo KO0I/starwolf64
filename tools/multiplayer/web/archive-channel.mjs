@@ -57,12 +57,14 @@ function inbox(channel, signal) {
     },
   };
 }
+class RemoteTransferError extends Error {}
+
 function control(data) {
   if (typeof data !== 'string' || data.length > 4096) throw Error('Invalid game transfer message.');
   let value;
   try { value = JSON.parse(data); } catch { throw Error('Invalid game transfer message.'); }
   if (!value || typeof value !== 'object' || Array.isArray(value) || typeof value.type !== 'string') throw Error('Invalid game transfer message.');
-  if (value.type === 'error') throw Error(typeof value.message === 'string' && value.message.length <= 200 ? value.message : 'The other player could not transfer the game.');
+  if (value.type === 'error') throw new RemoteTransferError(typeof value.message === 'string' && value.message.length <= 200 ? value.message : 'The other player could not transfer the game.');
   return value;
 }
 function send(channel, message) { channel.send(typeof message === 'string' || message instanceof ArrayBuffer || ArrayBuffer.isView(message) ? message : JSON.stringify(message)); }
@@ -122,6 +124,12 @@ function reportError(channel, error) {
     try { send(channel, {type: 'error', message: String(error.message || 'Game transfer failed.').slice(0, 200)}); } catch {}
   }
 }
+function reportTransferFailure(channel, stage, error) {
+  if (error instanceof RemoteTransferError) return error;
+  const failure = error.name === 'AbortError' ? error : new Error(stage + ' ' + error.message, {cause:error});
+  reportError(channel, failure);
+  return failure;
+}
 function prepared(preparation) {
   if (preparation.phase !== 'ready') return false;
   try { validateArchives(preparation.archives); return true; } catch { return false; }
@@ -129,6 +137,7 @@ function prepared(preparation) {
 
 export async function servePreparedGame(channel, preparation, signal, onUplink = () => {}) {
   const box = inbox(channel, signal);
+  let stage = 'Could not start the game upload.';
   try {
     if (!prepared(preparation)) throw Error('The host must prepare the game before sharing it.');
     const fingerprint = preparation.fingerprint;
@@ -136,6 +145,7 @@ export async function servePreparedGame(channel, preparation, signal, onUplink =
     let archives = archiveNames.map(name => preparation.archives.find(a => a.name === name));
     if (archives.some(a => a.bytes.length > MAX_ARCHIVE)) throw Error('The prepared game files are too large to share.');
     await openChannel(channel, box, signal);
+    stage = 'Could not agree on the game files with the guest.';
     const hello = control(await box.next('The guest did not start receiving game files within ten minutes.'));
     if (hello.type !== 'hello' || typeof hello.ready !== 'boolean') throw Error('Invalid game transfer request.');
     checkFingerprint(hello.fingerprint);
@@ -165,6 +175,7 @@ export async function servePreparedGame(channel, preparation, signal, onUplink =
         if(acknowledged===total)onUplink(null);
       };
       const drain = () => { let item; while ((item = box.take())) acknowledge(item.data); };
+      stage = 'Could not upload the game files.';
       onUplink(0);
       send(channel, {type: 'files', ackWindow, sliding:hello.sliding === true,
         files: archives.map(a => ({name: a.name, size: a.bytes.length}))});
@@ -179,6 +190,7 @@ export async function servePreparedGame(channel, preparation, signal, onUplink =
         sent += bytes.length;
       }
       send(channel, {type: 'end'});
+      stage = 'Could not complete the game upload.';
       // Receipts continue while the last queued bytes travel to the guest.
       for (;;) {
         const message = acknowledged === total ? 'Guest verification of the game files timed out.' : undefined;
@@ -187,22 +199,30 @@ export async function servePreparedGame(channel, preparation, signal, onUplink =
         acknowledge(data);
       }
     }
+    stage = 'Could not confirm the guest’s game files.';
     onUplink(null);
     const done = control(await box.next('The guest did not confirm their game files.'));
     if (done.type !== 'done') throw Error('Invalid game transfer confirmation.');
-  } catch (error) { reportError(channel, error); throw error; }
+  } catch (error) { throw reportTransferFailure(channel, stage, error); }
   finally { onUplink(null); box.dispose(); }
 }
 
 export async function receivePreparedGame(channel, preparation, signal, onProgress = () => {}) {
   const box = inbox(channel, signal);
+  let stage = 'Could not load the local game information.';
+  let downloading = false, fileName, received = 0, total;
   try {
     await abortable(preparation.init(), signal);
     box.check();
     const fingerprint = preparation.manifest?.buildFingerprint;
+    if (!fingerprint && preparation.error) throw Error(preparation.error);
     checkFingerprint(fingerprint);
     const ready = prepared(preparation) && preparation.fingerprint === fingerprint;
+    stage = 'Could not open the download connection to the host.';
+    onProgress('Opening the download connection…', null);
     await openChannel(channel, box, signal);
+    stage = 'Could not start the game download.';
+    onProgress('Requesting game files from the host…', null);
     const cached = preparation.cachedArchives || [];
     send(channel, {type: 'hello', fingerprint, ready, windowed: true, sliding:true,
       cached:cached.map(a => a.name)});
@@ -217,11 +237,13 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
         start.files.some(file => !file || !archiveNames.includes(file.name) || !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > MAX_ARCHIVE) ||
         archiveNames.some(name => !start.files.some(f => f.name === name) && !cached.some(a => a.name === name)))
       throw Error('Invalid prepared game file description.');
-    const total = start.files.reduce((sum, file) => sum + file.size, 0);
+    total = start.files.reduce((sum, file) => sum + file.size, 0);
     const archives = start.files.map(file => ({name: file.name, bytes: new Uint8Array(file.size)}));
     if (start.ackWindow && start.ackWindow !== ACK_WINDOW) throw Error('Invalid game transfer window.');
-    let received = 0, acknowledged = 0, lastPercent = -1;
+    let acknowledged = 0, lastPercent = -1;
+    downloading = true;
     for (const archive of archives) for (let offset = 0; offset < archive.bytes.length;) {
+      fileName = archive.name;
       const data = await box.next();
       if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) { control(data); throw Error('Game transfer ended before all files arrived.'); }
       const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
@@ -236,6 +258,8 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
       if (percent !== lastPercent) { lastPercent = percent; onProgress(`Receiving game: ${percent}%`, percent); }
     }
     if (control(await box.next()).type !== 'end') throw Error('Invalid end of game transfer.');
+    downloading = false;
+    stage = 'Could not verify the downloaded game files.';
     if (start.sliding && received > acknowledged) send(channel, {type:'received',bytes:received});
     const complete = archiveNames.map(name => archives.find(a => a.name === name) || cached.find(a => a.name === name));
     validateArchives(complete);
@@ -243,6 +267,12 @@ export async function receivePreparedGame(channel, preparation, signal, onProgre
     await abortable(preparation.accept(complete, {signal}), signal);
     box.check();
     send(channel, {type: 'done'});
-  } catch (error) { reportError(channel, error); throw error; }
+  } catch (error) {
+    if (downloading) {
+      const percent = total ? Math.floor(received * 100 / total) : 0;
+      stage = fileName ? `Download stopped while receiving ${fileName} (${percent}% received).` : 'Could not finish the game download.';
+    }
+    throw reportTransferFailure(channel, stage, error);
+  }
   finally { box.dispose(); }
 }

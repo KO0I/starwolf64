@@ -392,3 +392,24 @@ test("only the host can remove a guest, and the guest loses their room credentia
   assert.equal((await f.signal(guest, host, {type:"offer", sdp:"stale"})).status, 403);
   assert.equal((await join("Replacement")).slot, guest.slot);
 });
+
+test("guests can distinguish host preparation failure and readiness can recover on a poll", async t => {
+  const f = await fixture(t);
+  const host = (await f.request("/api/rooms", {name:"Host", prepared:false, polling:true})).body;
+  const room = `/api/rooms/${host.room}`;
+  const guest = (await f.request(room + "/join", {name:"Guest", prepared:false, polling:true})).body;
+  const activity = (peer, value, percent) => f.request(room + "/activity", {
+    peer:peer.peer, token:peer.token, activity:value, percent
+  });
+  const poll = (peer, prepared) => f.request(room + "/poll", {peer:peer.peer, token:peer.token, ack:0, prepared});
+  assert.equal((await activity(guest, "preparation-failed", null)).status, 400);
+  assert.equal((await activity(host, "preparation-failed", null)).status, 200);
+  assert.equal((await poll(guest)).body.peers[0].activity, "preparation-failed");
+  assert.equal((await activity(host, "hacking", 100)).status, 200);
+  assert.equal((await poll(guest)).body.peers[0].percent, 100);
+  assert.equal((await poll(host, true)).body.peers[0].prepared, true);
+  const [ready, waiting] = (await poll(guest)).body.peers;
+  assert.equal(ready.activity, "ready");
+  assert.equal(ready.percent, null);
+  assert.equal(waiting.prepared, false);
+});

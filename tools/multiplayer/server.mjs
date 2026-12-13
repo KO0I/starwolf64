@@ -117,6 +117,13 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
     const snapshot = rosterState(room);
     for (const p of room.peers.values()) event(p.stream, "roster", snapshot);
   };
+  function markPrepared(room, peer) {
+    if (peer.prepared) return;
+    peer.prepared = true;
+    peer.activity = "ready";
+    peer.percent = null;
+    roster(room);
+  }
   function remove(room, p, reason, failure = "Lounge connection timed out") {
     if (rooms.get(room.code) !== room || room.peers.get(p.peer) !== p) return;
     if (p.role === "host") {
@@ -290,6 +297,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         if (!p.polling || !Number.isSafeInteger(body.ack) || body.ack < 0 || body.ack > p.lastSignal)
           return json(res, 400, { error: "invalid signal acknowledgement" });
         scheduleRemoval(room, p);
+        if (body.prepared === true) markPrepared(room, p);
         if (p.role === "host" && (body.uplink === null ||
             (Number.isSafeInteger(body.uplink) && body.uplink >= 0 && body.uplink <= 1000000000)) &&
             p.uplink !== body.uplink) {
@@ -311,7 +319,8 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       if (action === "activity") {
         const {activity, percent} = body;
         const working = p.role === "host" ? "hacking" : "synchronizing";
-        if ((activity !== working && activity !== "logging-in") ||
+        const preparationFailed = p.role === "host" && activity === "preparation-failed";
+        if ((activity !== working && activity !== "logging-in" && !preparationFailed) ||
             (percent !== null && (activity !== working || !Number.isInteger(percent) || percent < 0 || percent > 100)))
           return json(res, 400, {error: "Invalid preparation progress"});
         if (!p.prepared && (p.activity !== activity || p.percent !== percent)) {
@@ -322,12 +331,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         return json(res, 200, {ok: true});
       }
       if (action === "prepared") {
-        if (!p.prepared) {
-          p.prepared = true;
-          p.activity = "ready";
-          p.percent = null;
-          roster(room);
-        }
+        markPrepared(room, p);
         return json(res, 200, { ok: true });
       }
       if (action === "name") {

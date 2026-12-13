@@ -130,7 +130,11 @@ export class Preparation extends EventTarget{
       worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Preparation stopped.'));};
       worker.onmessage=({data})=>{if(data.type==='progress')this.state('preparing',data.message,'',data.percent);else if(data.type==='error'){worker.terminate();reject(Error(data.message));}else if(data.type==='complete'){worker.terminate();resolve(data.archives);}};
       worker.postMessage({file,manifest:this.manifest,base:base.href});
-    });this.state('preparing','Verifying the game files…','',this.percent);await this.accept(result);}catch(error){this.state(this.archives.length?'ready':'error','Preparation stopped.',error.message||String(error));}
+    });this.state('preparing','Verifying the game files','',this.percent);await this.accept(result);}
+    catch(error){
+      const stage = this.message.replace(/[…\.]$/, '');
+      this.state(this.archives.length?'ready':'error','Preparation stopped.',stage + ' failed. ' + (error.message||String(error)));
+    }
   }
   async importPrepared(file){if(!file||this.phase==='preparing')return;this.state('preparing','Opening your game');
     try{if(file.size>256*1024*1024)throw Error('The selected file is too large.');

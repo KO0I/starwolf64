@@ -64,7 +64,7 @@ test('closed connection rejects an incomplete transfer', async () => {
   server.send(new Uint8Array(16384));
   await new Promise(resolve => setImmediate(resolve));
   server.close();
-  await assert.rejects(transfer, /closed before completion/);
+  await assert.rejects(transfer, /receiving sf64\.o2r \(27% received\).*closed before completion/);
 });
 
 test('rejects malformed chunk lengths', async () => {
@@ -87,6 +87,16 @@ test('guest cancellation tells the waiting host', async () => {
   controller.abort();
   await assert.rejects(receiving, {name: 'AbortError'});
   await assert.rejects(serving, /Game transfer cancelled/);
+});
+
+test('verification failure tells both players which stage failed', async () => {
+  const [server, client] = pair();
+  const target = guest({async accept() { throw Error('The archive did not match this release.'); }});
+  const results = await Promise.allSettled([servePreparedGame(server, host()), receivePreparedGame(client, target)]);
+  for (const result of results) {
+    assert.equal(result.status, 'rejected');
+    assert.equal(result.reason.message, 'Could not verify the downloaded game files. The archive did not match this release.');
+  }
 });
 
 test('rejects oversized archive metadata before accepting files', async () => {

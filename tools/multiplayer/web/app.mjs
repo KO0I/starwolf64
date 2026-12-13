@@ -184,6 +184,7 @@ function render() {
   const active = !['idle','closed','error'].includes(state.phase);
   const inRoom = active && Boolean(state.room);
   const hosting = inRoom && state.role === 'host';
+  const host = state.peers.find(peer => peer.role === 'host');
   $('setup').hidden = inRoom;
   $('room').hidden = !inRoom && !state.failures.length;
   $('room').querySelector('.room-heading').hidden = !inRoom;
@@ -197,7 +198,12 @@ function render() {
     $('local-preparation').replaceChildren();
   }
   if (state.role === 'host' && preparation.phase !== 'ready')
-    session.reportActivity(preparation.phase === 'preparing' ? 'hacking' : 'logging-in', preparation.percent ?? null);
+    session.reportActivity(preparation.phase === 'preparing' ? 'hacking' :
+      preparation.phase === 'error' ? 'preparation-failed' : 'logging-in', preparation.percent ?? null);
+  const waitingForGame = host?.prepared ? 'Connecting to receive the host’s game…' :
+    host?.activity === 'preparation-failed' ? 'The host could not prepare the game. Waiting for the host to retry.' :
+    host?.activity === 'hacking' && host.percent === 100 ? 'The host is finishing the game files…' :
+    'Waiting for the host to prepare the game…';
   const confirmed = state.setup?.members.some(member => member.peer === state.peer && member.selection);
   $('game-panel').hidden = !active || !confirmed;
   $('room-code').textContent = inRoom ? state.room : '';
@@ -209,7 +215,7 @@ function render() {
     state.role === 'host' && preparation.phase === 'preparing' ? 'Preparing the game for your guests…' :
     state.role === 'host' && preparation.phase !== 'ready' ? 'Share the code and choose your game file below.' :
     state.role === 'guest' && preparation.phase !== 'ready' ?
-      (transferMessage || (state.peers.some(p => p.role === 'host' && p.prepared) ? 'Connecting to receive the host’s game…' : 'Waiting for the host to prepare the game…')) :
+      (transferMessage || waitingForGame) :
     state.role === 'host' ? 'Hosting / ' + live + ' guest connection' + (live === 1 ? '' : 's') + ' open' :
     live ? 'Connected to host' : 'Connecting to host…';
   $('host').disabled = active; $('join').disabled = active; $('leave').disabled = !active;
@@ -280,7 +286,8 @@ function render() {
     const activityLabel = peer.failure || (uploading
       ? 'Uplink ' + (uplink >= 1e6 ? (uplink / 1e6).toFixed(1) + ' MB/s' : Math.round(uplink / 1000) + ' kB/s')
       : activity === 'ready' ? 'Choosing a pilot' : activity === 'hacking' ? 'Hacking' :
-      activity === 'synchronizing' ? 'Synchronizing' : activity === 'waiting-for-host' ? 'Waiting for Host' : 'Logging in');
+      activity === 'synchronizing' ? 'Synchronizing' : activity === 'waiting-for-host' ? waitingForGame :
+        activity === 'preparation-failed' ? 'Game preparation failed' : 'Logging in');
     const percent = peer.peer === state.peer ? session.activity.percent : peer.percent;
     view.item.dataset.activity = selected ? 'confirmed' : activity;
     if (peer.failure) view.detail.setAttribute('role','alert');
