@@ -85,7 +85,7 @@ for (const pilot of PILOTS) {
   $('pilot-cards').append(label);
   radio.addEventListener('change',() => {
     draftSelection.pilot = pilot.id;
-    const match = session.state.setup.match;
+    const match = session.setup?.match ?? DEFAULT_MATCH;
     if (match.kind === 'campaign' || pilot.signatureVehicle) draftSelection.vehicle = campaignVehicle(pilot);
     syncPresence(true);render();
   });
@@ -115,15 +115,18 @@ function syncPresence(force=false){
   if(!session.updatePilotStatus(status,hue)){presenceKey=null;presenceTransport=null;}
 }
 function renderSelection(state,active) {
-  const loadoutLocked=Boolean(session.lockedLoadouts.has(session.peer));
-  const setup = state.setup;
-  $('pilot-panel').hidden = !active || !setup || preparation.phase!=='ready';
-  $('match-panel').hidden = !active || !setup || preparation.phase !== 'ready';
-  if (!setup || !active) return;
-  if (!draftSelection) draftSelection = defaultSelection(setup.match);
-  const campaign = setup.match.kind === 'campaign';
+  const setup = active ? state.setup : null;
+  const ready = preparation.phase === 'ready';
+  const guestDraft = state.role === 'guest' && (active || (state.phase === 'error' && state.room));
+  const loadoutLocked = active && session.lockedLoadouts.has(session.peer);
+  $('pilot-panel').hidden = !ready || !(setup || guestDraft);
+  $('match-panel').hidden = !ready || !setup;
+  if (!setup && !(ready && guestDraft)) return;
+  const match = setup?.match ?? DEFAULT_MATCH;
+  if (!draftSelection) draftSelection = defaultSelection(match);
+  const campaign = match.kind === 'campaign';
   const pilot = pilotById(draftSelection.pilot);
-  if (campaign && pilot.crew !== setup.match.crew) draftSelection = defaultSelection(setup.match);
+  if (campaign && pilot.crew !== match.crew) draftSelection = defaultSelection(match);
   if (campaign) draftSelection.vehicle = campaignVehicle(pilotById(draftSelection.pilot));
   const selectedPilot = pilotById(draftSelection.pilot);
   syncPilotName(selectedPilot);
@@ -150,14 +153,18 @@ function renderSelection(state,active) {
   setPortrait($('pilot-preview'),selectedPilot,draftSelection.hue);
   $('pilot-preview-name').textContent = selectedPilot.name;
   $('pilot-preview-detail').textContent = crewName(selectedPilot.crew) + ' / ' + vehicleById(draftSelection.vehicle).name + ' / ' + hueById(draftSelection.hue).name;
-  const accepted = setup.members.find(member => member.peer === state.peer)?.selection;
-  $('selection-status').textContent = selectionBusy ? 'Waiting for the host to confirm your pilot…' : accepted ?
+  const waitingForHost = state.role === 'guest' && (!setup || state.phase !== 'connected');
+  const accepted = setup?.members.find(member => member.peer === state.peer)?.selection;
+  $('selection-status').textContent = waitingForHost ?
+    (state.phase === 'error' ? 'Choose your pilot here. Rejoin the room to confirm.' : 'Choose your pilot while connecting. Confirmation opens when the host sends the room settings.') :
+    selectionBusy ? 'Waiting for the host to confirm your pilot…' : accepted ?
     'Confirmed: ' + pilotById(accepted.pilot).name + ' / ' + vehicleById(accepted.vehicle).name + ' / ' + hueById(accepted.hue).name +
       (accepted.hue !== accepted.preferredHue ? '. The host assigned a distinct hue for this duplicate pilot.' : '.') :
     'Choose your pilot, starting aircraft, and hue, then confirm.';
-  $('save-pilot').disabled = preparation.phase!=='ready' || loadoutLocked || selectionBusy || (state.role === 'guest' && state.phase !== 'connected');
-  $('crew-rule').textContent = campaign ? 'Main game uses one crew: ' + crewName(setup.match.crew) + ', with crew aircraft and signature ships.' :
+  $('save-pilot').disabled = preparation.phase!=='ready' || loadoutLocked || selectionBusy || waitingForHost;
+  $('crew-rule').textContent = !setup ? '' : campaign ? 'Main game uses one crew: ' + crewName(setup.match.crew) + ', with crew aircraft and signature ships.' :
     'Versus allows either crew and any available aircraft. Repeated pilots receive distinct hues.';
+  if (!setup) return;
   if (!draftMatch) draftMatch = structuredClone(setup.match);
   const host = state.role === 'host';
   $('match-form').hidden = !host;
@@ -338,12 +345,12 @@ function render() {
   $('choose-versus').setAttribute('aria-pressed',String(draftMatch?.kind!=='campaign'));
   renderSelection(state,active);
 }
-function newSession() {
+function newSession(previousDraft = null) {
   requestedName = null;presenceKey=presenceTransport=null;
   transferMessage = '';launching = false;
   for(const view of rosterViews.values()){clearTimeout(view.loginTimer);view.preview?.destroy();view.rain?.destroy();view.item.remove();}rosterViews.clear();
   inputSequence = snapshotTick = 0; lastInputs.clear();
-  draftSelection = draftMatch = null; selectionBusy = matchBusy = false;
+  draftSelection = previousDraft; draftMatch = null; selectionBusy = matchBusy = false;
   window.STARWOLF_GAME?.close();
   $('launch-game').disabled=true;
   $('game-status').textContent='';
@@ -360,6 +367,7 @@ function newSession() {
   });
   created.addEventListener('statechange',() => {
     if (session !== created) return;
+    if (created.phase === 'error' && created.role === 'guest' && created.room) $('code').value = created.room;
     if (created.gameTransferFailed && created.room) fallbackRoom = created.room;
     if (created.phase === 'connected') fallbackRoom = undefined;
     if (retryingRelay && ['connected','error','closed'].includes(created.phase)) {
@@ -401,12 +409,17 @@ async function connect(role, automaticRetry = false) {
     notice('');
   }
   try {
-    if (session.state.phase !== 'idle') { await session.close(); newSession(); }
+    const code = $('code').value.trim().toUpperCase();
+    if (session.phase !== 'idle') {
+      const previousDraft = role === 'guest' && session.role === 'guest' && session.room === code ? draftSelection : null;
+      await session.close();
+      newSession(previousDraft);
+    }
     if (role === 'host') {
       await session.host($('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
       void preparation.warmup();
     }
-    else await session.join($('code').value.trim().toUpperCase(),$('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
+    else await session.join(code,$('name').value.trim() || pilotById(draftSelection?.pilot || 'wolf').name);
   } catch(error) { notice(error.message); }
 }
 $('prepare-own-game').addEventListener('click', () => {
@@ -432,7 +445,9 @@ $('code').addEventListener('keydown', event => {
 $('leave').addEventListener('click',async () => { try { await session.close(); } catch(error) { notice(error.message); } render(); });
 $('vehicle').addEventListener('change',() => { draftSelection.vehicle = $('vehicle').value; syncPresence(true);render(); });
 $('loadout-form').addEventListener('submit',async event => {
-  event.preventDefault(); notice(''); selectionBusy = true; render();
+  event.preventDefault();
+  if ($('save-pilot').disabled) return;
+  notice(''); selectionBusy = true; render();
   const current = session;
   try { syncPresence();const accepted=await current.selectLoadout({...draftSelection});if(session===current)syncPilotName(pilotById(accepted.pilot),true); }
   catch(error) { if (session === current) notice(error.message); }
