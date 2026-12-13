@@ -1,5 +1,14 @@
 import {validSelection, validSetup} from './catalog.mjs';
 
+export const LOUNGE_TIMEOUT_MS = 10 * 60 * 1000;
+export const GUEST_REMOVED_MESSAGE = 'The host removed you from the room.';
+export const PEER_ERROR_CODES = Object.freeze([
+  'RTC_ICE_GATHERING_FAILED', 'RTC_ICE_ROUTE_FAILED', 'RTC_RELAY_UNAVAILABLE',
+  'RTC_DTLS_FAILED', 'RTC_TRANSPORT_FAILED', 'RTC_CONNECTION_CLOSED',
+  'RTC_HANDSHAKE_TIMEOUT', 'RTC_RECONNECT_TIMEOUT', 'RTC_DATA_CHANNEL_FAILED',
+  'RTC_SIGNALING_FAILED', 'GAME_TRANSFER_FAILED', 'RTC_PEER_FAILED'
+]);
+
 // Gameplay control messages. Bulk scenes use world-protocol.mjs.
 export const VERSION = 7;
 export const MAX_FRAME = 65536;

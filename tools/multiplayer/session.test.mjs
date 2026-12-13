@@ -59,7 +59,7 @@ test('a normal peer departure cancels a transport error that arrives before the 
 test('an unexplained lost transport still reports an error after its bounded membership wait',t=>{
   const {session,channel,errors}=closingPeer(t);
   channel.onerror();t.mock.timers.tick(101);
-  assert.deepEqual(errors,['Data channel failed']);
+  assert.deepEqual(errors,['Data channel failed Code RTC_DATA_CHANNEL_FAILED.']);
   assert.equal(session.departureTimers.size,0);
 });
 
@@ -82,5 +82,63 @@ test('an unprepared guest can connect as soon as the host has game files', t => 
     session.updateRoster([readyHost, first]);
     session.updateRoster([readyHost, first, late]);
     assert.deepEqual(connected, expected);
+  }
+});
+
+test('peer failures distinguish route checks from encryption setup', () => {
+  const session = new BrowserSession({baseURL:'https://example.test', iceServers:[]});
+  const link = {pc:{connectionState:'failed', iceConnectionState:'failed'}, hasLocalCandidate:true};
+  assert.equal(session.describePeerFailure(link).code, 'RTC_ICE_ROUTE_FAILED');
+  link.hasLocalCandidate = false;
+  link.iceErrorCodes = new Set([701]);
+  assert.match(session.describePeerFailure(link).reason, /ICE failed before finding a local route/);
+  link.pc.iceGatheringState = 'gathering';
+  link.pc.sctp = {transport:{state:'failed'}};
+  assert.equal(session.describePeerFailure(link).code, 'RTC_ICE_GATHERING_FAILED');
+  link.pc.iceConnectionState = 'connected';
+  assert.equal(session.describePeerFailure(link).code, 'RTC_DTLS_FAILED');
+});
+
+test('an early relay failure remains retryable after the failed connection closes', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const session = new BrowserSession({baseURL:'https://example.test', forceRelay:true, timeoutMs:100});
+  Object.assign(session,{role:'guest',phase:'joining'});
+  const link = {peer:'1'.repeat(32), reference:'c0719864', abort:new AbortController(), iceErrorCodes:new Set([701]), pc:{
+    iceConnectionState:'failed', iceGatheringState:'gathering', localDescription:{type:'answer'},
+    remoteDescription:{sdp:'v=0\r\na=candidate:1 1 UDP 123 192.0.2.42 3456 typ relay\r\n'},
+    close(){this.iceConnectionState = 'closed';}
+  }};
+  session.links.set(link.peer,link);
+  let failure;
+  session.addEventListener('error', event => { failure = event.detail; });
+  session.linkError(link, 'ICE failed while gathering.', 'RTC_ICE_GATHERING_FAILED');
+  t.mock.timers.tick(101);
+  assert.equal(session.state.phase, 'error');
+  assert.equal(session.state.retryableRelayFailure, true);
+  assert.equal(failure.code, 'RTC_ICE_GATHERING_FAILED');
+  assert.match(failure.message, /Code RTC_ICE_GATHERING_FAILED\. Ref c0719864\./);
+  assert.equal(failure.diagnostics.ice, 'failed');
+  assert.equal(failure.diagnostics.gathering, 'gathering');
+  assert.equal(failure.diagnostics.localDescription, true);
+  assert.equal(failure.diagnostics.remoteCandidate, true);
+  assert.deepEqual(failure.diagnostics.iceCodes, [701]);
+  await session.close();
+});
+
+test('local preparation is offered only after a guest peer fails before the game is ready', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  for (const phase of ['selecting', 'ready']) {
+    const session = new BrowserSession({baseURL:'https://example.test', preparation:{phase}, timeoutMs:100});
+    const peer = {peer:'1'.repeat(32), role:'host', slot:0};
+    Object.assign(session,{role:'guest',phase:'joining',peers:[peer]});
+    const link = {peer:peer.peer, slot:0, abort:new AbortController(), pc:{close(){}}};
+    session.links.set(peer.peer,link);
+    assert.equal(session.state.gameTransferFailed, false);
+    session.linkError(link, 'WebRTC stopped during the connection');
+    assert.equal(session.state.gameTransferFailed, false);
+    t.mock.timers.tick(101);
+    assert.equal(session.state.phase, 'error');
+    assert.equal(session.state.gameTransferFailed, phase === 'selecting');
+    await session.close();
   }
 });

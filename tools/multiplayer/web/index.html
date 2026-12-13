@@ -33,24 +33,35 @@
       </div>
       <div class="actions">
         <button id="host" class="primary">Host a room</button>
-        <span id="join-or" class="or">or</span>
+        <span class="or">or</span>
         <label class="sr-only" for="code">Room code</label>
         <input id="code" placeholder="Room code" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false">
         <button id="join">Join room</button>
       </div>
-      <p class="connection-steps">Anyone with your room code can receive your prepared game files. Guests enter the code and choose a pilot once the transfer finishes.</p>
+      <p class="connection-steps">Guests receive your prepared game files. If their connection or download fails, they can prepare with their own ROM.</p>
     </section>
-    <p id="notice"  role="alert" hidden></p>
+    <p id="notice" role="alert" hidden></p>
+    <details id="notice-details" hidden>
+      <summary>Connection error details</summary>
+      <pre id="notice-diagnostics"></pre>
+      <a id="relay-test-link" href="#proof">Test this device’s relay connection</a>
+    </details>
     <section id="room" hidden class="room" aria-labelledby="room-title">
       <h2 id="room-title" class="panel-title">Your room</h2>
       <div class="room-heading">
-        <div><span class="eyebrow">YOUR ROOM CODE</span><strong id="room-code">No room yet</strong></div>
+        <div><span class="eyebrow">YOUR ROOM CODE</span><strong id="room-code"></strong></div>
         <button id="leave" disabled>Leave room</button>
       </div>
       <p id="status" role="status" aria-live="polite">Create a room, or enter a friend's code.</p>
       <ul id="peers" aria-label="Players"></ul>
     </section>
-    <section id="preparation-panel" hidden><h2 class="panel-title">Prepare the host game</h2><div id="local-preparation"></div></section>
+    <button id="prepare-own-game" type="button" aria-controls="preparation-panel" hidden>Use my own ROM</button>
+    <section id="preparation-panel" aria-labelledby="preparation-title" hidden>
+      <h2 id="preparation-title" class="panel-title">Prepare the host game</h2>
+      <p id="guest-preparation-note" hidden>Prepare the game on this device, then rejoin this room automatically.</p>
+      <div id="local-preparation"></div>
+      <button id="cancel-own-game" type="button" hidden>Retry host download instead</button>
+    </section>
     <div id="selection-screen">
     <section id="match-panel" aria-labelledby="match-title" hidden>
       <h2 id="match-title" class="panel-title">MISSION SELECT</h2>
@@ -107,6 +118,9 @@
     </section>
     <details id="proof" class="proof"><summary>Connection diagnostics</summary>
       <h2 id="proof-title" class="panel-title">Test connection</h2>
+      <button id="test-relays" type="button">Test relay ports</button>
+      <p id="relay-test-status" role="status" aria-live="polite" hidden></p>
+      <ul id="relay-test-results" hidden></ul>
       <p>A guest sends a control sample to the host. The host sends a world snapshot back to every connected guest.</p>
       <div class="actions">
         <button id="send-input" disabled>Send control sample</button>

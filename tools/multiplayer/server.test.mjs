@@ -1,11 +1,72 @@
 import {createHash} from "node:crypto";
+import {once} from "node:events";
+import {connect, createServer} from "node:net";
 import test from "node:test";
 import {mkdtemp,writeFile,rm,symlink,mkdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { createSignalingServer } from "./server.mjs";
+import { createLoungeIngress, createSignalingServer, createTurnForwarder } from "./server.mjs";
+
+test("a host socket forwards to its TURN backend with a non-loopback source address", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "lounge-turn-socket-"));
+  const relay = createServer(socket => socket.end(socket.remoteAddress));
+  await new Promise(resolve => relay.listen(0, "127.0.0.1", resolve));
+  const proxy = createTurnForwarder(relay.address().port, "127.0.0.2");
+  const path = join(directory, "turn.sock");
+  await new Promise(resolve => proxy.listen(path, resolve));
+  t.after(async () => {
+    await Promise.all([relay, proxy].map(server => new Promise(resolve => server.close(resolve))));
+    await rm(directory, {recursive:true, force:true});
+  });
+  const result = await new Promise((resolve, reject) => {
+    const socket = connect(path);
+    let response = "";
+    socket.setEncoding("utf8");
+    socket.on("data", chunk => { response += chunk; });
+    socket.once("error", reject);
+    socket.once("end", () => resolve(response));
+  });
+  assert.equal(result, "127.0.0.2");
+});
+
+test("a shared ingress routes HTTP and fragmented TURN requests", {timeout:10000}, async t => {
+  const lounge = await fixture(t);
+  let sourceAddress;
+  const relay = createServer(socket => {
+    sourceAddress = socket.remoteAddress;
+    socket.pipe(socket);
+  });
+  relay.listen(0, "127.0.0.1");
+  await once(relay, "listening");
+  t.after(() => relay.close());
+  const ingress = createLoungeIngress(lounge.server.address().port, relay.address().port, "127.0.0.2");
+  ingress.listen(0, "127.0.0.1");
+  await once(ingress, "listening");
+  t.after(() => ingress.close());
+  const port = ingress.address().port;
+
+  const response = await fetch(`http://127.0.0.1:${port}/api/config`, {headers:{connection:"close"}});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), (await lounge.request("/api/config")).body);
+
+  const socket = connect(port, "127.0.0.1");
+  t.after(() => socket.destroy());
+  await once(socket, "connect");
+  const request = Buffer.from("000300002112a44265666768696a6b6c6d6e6f70", "hex");
+  socket.write(request.subarray(0, 2));
+  await delay(20);
+  socket.write(request.subarray(2));
+  const echoed = Buffer.alloc(request.length);
+  let received = 0;
+  for await (const bytes of socket) {
+    received += bytes.copy(echoed, received);
+    if (received >= request.length) break;
+  }
+  assert.deepEqual(echoed, request);
+  assert.equal(sourceAddress, "127.0.0.2");
+});
 
 async function fixture(t, options = {}) {
   const instance = createSignalingServer({ graceMs: 30000, ...options });
@@ -342,4 +403,99 @@ test('polling keeps signals until the receiving browser acknowledges them', asyn
   assert.equal(first.body.signals[0].from, host.peer);
   assert.deepEqual((await poll(0)).body.signals, first.body.signals);
   assert.deepEqual((await poll(first.body.signals[0].id)).body.signals, []);
+});
+
+test("the roster distinguishes an explicit leave from a timeout", async t => {
+  const f = await fixture(t, {graceMs: 250});
+  const host = (await f.request("/api/rooms", {name: "Host", polling: true})).body;
+  const poll = uplink => f.request(`/api/rooms/${host.room}/poll`, {peer: host.peer, token: host.token, ack: 0, uplink});
+  const leaver = await f.join(host, "Leaver");
+  await f.leave(leaver);
+  assert.deepEqual((await poll(null)).body.failures, []);
+  const guest = await f.join(host, "Wingmate");
+  await delay(350);
+  const {peers, failures} = (await poll(315000)).body;
+  assert.deepEqual(peers.map(p => p.name), ["Host"]);
+  assert.equal(peers[0].uplink, 315000);
+  assert.deepEqual(failures, [{peer: guest.peer, slot: guest.slot, role: "guest", name: "Wingmate", failure: "Lounge connection timed out"}]);
+  await f.join(host, "Replacement");
+  const replacement = (await poll(null)).body;
+  assert.deepEqual(replacement.failures, []);
+  assert.equal(replacement.peers[0].uplink, null);
+});
+
+test("a guest failure preserves the stage reported to the host", async t => {
+  const f = await fixture(t);
+  const host = (await f.request("/api/rooms", {name:"Host", polling:true})).body;
+  const guest = (await f.request(`/api/rooms/${host.room}/join`, {name:"Guest", polling:true})).body;
+  const failure = "Guest verification of the game files timed out.";
+  await f.request(`/api/rooms/${host.room}/leave`, {peer:guest.peer, token:guest.token, failed:true, failure});
+  const {body} = await f.request(`/api/rooms/${host.room}/poll`, {peer:host.peer, token:host.token, ack:0});
+  assert.deepEqual(body.failures, [{peer:guest.peer, slot:guest.slot, role:"guest", name:"Guest", failure}]);
+});
+
+test("only the host can remove a guest, and the guest loses their room credentials", async t => {
+  const f = await fixture(t, {maxPeers:3});
+  const host = (await f.request("/api/rooms", {name:"Host", polling:true})).body;
+  const join = name => f.request(`/api/rooms/${host.room}/join`, {name, polling:true}).then(result => result.body);
+  const guest = await join("Krystal");
+  const other = await join("Wolf");
+  const kick = (sender, target) => f.request(`/api/rooms/${host.room}/kick`, {peer:sender.peer, token:sender.token, target});
+  const poll = sender => f.request(`/api/rooms/${host.room}/poll`, {peer:sender.peer, token:sender.token, ack:0});
+  assert.equal((await kick(other, guest.peer)).status, 403);
+  assert.equal((await kick({...host, token:guest.token}, guest.peer)).status, 403);
+  assert.equal((await kick(host, host.peer)).status, 404);
+  assert.equal((await kick(host, guest.peer)).status, 200);
+  assert.deepEqual((await poll(other)).body.peers.map(peer => peer.peer), [host.peer, other.peer]);
+  assert.deepEqual((await poll(host)).body.failures, []);
+  assert.deepEqual((await poll(guest)).body, {error:"The host removed you from the room."});
+  assert.equal((await poll({...guest, token:other.token})).status, 403);
+  assert.equal((await f.signal(guest, host, {type:"offer", sdp:"stale"})).status, 403);
+  assert.equal((await join("Replacement")).slot, guest.slot);
+});
+
+test("guests can distinguish host preparation failure and readiness can recover on a poll", async t => {
+  const f = await fixture(t);
+  const host = (await f.request("/api/rooms", {name:"Host", prepared:false, polling:true})).body;
+  const room = `/api/rooms/${host.room}`;
+  const guest = (await f.request(room + "/join", {name:"Guest", prepared:false, polling:true})).body;
+  const activity = (peer, value, percent) => f.request(room + "/activity", {
+    peer:peer.peer, token:peer.token, activity:value, percent
+  });
+  const poll = (peer, prepared) => f.request(room + "/poll", {peer:peer.peer, token:peer.token, ack:0, prepared});
+  assert.equal((await activity(guest, "preparation-failed", null)).status, 400);
+  assert.equal((await activity(host, "preparation-failed", null)).status, 200);
+  assert.equal((await poll(guest)).body.peers[0].activity, "preparation-failed");
+  assert.equal((await activity(host, "hacking", 100)).status, 200);
+  assert.equal((await poll(guest)).body.peers[0].percent, 100);
+  assert.equal((await poll(host, true)).body.peers[0].prepared, true);
+  const [ready, waiting] = (await poll(guest)).body.peers;
+  assert.equal(ready.activity, "ready");
+  assert.equal(ready.percent, null);
+  assert.equal(waiting.prepared, false);
+});
+
+test("authenticated peer diagnostics log only connection states and numeric error codes", async t => {
+  const entries = [];
+  const f = await fixture(t, {onPeerDiagnostic: entry => entries.push(entry)});
+  const host = await f.make();
+  const guest = await f.join(host, "Private player name");
+  const diagnostic = (p, token = p.token) => f.request(`/api/rooms/${host.room}/peer-diagnostic`, {
+    peer:p.peer, token, target:host.peer, reference:"4cc867ba", outcome:"failed", code:"RTC_ICE_GATHERING_FAILED", elapsedMs:1462, relayOnly:true,
+    connection:"failed", ice:"failed", gathering:"complete", dtls:"unexpected value",
+    relayCandidate:false, remoteDescription:true, iceCodes:[701, 401, "address", 65535],
+    ip:"192.0.2.10", sdp:"private description", percent:0
+  });
+  assert.equal((await diagnostic(guest, host.token)).status, 403);
+  assert.equal((await diagnostic(host)).status, 400);
+  assert.equal((await diagnostic(guest)).status, 200);
+  assert.match(entries[0].room, /^[a-f0-9]{12}$/);
+  assert.deepEqual({...entries[0], room:undefined}, {
+    event:"lounge.webrtc", room:undefined, side:"guest", slot:guest.slot, targetSlot:0,
+    reference:"4cc867ba", outcome:"failed", code:"RTC_ICE_GATHERING_FAILED", elapsedMs:1462, relayOnly:true, connection:"failed", ice:"failed",
+    gathering:"complete", relayCandidate:false, remoteDescription:true, percent:0, iceCodes:[701,401]
+  });
+  for (let i=1; i<24; i++) assert.equal((await diagnostic(guest)).status, 200);
+  assert.equal((await diagnostic(guest)).status, 429);
+  assert.equal(entries.length, 24);
 });

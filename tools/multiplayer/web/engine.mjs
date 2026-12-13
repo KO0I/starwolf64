@@ -111,6 +111,8 @@ export class WasmEngine extends EventTarget {
       throw Error('Incomplete archives');
     const f = this.frame = document.createElement('iframe');
     f.title = 'Starship network game';
+    f.style.visibility = 'hidden';
+    f.inert = true;
     f.allow = 'autoplay; fullscreen; gamepad';
     f.allowFullscreen = true;
     const u = this.url(d.runtime);
@@ -132,7 +134,10 @@ export class WasmEngine extends EventTarget {
     this.output = new Uint8Array(heap.buffer, addr + 256, CAP);
     this.incoming = new Uint8Array(heap.buffer, addr + 256 + CAP, CAP);
     this.installInput(w);
+    w.document.getElementById('asset-inputs').hidden = true;
     w.document.getElementById('launch').hidden = true;
+    f.inert = false;
+    f.style.removeProperty('visibility');
     this.prepared = true;
     this.poll();
     return this.state;

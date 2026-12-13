@@ -409,6 +409,23 @@ try {
   assert(bodies.length && bodies.every(body => ['offer','answer','ice'].includes(body.data?.type)), 'signaling contains only offer answer and ice', report.signalKinds);
   assert(report.signalKinds.includes('offer') && report.signalKinds.includes('answer'), 'offer and answer captured', report.signalKinds);
   assert(report.errors.length === 0, 'no uncaught browser exceptions', report.errors);
+  const waitingHost = await page('waitingHost', url);
+  await value(waitingHost, "document.getElementById('host').click()");
+  const waitingRoom = await wait('waiting host room', async () => (await state(waitingHost)).room);
+  await joinViaUI(guest1, waitingRoom, 'Returning guest');
+  await wait('prepared guest joins waiting host', async () => (await state(guest1)).room === waitingRoom);
+  assert(await value(guest1, "window.STARWOLF_MP.setup === null && document.getElementById('pilot-panel').checkVisibility() && document.getElementById('save-pilot').disabled"),
+    'prepared guest can choose a pilot before receiving the room settings');
+  await value(guest1, "document.getElementById('pilot-leon').click(); document.getElementById('hue-3').click(); window.STARWOLF_MP.fail('Test connection failure')");
+  await wait('guest connection ends', async () => (await state(guest1)).phase === 'error');
+  assert(await value(guest1, "document.getElementById('pilot-leon').checkVisibility() || document.getElementById('pilot-leon').parentElement.checkVisibility()"),
+    'pilot picker stays visible after connection failure');
+  await value(guest1, "document.getElementById('join').click()");
+  await wait('prepared guest rejoins same room', async () => (await state(guest1)).phase === 'joining' && (await state(guest1)).room === waitingRoom);
+  assert(await value(guest1, "document.getElementById('pilot-leon').checked && document.getElementById('hue-3').checked"),
+    'room retry keeps the chosen pilot and hue');
+  await invoke(guest1, 'close');
+  await invoke(waitingHost, 'close');
   report.ok = true;
 } catch (error) {
   report.failure = String(error?.stack || error);

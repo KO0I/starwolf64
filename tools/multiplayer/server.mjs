@@ -1,13 +1,14 @@
 import { createServer } from "node:http";
-import { createHash, randomBytes } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
+import { connect, createServer as createTCPServer } from "node:net";
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { lstat, readFile, realpath, unlink } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { VERSION } from "./web/protocol.mjs";
+import { GUEST_REMOVED_MESSAGE, LOUNGE_TIMEOUT_MS, PEER_ERROR_CODES, VERSION } from "./web/protocol.mjs";
 
 import { resolve, join } from "node:path";
 const webDir = new URL("./web/", import.meta.url);
 const files = new Map([
-  ...["engine.mjs","game.mjs","world-protocol.mjs","setup-controls.mjs","archive-channel.mjs","radio-rain.mjs"].map(name => ["/"+name,[name,"text/javascript; charset=utf-8"]]),
+  ...["engine.mjs","game.mjs","world-protocol.mjs","setup-controls.mjs","archive-channel.mjs","radio-rain.mjs","relay-test.mjs"].map(name => ["/"+name,[name,"text/javascript; charset=utf-8"]]),
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/app.mjs", ["app.mjs", "text/javascript; charset=utf-8"]],
@@ -20,6 +21,78 @@ const files = new Map([
 const MAX_BODY = 64 * 1024;
 const MAX_PENDING = 64;
 const MAX_PENDING_BYTES = 256 * 1024;
+
+// Funnel terminates TLS. The first TURN request has a STUN header.
+export function createLoungeIngress(httpPort, turnPort, turnSourceAddress) {
+  return createTCPServer(client => {
+    const timer = setTimeout(() => client.destroy(), 5000);
+    client.once("close", () => clearTimeout(timer));
+    client.on("error", () => client.destroy());
+    function route() {
+      const header = client.read(8);
+      if (!header || header.length < 8) return;
+      clearTimeout(timer);
+      client.removeListener("readable", route);
+      const isTurn = (header[0] & 0xc0) === 0 && header.readUInt32BE(4) === 0x2112a442;
+      // Firefox rejects a TURN allocation whose XOR-MAPPED-ADDRESS is loopback.
+      const upstream = connect({host:"127.0.0.1", port:isTurn ? turnPort : httpPort,
+        localAddress:isTurn ? turnSourceAddress : undefined});
+      upstream.on("error", () => client.destroy());
+      client.once("close", () => upstream.destroy());
+      upstream.write(header);
+      client.pipe(upstream).pipe(client);
+    }
+    client.on("readable", route);
+  });
+}
+
+export function createTurnForwarder(turnPort, localAddress) {
+  return createTCPServer(client => {
+    const upstream = connect({host:"127.0.0.1", port:turnPort, localAddress});
+    client.on("error", () => upstream.destroy());
+    upstream.on("error", () => client.destroy());
+    client.once("close", () => upstream.destroy());
+    upstream.once("close", () => client.destroy());
+    client.pipe(upstream).pipe(client);
+  });
+}
+
+async function clearTurnSocket(path) {
+  const entry = await lstat(path).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!entry) return;
+  if (!entry.isSocket()) throw Error("The TURN socket path is occupied by a file");
+  await unlink(path);
+}
+
+const diagnosticStates = {
+  connection: ["new", "connecting", "connected", "disconnected", "failed", "closed"],
+  ice: ["new", "checking", "connected", "completed", "disconnected", "failed", "closed"],
+  gathering: ["new", "gathering", "complete"],
+  dtls: ["new", "connecting", "connected", "closed", "failed"],
+  sctp: ["connecting", "connected", "closed"],
+  archives: ["connecting", "open", "closing", "closed"],
+};
+
+function peerDiagnostic(body) {
+  if (typeof body.reference !== "string" || !/^[a-f0-9]{8}$/.test(body.reference) ||
+      !["connected", "failed"].includes(body.outcome)) return null;
+  const detail = {reference:body.reference, outcome:body.outcome};
+  if (PEER_ERROR_CODES.includes(body.code)) detail.code = body.code;
+  for (const [field, states] of Object.entries(diagnosticStates)) {
+    if (states.includes(body[field])) detail[field] = body[field];
+  }
+  for (const field of ["relayOnly", "localCandidate", "relayCandidate", "remoteCandidate", "localDescription", "remoteDescription"]) {
+    if (typeof body[field] === "boolean") detail[field] = body[field];
+  }
+  if (Number.isInteger(body.elapsedMs) && body.elapsedMs >= 0 && body.elapsedMs <= 86400000) detail.elapsedMs = body.elapsedMs;
+  if (Number.isInteger(body.percent) && body.percent >= 0 && body.percent <= 100) detail.percent = body.percent;
+  if (Array.isArray(body.iceCodes)) {
+    detail.iceCodes = body.iceCodes.slice(0, 8).filter(code => Number.isInteger(code) && code >= 300 && code <= 799);
+  }
+  return detail;
+}
 
 function json(res, status, value) {
   const body = JSON.stringify(value);
@@ -58,7 +131,7 @@ function validSignal(data) {
     (c.sdpMLineIndex == null || (Number.isInteger(c.sdpMLineIndex) && c.sdpMLineIndex >= 0)) &&
     (c.usernameFragment == null || typeof c.usernameFragment === "string");
 }
-export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, allowedOrigins = [], siteDir = null } = {}) {
+export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, allowedOrigins = [], siteDir = null, turn = null, onPeerDiagnostic = null } = {}) {
   if (!Number.isInteger(roomLimit) || roomLimit < 1 || !Number.isInteger(maxPeers) || maxPeers < 1 || maxPeers > 8 || !Number.isFinite(graceMs) || graceMs < 0 || !Array.isArray(iceServers) || !Array.isArray(allowedOrigins)) throw new TypeError("invalid signaling configuration");
 
   const siteFiles = (async () => {
@@ -104,21 +177,34 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   })();
   siteFiles.catch(() => {});
   const rooms = new Map();
+  const timedOutRooms = new Set();
   let closing = false;
-  const publicPeers = room => [...room.peers.values()].map(({ peer, slot, role, name, prepared, activity, percent }) => ({ peer, slot, role, name, prepared, activity, percent }));
+  const publicPeers = room => [...room.peers.values()].map(({ peer, slot, role, name, prepared, activity, percent, uplink }) => ({ peer, slot, role, name, prepared, activity, percent, uplink }));
   const event = (stream, type, data) => {
     if (!stream || stream.destroyed || stream.writableEnded) return;
     stream.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
     if (stream.writableLength > MAX_PENDING_BYTES) stream.destroy();
   };
+  const rosterState = room => ({peers: publicPeers(room), failures: [...room.failures.values()]});
   const roster = room => {
-    const peers = publicPeers(room);
-    for (const p of room.peers.values()) event(p.stream, "roster", { peers });
+    const snapshot = rosterState(room);
+    for (const p of room.peers.values()) event(p.stream, "roster", snapshot);
   };
-  function remove(room, p, reason) {
+  function markPrepared(room, peer) {
+    if (peer.prepared) return;
+    peer.prepared = true;
+    peer.activity = "ready";
+    peer.percent = null;
+    roster(room);
+  }
+  function remove(room, p, reason, failure = "Lounge connection timed out") {
     if (rooms.get(room.code) !== room || room.peers.get(p.peer) !== p) return;
     if (p.role === "host") {
       rooms.delete(room.code);
+      if (reason === "host disconnected") {
+        timedOutRooms.add(room.code);
+        if (timedOutRooms.size > roomLimit) timedOutRooms.delete(timedOutRooms.values().next().value);
+      }
       for (const member of room.peers.values()) {
         clearTimeout(member.timer);
         clearInterval(member.heartbeat);
@@ -129,8 +215,11 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       room.peers.clear();
     } else {
       room.peers.delete(p.peer);
+      if (reason === "guest disconnected")
+        room.failures.set(p.slot, {peer:p.peer, name:p.name, role:p.role, slot:p.slot, failure});
       clearTimeout(p.timer);
       clearInterval(p.heartbeat);
+      if (reason === "guest removed") event(p.stream, "room-closed", {reason});
       p.stream?.end();
       p.stream = null;
       for (const member of room.peers.values()) {
@@ -142,13 +231,14 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
   }
   function scheduleRemoval(room, p) {
     clearTimeout(p.timer);
-    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? Math.max(graceMs, 90000) : graceMs);
+    p.timer = setTimeout(() => remove(room, p, p.role === "host" ? "host disconnected" : "guest disconnected"), p.polling ? Math.max(graceMs, LOUNGE_TIMEOUT_MS) : graceMs);
     p.timer.unref();
   }
   function addPeer(room, name, slot, prepared, polling) {
     let peer;
     do peer = randomBytes(16).toString("hex"); while (room.peers.has(peer));
     const p = { peer, prepared, activity: prepared ? "ready" : "logging-in", percent: null, polling, lastSignal: 0, token: randomBytes(32).toString("hex"), name, slot, role: slot === 0 ? "host" : "guest", stream: null, timer: null, heartbeat: null, pending: [], pendingBytes: 0 };
+    room.failures.delete(slot);
     room.peers.set(peer, p);
     scheduleRemoval(room, p);
     return p;
@@ -183,7 +273,13 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       if (req.method === 'GET' && url.pathname === '/api/game')
         return json(res,200,{available:false,reason:'Bring your own ROM to prepare the game in this browser.'});
       if (req.method === "POST" && !allowedOrigin(req)) return json(res, 403, { error: "origin denied" });
-      if (req.method === "GET" && url.pathname === "/api/config") return json(res, 200, { protocol: VERSION, iceServers });
+      if (req.method === "GET" && url.pathname === "/api/config") {
+        if (!turn) return json(res, 200, {protocol: VERSION, iceServers});
+        const username = Math.floor(Date.now() / 1000 + 86400) + ":" + randomBytes(12).toString("hex");
+        const credential = createHmac("sha1", turn.secret).update(username).digest("base64");
+        return json(res, 200, {protocol: VERSION, iceTransportPolicy: "relay",
+          iceServers: [...iceServers, {urls: turn.urls, username, credential}]});
+      }
       if (req.method === 'GET' && siteDir && !publicPath.startsWith('/api/')) {
         const entry = (await siteFiles).get(publicPath);
         if (!entry) return json(res,404,{error:'not found'});
@@ -203,15 +299,19 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         if (typeof body.name !== "string" || !body.name.trim() || body.name.length > 32) return json(res, 400, { error: "invalid name" });
         if (rooms.size >= roomLimit) return json(res, 429, { error: "room limit reached" });
         let code;
-        do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code));
-        const room = { code, peers: new Map() };
+        do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code) || timedOutRooms.has(code));
+        const room = { code, logId: randomBytes(6).toString("hex"), peers: new Map(), failures: new Map(), removedGuests: new Map() };
         rooms.set(code, room);
         return json(res, 200, credentials(room, addPeer(room, body.name, 0, body.prepared !== false, body.polling === true)));
       }
-      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|poll|signal|leave|name|prepared|activity)$/.exec(url.pathname);
+      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|poll|signal|leave|kick|name|prepared|activity|peer-diagnostic)$/.exec(url.pathname);
       if (!match) return json(res, 404, { error: "not found" });
       const room = rooms.get(match[1]);
-      if (!room) return json(res, 404, { error: "room not found" });
+      if (!room) {
+        if (["poll", "events"].includes(match[2]) && timedOutRooms.has(match[1]))
+          return json(res, 410, {error: "Host connection timed out"});
+        return json(res, 404, {error: "room not found"});
+      }
       const action = match[2];
       if (req.method === "GET" && action === "events") {
         const p = authorized(room, url.searchParams.get("peer"), url.searchParams.get("token"));
@@ -224,7 +324,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         previous?.end();
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", "x-accel-buffering": "no" });
         res.flushHeaders();
-        event(res, "roster", { peers: publicPeers(room) });
+        event(res, "roster", rosterState(room));
         for (const item of p.pending) event(res, "signal", { from: item.from, data: item.data });
         p.pending = [];
         p.pendingBytes = 0;
@@ -252,26 +352,63 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         return json(res, 200, credentials(room, p));
       }
       const p = authorized(room, body.peer, body.token);
-      if (!p) return json(res, 403, { error: "auth failed" });
+      if (!p) {
+        const removed = room.removedGuests.get(body.peer);
+        if (action === "poll" && removed && removed === body.token) return json(res, 410, {error:GUEST_REMOVED_MESSAGE});
+        return json(res, 403, {error:"auth failed"});
+      }
+      if (action === "peer-diagnostic") {
+        const target = room.peers.get(body.target);
+        if (!target || target.role === p.role) return json(res, 400, {error:"Invalid diagnostic peer"});
+        const detail = peerDiagnostic(body);
+        if (!detail) return json(res, 400, {error:"Invalid peer diagnostic"});
+        const now = Date.now();
+        if (!p.diagnosticWindow || now - p.diagnosticWindow >= 60000) {
+          p.diagnosticWindow = now;
+          p.diagnosticCount = 0;
+        }
+        if (p.diagnosticCount >= 24) return json(res, 429, {error:"Diagnostic limit reached"});
+        p.diagnosticCount++;
+        onPeerDiagnostic?.({event:"lounge.webrtc", room:room.logId, side:p.role, slot:p.slot, targetSlot:target.slot, ...detail});
+        return json(res, 200, {ok:true});
+      }
+      if (action === "kick") {
+        if (p.role !== "host") return json(res, 403, {error:"Only the host can remove a guest"});
+        const guest = room.peers.get(body.target);
+        if (guest?.role !== "guest") return json(res, 404, {error:"Guest is no longer in the room"});
+        room.removedGuests.set(guest.peer, guest.token);
+        if (room.removedGuests.size > maxPeers) room.removedGuests.delete(room.removedGuests.keys().next().value);
+        remove(room, guest, "guest removed");
+        return json(res, 200, {ok:true});
+      }
       if (action === "poll") {
         if (!p.polling || !Number.isSafeInteger(body.ack) || body.ack < 0 || body.ack > p.lastSignal)
           return json(res, 400, { error: "invalid signal acknowledgement" });
         scheduleRemoval(room, p);
+        if (body.prepared === true) markPrepared(room, p);
+        if (p.role === "host" && (body.uplink === null ||
+            (Number.isSafeInteger(body.uplink) && body.uplink >= 0 && body.uplink <= 1000000000)) &&
+            p.uplink !== body.uplink) {
+          p.uplink = body.uplink;
+          roster(room);
+        }
         while (p.pending.length && p.pending[0].id <= body.ack)
           p.pendingBytes -= p.pending.shift().bytes;
         return json(res, 200, {
-          peers: publicPeers(room),
+          ...rosterState(room),
           signals: p.pending.map(({id, from, data}) => ({id, from, data}))
         });
       }
       if (action === "leave") {
-        remove(room, p, "host left");
+        const failure = typeof body.failure === "string" ? body.failure.trim().slice(0, 200) : "";
+        remove(room, p, body.failed === true ? (p.role + " disconnected") : (p.role + " left"), failure || "Connection failed");
         return json(res, 200, { ok: true });
       }
       if (action === "activity") {
         const {activity, percent} = body;
         const working = p.role === "host" ? "hacking" : "synchronizing";
-        if ((activity !== working && activity !== "logging-in") ||
+        const preparationFailed = p.role === "host" && activity === "preparation-failed";
+        if ((activity !== working && activity !== "logging-in" && !preparationFailed) ||
             (percent !== null && (activity !== working || !Number.isInteger(percent) || percent < 0 || percent > 100)))
           return json(res, 400, {error: "Invalid preparation progress"});
         if (!p.prepared && (p.activity !== activity || p.percent !== percent)) {
@@ -282,12 +419,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         return json(res, 200, {ok: true});
       }
       if (action === "prepared") {
-        if (!p.prepared) {
-          p.prepared = true;
-          p.activity = "ready";
-          p.percent = null;
-          roster(room);
-        }
+        markPrepared(room, p);
         return json(res, 200, { ok: true });
       }
       if (action === "name") {
@@ -345,8 +477,40 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       else throw new Error(`unknown or incomplete argument: ${arg}`);
     }
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("invalid port");
-    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir });
+    let turn = null;
+    const secretFile = process.env.LOUNGE_TURN_SECRET_FILE;
+    const turnUrl = process.env.LOUNGE_TURN_URL;
+    const urls = [turnUrl, process.env.LOUNGE_TURN_FALLBACK_URL, process.env.LOUNGE_TURN_BACKUP_URL].filter(Boolean);
+    if (secretFile || urls.length) {
+      if (!secretFile || !turnUrl || urls.some(url => !/^turns?:[^\s]+$/.test(url))) throw Error("Invalid Lounge TURN configuration");
+      const secret = (await readFile(secretFile, "utf8")).trim();
+      if (!secret) throw Error("Empty Lounge TURN secret");
+      turn = {secret, urls};
+    }
+    const ingressPort = Number(process.env.LOUNGE_INGRESS_PORT ?? 0);
+    const localTurnPort = Number(process.env.LOUNGE_LOCAL_TURN_PORT ?? 3478);
+    if (!Number.isInteger(ingressPort) || ingressPort < 0 || ingressPort > 65535 ||
+        !Number.isInteger(localTurnPort) || localTurnPort < 1 || localTurnPort > 65535)
+      throw Error("Invalid Lounge ingress ports");
+    const onPeerDiagnostic = process.env.LOUNGE_WEBRTC_LOGS === "1"
+      ? entry => console.log(JSON.stringify(entry)) : null;
+    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn, onPeerDiagnostic });
     await prepare();
+    const turnSocket = process.env.LOUNGE_TURN_SOCKET;
+    const turnSourceAddress = process.env.LOUNGE_TURN_SOURCE_ADDRESS;
+    if (turnSocket) {
+      if (!turnSourceAddress) throw Error("The TURN socket requires a non-loopback source address");
+      await clearTurnSocket(turnSocket);
+      const forwarder = createTurnForwarder(localTurnPort, turnSourceAddress);
+      await new Promise((resolve, reject) => {
+        forwarder.once("error", reject);
+        forwarder.listen(turnSocket, resolve);
+      });
+    }
+    if (ingressPort) {
+      server.once("listening", () =>
+        createLoungeIngress(server.address().port, localTurnPort, turnSourceAddress).listen(ingressPort, "127.0.0.1"));
+    }
     server.listen(port, host, () => console.log(`READY http://${host.includes(":") ? `[${host}]` : host}:${server.address().port}/`));
   } catch (err) { console.error(err.message); process.exitCode = 1; }
 }
