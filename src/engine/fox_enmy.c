@@ -2035,6 +2035,7 @@ void func_enmy_80066EE4(Sprite* this) {
 
 void Item_CheckBounds(Item* this) {
     f32 var_fa1;
+    s32 i;
 
     if ((gPlayer[0].state == PLAYERSTATE_LEVEL_COMPLETE) || (gPlayer[0].state == PLAYERSTATE_STANDBY)) {
         Object_Kill(&this->obj, this->sfxSource);
@@ -2066,13 +2067,17 @@ void Item_CheckBounds(Item* this) {
     } else if (this->obj.pos.y < -500.0f) {
         Math_SmoothStepToF(&this->obj.pos.y, -500.0f, 0.1f, 5.0f, 0.01f);
     }
-    if (gVersusMode && (this->index == 0) && (gItems[1].obj.status == OBJ_ACTIVE)) {
-        if (fabsf(this->obj.pos.x - gItems[1].obj.pos.x) < 200.0f) {
-            if (fabsf(this->obj.pos.z - gItems[1].obj.pos.z) < 200.0f) {
-                this->obj.pos.x = this->obj.pos.x - 5.0f;
-                this->obj.pos.z = this->obj.pos.z - 5.0f;
-                gItems[1].obj.pos.x += 5.0f;
-                gItems[1].obj.pos.z += 5.0f;
+    if (gVersusMode && (this->index < 2)) {
+        for (i = this->index + 1; i <= 2; i++) {
+            Item* other = &gItems[i];
+
+            if ((other->obj.status == OBJ_ACTIVE) && ((i == 1) || other->isMultilock) &&
+                (fabsf(this->obj.pos.x - other->obj.pos.x) < 200.0f) &&
+                (fabsf(this->obj.pos.z - other->obj.pos.z) < 200.0f)) {
+                this->obj.pos.x -= 5.0f;
+                this->obj.pos.z -= 5.0f;
+                other->obj.pos.x += 5.0f;
+                other->obj.pos.z += 5.0f;
             }
         }
     }
@@ -2256,7 +2261,7 @@ void ItemPickup_Update(Item* this) {
                     this->timer_48 = 20;
                     this->unk_50 = 60.0f;
                     if (this->isMultilock) {
-                        Multilock_Upgrade();
+                        Multilock_Upgrade(this->playerNum);
                     } else {
                         gBombCount[this->playerNum]++;
                     }
@@ -2859,7 +2864,9 @@ void Actor_Update(Actor* this) {
                 if (!(gControllerHold[i].button & A_BUTTON)) {
                     this->lockOnTimers[i]--;
                 }
-                gChargeTimers[i] = 0;
+                if (!Multilock_IsEnabled(i)) {
+                    gChargeTimers[i] = 0;
+                }
             }
         }
     } else if (this->lockOnTimers[TEAM_ID_FOX] != 0) {

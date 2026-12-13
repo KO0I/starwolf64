@@ -13,15 +13,27 @@ HARNESS = r'''
 #include "src/engine/fox_play.c"
 #include "src/engine/fox_beam.c"
 #include "src/engine/fox_multilock.c"
+#define Object_SetInfo Unused_Object_SetInfo
+#include "src/engine/fox_enmy.c"
+#undef Object_SetInfo
 #include <stdio.h>
 
 OSContPad gControllerHold[4], gControllerPress[4];
 f32 D_display_801615A8[4], D_display_801615B8[4];
 static Player players[4];
+static Scenery360 spawnPoints[5];
 static OSContPad hold, press;
 static float randomValue;
 static int rapidFire, lToCharge, sixDof;
 static bool stationSixDof = true;
+int CrewRoster_PlayerSlot(int playerNum) { return playerNum; }
+bool CrewRoster_IsVitzyShip(int slot) { return false; }
+void Object_SetInfo(ObjectInfo* info, u32 objId) {}
+void Effect_Effect393_Spawn(f32 x, f32 y, f32 z, f32 scale) {}
+int Net_IsCampaign(void) { return false; }
+bool BolseInterior_Active(void) { return false; }
+void BolseInterior_ItemPosition(int index, Vec3f* position) {}
+LevelId CampaignArena_Level(VsStage stage) { return LEVEL_VERSUS; }
 bool Bolse_StationIsActive(void) { return gCurrentLevel == LEVEL_BOLSE; }
 bool Bolse_StationUses6DOF(void) { return stationSixDof; }
 f32 gDefaultMod = 1.0f, gDefaultSfxSource[3];
@@ -41,8 +53,7 @@ int32_t CVarGetInteger(const char* name, int32_t fallback) {
     return fallback;
 }
 f32 Rand_ZeroOne(void) { return randomValue; }
-void Object_Kill(Object* object, f32* source) { object->status = OBJ_FREE; }
-void Object_PlayerSfx(f32* source, u32 id, s32 player) {}
+void Audio_KillSfxBySource(f32* source) {}
 void Audio_InitBombSfx(u8 player, u8 type) {}
 void Audio_PlayBombFlightSfx(u8 player, f32* source) {}
 void EventSystem_CallEvent(EventID id, void* event) {}
@@ -52,6 +63,7 @@ void FrameInterpolation_RecordMatrixMultVec3f(Matrix* matrix, Vec3f src, Vec3f d
 void FrameInterpolation_RecordMatrixMultVec3fNoTranslate(Matrix* matrix, Vec3f src, Vec3f dst) {}
 float __sinf(float angle) { return sinf(angle); }
 float __cosf(float angle) { return cosf(angle); }
+f32 Math_ModF(f32 value, f32 divisor) { return fmodf(value, divisor); }
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #test); return 1; } } while (0)
 
@@ -59,6 +71,9 @@ static void fresh(void) {
     memset(gActors, 0, sizeof(gActors));
     memset(gPlayerShots, 0, sizeof(gPlayerShots));
     memset(players, 0, sizeof(players));
+    memset(gItems, 0, sizeof(gItems));
+    memset(gVsLockOnTimers, 0, sizeof(gVsLockOnTimers));
+    gScenery360 = spawnPoints;
     memset(&hold, 0, sizeof(hold));
     memset(&press, 0, sizeof(press));
     gPlayer = players;
@@ -142,51 +157,60 @@ static bool trace_direction(Vec3f angles) {
     return false;
 }
 
+static bool tracks_actor(s32 slot, s32 target) {
+    Vec3f pos;
+    Actor* actor = &gActors[target];
+    return Multilock_GetShotTarget(&gPlayerShots[slot], &pos) &&
+           pos.x == actor->obj.pos.x && pos.y == actor->obj.pos.y + actor->info.targetOffset &&
+           pos.z == actor->obj.pos.z;
+}
+
 int main(void) {
+    Vec3f targetPos;
     s32 targets[3];
     fresh();
     enemy(1); enemy(2); enemy(3); enemy(4);
     CHECK(Multilock_GetCapacity(0) == 1 && Multilock_GetCapacity(1) == 0 && Player_CanLockOn(0));
     CHECK(acquire(1) && !Player_CanLockOn(0));
     CHECK(gActors[2].lockOnTimers[0] == 0);
-    Multilock_Upgrade();
-    CHECK(Multilock_GetCapacity(0) == 2 && Multilock_GetTargets(targets) == 1 && targets[0] == 1);
+    Multilock_Upgrade(0);
+    CHECK(Multilock_GetCapacity(0) == 2 && Multilock_GetTargets(0, targets) == 1 && targets[0] == 1);
     CHECK(Player_CanLockOn(0));
     CHECK(!acquire(1) && acquire(2) && !Player_CanLockOn(0));
-    CHECK(!acquire(3) && Multilock_GetTargets(NULL) == 2);
-    Multilock_Upgrade(); Multilock_Upgrade();
+    CHECK(!acquire(3) && Multilock_GetTargets(0, NULL) == 2);
+    Multilock_Upgrade(0); Multilock_Upgrade(0);
     CHECK(Multilock_GetCapacity(0) == 3);
     gActors[1].obj.status = OBJ_FREE;
-    CHECK(Multilock_GetTargets(targets) == 1 && targets[0] == 2);
+    CHECK(Multilock_GetTargets(0, targets) == 1 && targets[0] == 2);
     CHECK(acquire(3) && acquire(4));
-    CHECK(Multilock_GetTargets(targets) == 3 && targets[0] == 2 && targets[1] == 3 && targets[2] == 4);
+    CHECK(Multilock_GetTargets(0, targets) == 3 && targets[0] == 2 && targets[1] == 3 && targets[2] == 4);
     CHECK(Multilock_FireVolley(&gPlayer[0]));
-    CHECK(Multilock_GetTargets(NULL) == 0 && gMultilockCapacity == 3);
+    CHECK(Multilock_GetTargets(0, NULL) == 0 && gMultilockCapacity == 3);
     for (int i = 0; i < 3; i++) {
         CHECK(gPlayerShots[i].obj.status == SHOT_ACTIVE && gPlayerShots[i].obj.id == PLAYERSHOT_LOCK_ON);
-        CHECK(Multilock_GetShotTarget(&gPlayerShots[i]) == &gActors[i + 2]);
+        CHECK(tracks_actor(i, i + 2));
     }
     enemy(2);
-    CHECK(Multilock_GetShotTarget(&gPlayerShots[0]) == NULL);
-    CHECK(Multilock_GetShotTarget(&gPlayerShots[1]) == &gActors[3]);
+    CHECK(!Multilock_GetShotTarget(&gPlayerShots[0], &targetPos));
+    CHECK(tracks_actor(1, 3));
     gActors[4].obj.status = OBJ_FREE;
-    CHECK(Multilock_GetShotTarget(&gPlayerShots[2]) == NULL);
+    CHECK(!Multilock_GetShotTarget(&gPlayerShots[2], &targetPos));
     puts("PASS: stock single lock, stacking cap, distinct targets, ordered refund, independent volley, recycled enemy identity");
 
     fresh();
-    Multilock_Upgrade(); Multilock_Upgrade();
+    Multilock_Upgrade(0); Multilock_Upgrade(0);
     enemy(5); enemy(1); enemy(3);
     CHECK(acquire(5) && acquire(1) && acquire(3));
     CHECK(Multilock_FireBomb(&gPlayer[0]));
-    CHECK(gBombCount[0] == 4 && Multilock_GetShotTarget(&gPlayerShots[15]) == &gActors[3]);
-    CHECK(Multilock_GetTargets(NULL) == 0 && !Multilock_FireBomb(&gPlayer[0]));
+    CHECK(gBombCount[0] == 4 && tracks_actor(15, 3));
+    CHECK(Multilock_GetTargets(0, NULL) == 0 && !Multilock_FireBomb(&gPlayer[0]));
     CHECK(gPlayerShots[0].obj.status == SHOT_FREE);
     CHECK(acquire(1));
-    CHECK(!Multilock_FireBomb(&gPlayer[0]) && Multilock_GetTargets(NULL) == 1 && gBombCount[0] == 4);
+    CHECK(!Multilock_FireBomb(&gPlayer[0]) && Multilock_GetTargets(0, NULL) == 1 && gBombCount[0] == 4);
     puts("PASS: one bomb to last acquired target, lock consumption, no repeated targeted bomb, busy bomb retains locks");
 
     fresh();
-    Multilock_Upgrade(); Multilock_Upgrade();
+    Multilock_Upgrade(0); Multilock_Upgrade(0);
     enemy(1); enemy(2); enemy(3);
     CHECK(acquire(1) && acquire(2) && acquire(3));
     for (int i = 0; i < 15; i++) {
@@ -194,14 +218,14 @@ int main(void) {
         gPlayerShots[i].obj.id = PLAYERSHOT_SINGLE_LASER;
     }
     gPlayerShots[14].obj.status = SHOT_FREE;
-    CHECK(!Multilock_FireVolley(&gPlayer[0]) && Multilock_GetTargets(NULL) == 3);
+    CHECK(!Multilock_FireVolley(&gPlayer[0]) && Multilock_GetTargets(0, NULL) == 3);
     CHECK(gPlayerShots[14].obj.status == SHOT_FREE);
     gPlayerShots[0].obj.status = gPlayerShots[1].obj.status = SHOT_FREE;
-    CHECK(Multilock_FireVolley(&gPlayer[0]) && Multilock_GetTargets(NULL) == 0);
+    CHECK(Multilock_FireVolley(&gPlayer[0]) && Multilock_GetTargets(0, NULL) == 0);
     puts("PASS: full-volley reservation retains all marks under projectile pressure");
 
     fresh();
-    Multilock_Upgrade();
+    Multilock_Upgrade(0);
     enemy(1); enemy(2);
     CHECK(acquire(1));
     hold.button = A_BUTTON;
@@ -214,9 +238,9 @@ int main(void) {
     CHECK(acquire(2));
     press.button = A_BUTTON;
     CHECK(Player_UpdateLockOn(&gPlayer[0]));
-    CHECK(Multilock_GetTargets(NULL) == 0);
+    CHECK(Multilock_GetTargets(0, NULL) == 0);
     CHECK(gPlayerShots[0].isMultilockShot && gPlayerShots[1].isMultilockShot);
-    CHECK(gPlayerShots[0].multilockActorIndex == 1 && gPlayerShots[1].multilockActorIndex == 2);
+    CHECK(gPlayerShots[0].multilockTargetIndex == 1 && gPlayerShots[1].multilockTargetIndex == 2);
     puts("PASS: continue sweeping without recharge and fire through the stock input path");
 
     fresh();
@@ -232,32 +256,31 @@ int main(void) {
     Multilock_ConvertDrop(&item); CHECK(!item.isMultilock);
     gLaserStrength[0] = LASERS_HYPER;
     Multilock_ConvertDrop(&item); CHECK(item.isMultilock);
-    Multilock_Upgrade(); Multilock_Upgrade();
+    Multilock_Upgrade(0); Multilock_Upgrade(0);
     item = (Item){0}; item.obj.id = OBJ_ITEM_LASERS;
     Multilock_ConvertDrop(&item); CHECK(!item.isMultilock && item.obj.id == OBJ_ITEM_LASERS);
     Multilock_ClearLocks(); CHECK(gMultilockCapacity == 3);
     Multilock_Reset(); CHECK(gMultilockCapacity == 1);
     for (int form = FORM_ARWING; form <= FORM_LANDMASTER; form++) {
         gPlayer[0].form = form; gLevelMode = LEVELMODE_ALL_RANGE;
-        CHECK(Multilock_CanUpgrade() && Multilock_GetCapacity(0) == 1);
+        CHECK(Multilock_CanUpgrade(0) && Multilock_GetCapacity(0) == 1);
     }
-    gVersusMode = true; CHECK(!Multilock_CanUpgrade() && Multilock_GetCapacity(0) == 0);
-    gVersusMode = false; gCurrentLevel = LEVEL_AQUAS; CHECK(!Multilock_CanUpgrade() && Multilock_GetCapacity(0) == 0);
+    gVersusMode = false; gCurrentLevel = LEVEL_AQUAS; CHECK(!Multilock_CanUpgrade(0) && Multilock_GetCapacity(0) == 0);
     gCurrentLevel = LEVEL_CORNERIA; gLevelMode = LEVELMODE_TURRET;
-    CHECK(!Multilock_CanUpgrade() && Multilock_GetCapacity(0) == 0);
+    CHECK(!Multilock_CanUpgrade(0) && Multilock_GetCapacity(0) == 0);
     puts("PASS: 20 percent boundary, hyper-laser conversion, cap preserves drops, stage clear preserves upgrades, reset and scope");
     fresh();
     enemy(1);
     CHECK(acquire(1));
     Player_SetupArwingShot(&gPlayer[0], &gPlayerShots[14], 0, 0, PLAYERSHOT_LOCK_ON, 70);
-    Multilock_Upgrade();
+    Multilock_Upgrade(0);
     CHECK(gPlayerShots[14].isMultilockShot);
-    CHECK(Multilock_GetShotTarget(&gPlayerShots[14]) == &gActors[1]);
-    CHECK(Multilock_GetTargets(NULL) == 0 && gActors[1].lockOnTimers[0] == 0);
+    CHECK(tracks_actor(14, 1));
+    CHECK(Multilock_GetTargets(0, NULL) == 0 && gActors[1].lockOnTimers[0] == 0);
     fresh();
     enemy(1);
     CHECK(acquire(1));
-    Multilock_Upgrade();
+    Multilock_Upgrade(0);
     CHECK(gChargeTimers[0] == 21);
     gActors[1].obj.status = OBJ_FREE;
     hold.button = A_BUTTON;
@@ -267,7 +290,7 @@ int main(void) {
     CHECK(gPlayerShots[0].obj.id == PLAYERSHOT_LOCK_SEARCH);
     CHECK(gChargeTimers[0] == 21);
     fresh();
-    Multilock_Upgrade();
+    Multilock_Upgrade(0);
     gChargeTimers[0] = 15;
     press.button = hold.button = A_BUTTON;
     gGameFrameCount = 1;
@@ -277,25 +300,25 @@ int main(void) {
     fresh();
     gPlayer[0].form = FORM_LANDMASTER;
     gLevelMode = LEVELMODE_ALL_RANGE;
-    Multilock_Upgrade(); Multilock_Upgrade();
+    Multilock_Upgrade(0); Multilock_Upgrade(0);
     enemy(3); enemy(1); enemy(2);
     CHECK(acquire(3) && acquire(1) && acquire(2));
     CHECK(Multilock_FireVolley(&gPlayer[0]));
-    CHECK(gPlayerShots[0].multilockActorIndex == 3);
-    CHECK(gPlayerShots[1].multilockActorIndex == 1);
-    CHECK(gPlayerShots[2].multilockActorIndex == 2);
+    CHECK(gPlayerShots[0].multilockTargetIndex == 3);
+    CHECK(gPlayerShots[1].multilockTargetIndex == 1);
+    CHECK(gPlayerShots[2].multilockTargetIndex == 2);
     CHECK(gPlayerShots[0].isMultilockShot && gPlayerShots[1].isMultilockShot && gPlayerShots[2].isMultilockShot);
     fresh();
     rapidFire = lToCharge = 1;
-    Multilock_Upgrade();
+    Multilock_Upgrade(0);
     enemy(1); enemy(2);
     CHECK(acquire(1) && acquire(2));
     press.button = hold.button = L_TRIG;
-    CHECK(Player_UpdateLockOn(&gPlayer[0]) && Multilock_GetTargets(NULL) == 0);
-    CHECK(gPlayerShots[0].multilockActorIndex == 1 && gPlayerShots[1].multilockActorIndex == 2);
+    CHECK(Player_UpdateLockOn(&gPlayer[0]) && Multilock_GetTargets(0, NULL) == 0);
+    CHECK(gPlayerShots[0].multilockTargetIndex == 1 && gPlayerShots[1].multilockTargetIndex == 2);
     puts("PASS: Landmaster all-range volley and the existing L-to-charge firing control");
     fresh();
-    Multilock_Upgrade(); Multilock_Upgrade();
+    Multilock_Upgrade(0); Multilock_Upgrade(0);
     enemy(1); enemy(2); enemy(3);
     firstLockPitch = NULL;
     CHECK(acquire(1) && fabsf(lastLockPitch - 1.0f) < 0.00001f);
@@ -348,13 +371,72 @@ int main(void) {
     Player_SetupArwingShot(&gPlayer[0],&gPlayerShots[0],0,0,PLAYERSHOT_LOCK_SEARCH,400);
     CHECK(fabsf(VEC3F_MAG(&gPlayerShots[0].vel)-400)<.01f && gPlayerShots[0].timer==38);
     fresh(); sixDof=1; gLevelMode=LEVELMODE_ALL_RANGE;
-    Multilock_Upgrade(); enemy(1); enemy(2);
+    Multilock_Upgrade(0); enemy(1); enemy(2);
     CHECK(acquire(1) && acquire(2) && Multilock_FireVolley(&gPlayer[0]));
     CHECK(fabsf(VEC3F_MAG(&gPlayerShots[0].vel)-70)<.01f);
     CHECK(fabsf(VEC3F_MAG(&gPlayerShots[1].vel)-70)<.01f);
     CHECK(acquire(1) && Multilock_FireBomb(&gPlayer[0]));
     CHECK(fabsf(VEC3F_MAG(&gPlayerShots[15].vel)-60)<.01f);
     puts("PASS: Bolse mode toggle scopes the assist, multi-target volley and homing bomb speeds preserved");
+    fresh();
+    gVersusMode = true;
+    gCurrentLevel = LEVEL_VERSUS;
+    gLevelMode = LEVELMODE_ALL_RANGE;
+    gCamCount = 4;
+    for (s32 i = 0; i < gCamCount; i++) {
+        gPlayer[i].num = i;
+        gPlayer[i].form = FORM_ARWING;
+        gPlayer[i].state = PLAYERSTATE_ACTIVE;
+        gPlayer[i].pos.x = 1000.0f * i;
+        gPlayer[i].pos.y = 350.0f;
+        gPlayer[i].trueZpos = -2000.0f;
+    }
+    gBombCount[2] = 0;
+    randomValue = 0.85f;
+    gVsItemSpawnTimer = 448;
+    Play_UpdateVsItems();
+    CHECK(gItems[2].obj.status == OBJ_FREE);
+    Play_UpdateVsItems();
+    CHECK(gItems[2].obj.status == OBJ_INIT && gItems[2].isMultilock);
+    gItems[2].obj.status = OBJ_ACTIVE;
+    gItems[2].index = 2;
+    gItems[2].collected = true;
+    gItems[2].playerNum = 2;
+    ItemPickup_Update(&gItems[2]);
+    CHECK(Multilock_GetCapacity(2) == 2 && Multilock_GetCapacity(0) == 1 && gBombCount[2] == 0);
+
+    randomValue = 0.25f;
+    gBombCount[0] = gBombCount[1] = gBombCount[3] = 0;
+    gVsItemSpawnTimer = 399;
+    Play_UpdateVsItems();
+    CHECK(gItems[1].obj.status == OBJ_INIT && !gItems[1].isMultilock);
+
+    PlayerShot search = {0};
+    search.sourceId = 2;
+    gPlayerShots[5].obj.status = SHOT_ACTIVE;
+    gPlayerShots[5].obj.id = PLAYERSHOT_LOCK_SEARCH;
+    gPlayerShots[5].sourceId = 3;
+    search.obj.pos = (Vec3f){gPlayer[0].pos.x, 350.0f, -2000.0f};
+    CHECK(PlayerShot_FindLockTarget(&search));
+    search.obj.pos.x = gPlayer[1].pos.x;
+    CHECK(PlayerShot_FindLockTarget(&search));
+    CHECK(Multilock_GetTargets(2, NULL) == 2 && !Player_CanLockOn(2));
+    CHECK(gPlayerShots[5].obj.status == SHOT_ACTIVE);
+    gVsLockOnTimers[1][3] = 20;
+    press.button = A_BUTTON;
+    CHECK(Player_UpdateLockOn(&gPlayer[2]));
+    CHECK(Multilock_GetTargets(2, NULL) == 0 && gVsLockOnTimers[1][3] == 20);
+    CHECK(Multilock_GetShotTarget(&gPlayerShots[0], &targetPos) && targetPos.x == gPlayer[0].pos.x);
+    CHECK(Multilock_GetShotTarget(&gPlayerShots[1], &targetPos) && targetPos.x == gPlayer[1].pos.x);
+    gPlayer[1].state = PLAYERSTATE_DOWN;
+    CHECK(!Multilock_GetShotTarget(&gPlayerShots[1], &targetPos));
+
+    Multilock_Upgrade(3);
+    Multilock_ResetVersusPlayer(2);
+    CHECK(Multilock_GetCapacity(2) == 1 && Multilock_GetCapacity(3) == 2);
+    Multilock_Reset();
+    CHECK(Multilock_GetCapacity(3) == 1);
+    puts("PASS: versus upgrade pickup, independent player locks and volleys, and round reset");
     return 0;
 }
 '''

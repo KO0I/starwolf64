@@ -1352,6 +1352,7 @@ void Versus_InitMatch(void) {
     s32 i;
 
     for (i = 0, sVsPlayerCount = 0; i < 4; i++) {
+        Multilock_ResetVersusPlayer(i);
         if (!gPlayerInactive[i]) {
             sVsPlayerCount++;
         }

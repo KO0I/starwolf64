@@ -184,7 +184,7 @@ static void Multilock_DrawGlyph(s32 glyph) {
     gSPTexture(gMasterDisp++, 0, 0, 0, G_TX_RENDERTILE, G_OFF);
     gSPClearGeometryMode(gMasterDisp++, G_LIGHTING | G_CULL_BACK | G_CULL_FRONT | G_TEXTURE_GEN);
     gDPSetCombineMode(gMasterDisp++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
-    gDPSetPrimColor(gMasterDisp++, 0, 0, 255, (glyph == 0 || glyph == gMultilockCapacity) ? 255 : 0,
+    gDPSetPrimColor(gMasterDisp++, 0, 0, 255, (glyph == 0 || glyph == Multilock_GetCapacity(gPlayerNum)) ? 255 : 0,
                     glyph == 0 ? 255 : 0, 255);
     for (i = sGlyphStarts[glyph]; i < sGlyphStarts[glyph + 1]; i += 4) {
         gSPVertex(gMasterDisp++, &sGlyphVertices[i], 4, 0);
@@ -215,22 +215,27 @@ void Multilock_DrawItem(Item* item) {
     Matrix_Pop(&gGfxMatrix);
 }
 
-void Multilock_DrawIndicators(void) {
+void Multilock_DrawIndicators(s32 playerNum, const Vec3f* versusViewPos) {
     s32 targets[MULTILOCK_MAX_TARGETS];
-    s32 count = Multilock_GetTargets(targets);
+    s32 count = Multilock_GetTargets(playerNum, targets);
     s32 i;
 
     for (i = 0; i < count; i++) {
-        Actor* actor = &gActors[targets[i]];
-        Vec3f view = actor->lockOnViewPos;
+        s32 target = targets[i];
+        Vec3f view;
         f32 scale;
 
-        actor->lockOnViewPos.z = 100.0f;
+        if (target >= ARRAY_COUNT(gActors)) {
+            view = versusViewPos[target - ARRAY_COUNT(gActors)];
+        } else {
+            view = gActors[target].lockOnViewPos;
+            gActors[target].lockOnViewPos.z = 100.0f;
+        }
         if (view.z >= 0.0f) {
             continue;
         }
         scale = VEC3F_MAG(&view);
-        if (scale >= (Player_Uses6DOF(&gPlayer[0]) ? LOCK_ON_6DOF_VIEW_RANGE : 20000.0f)) {
+        if (scale >= (Player_Uses6DOF(&gPlayer[playerNum]) ? LOCK_ON_6DOF_VIEW_RANGE : 20000.0f)) {
             continue;
         }
         scale *= 0.0015f;
