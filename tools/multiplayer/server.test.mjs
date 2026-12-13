@@ -529,7 +529,7 @@ test("authenticated peer diagnostics log only connection states and numeric erro
 });
 
 test("the Lounge password gates pages, assets, relay credentials and room operations", async t => {
-  const {base, request} = await fixture(t, {passphrase:"Guest’s choice"});
+  const {base, request} = await fixture(t, {passphrase:"Don’t skip testing"});
   for (const path of ["/", "/multiplayer/", "/multiplayer/app.mjs", "/site.json", "/api/config"]) {
     assert.equal((await fetch(base + path)).status, 401);
   }
@@ -541,11 +541,43 @@ test("the Lounge password gates pages, assets, relay credentials and room operat
   assert.equal(denied.status, 401);
   assert.equal(denied.headers.get("set-cookie"), null);
   assert.match(await denied.text(), /didn’t match/);
-  const allowed = await login("Guest's choice");
+  const allowed = await login("Dont skip testing");
   assert.equal(allowed.status, 303);
   assert.equal(allowed.headers.get("location"), "?room=ABC");
-  const cookie = allowed.headers.get("set-cookie").split(";")[0];
-  assert.equal((await request("/api/config", undefined, {cookie})).status, 200);
-  assert.equal((await request("/api/rooms", {name:"Host"}, {cookie})).status, 200);
-  assert.equal((await request("/api/config", undefined, {cookie:cookie + "0"})).status, 401);
+  assert.equal(allowed.headers.get("set-cookie"), null);
+  assert.equal((await request("/api/config")).status, 200);
+  assert.equal((await request("/api/rooms", {name:"Host"})).status, 200);
+});
+
+test("Funnel address grants survive restart and expire fourteen days after sign-in", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "lounge-address-"));
+  t.after(() => rm(directory, {recursive:true, force:true}));
+  t.mock.timers.enable({apis:["Date"], now:Date.now()});
+  async function launch() {
+    const instance = await fixture(t, {passphrase:"Don’t skip testing", addressFile:join(directory,"access.db"), requireFunnelAddress:true});
+    const ingress = createLoungeIngress(instance.server.address().port, 0, undefined, instance.server);
+    ingress.listen(0, "127.0.0.1");
+    await once(ingress, "listening");
+    t.after(() => ingress.close());
+    assert.equal((await instance.request("/api/config")).status,403);
+    return async (address, password) => {
+      const socket = connect(ingress.address().port,"127.0.0.1");
+      const body = password ? new URLSearchParams({password}).toString() : "";
+      const head = password ? "POST /multiplayer/" : "GET /api/config";
+      socket.write("PROXY TCP4 " + address + " 192.0.2.99 12345 443\r\n");
+      socket.write(head + " HTTP/1.1\r\nHost: localhost\r\nAccept: text/html\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " + body.length + "\r\n\r\n" + body);
+      let response = "";
+      for await (const part of socket) response += part;
+      return Number(response.split(" ")[1]);
+    };
+  }
+  const first = await launch();
+  assert.equal(await first("192.0.2.1", "Don't skip testing"),303);
+  const restarted = await launch();
+  assert.equal(await restarted("192.0.2.2"),401);
+  t.mock.timers.tick(14 * 86400_000 - 1);
+  assert.equal(await restarted("192.0.2.1"),200);
+  t.mock.timers.tick(1);
+  assert.equal(await restarted("192.0.2.1"),401);
+  assert.equal(await restarted("192.0.2.1", "Don’t skip testing"),303);
 });

@@ -1,7 +1,8 @@
 import { createServer } from "node:http";
-import { connect, createServer as createTCPServer } from "node:net";
+import { connect, isIP, createServer as createTCPServer } from "node:net";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { lstat, readFile, realpath, unlink } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { GUEST_REMOVED_MESSAGE, PEER_ERROR_CODES, VERSION } from "./web/protocol.mjs";
 
@@ -22,18 +23,41 @@ const MAX_BODY = 64 * 1024;
 const MAX_PENDING = 64;
 const MAX_PENDING_BYTES = 256 * 1024;
 
+const funnelAddress = Symbol("Funnel client address");
+
 // Funnel terminates TLS. The first TURN request has a STUN header.
-export function createLoungeIngress(httpPort, turnPort, turnSourceAddress) {
+export function createLoungeIngress(httpPort, turnPort, turnSourceAddress, proxyHttpServer = null) {
   return createTCPServer(client => {
     const timer = setTimeout(() => client.destroy(), 5000);
     client.once("close", () => clearTimeout(timer));
     client.on("error", () => client.destroy());
+    // Only the loopback Funnel listener supplies this PROXY v1 preamble.
+    let preamble = "";
     function route() {
+      if (proxyHttpServer && !client[funnelAddress]) {
+        let byte;
+        while ((byte = client.read(1)) !== null) {
+          preamble += byte.toString("latin1");
+          if (preamble.length > 107) return client.destroy();
+          if (!preamble.endsWith("\r\n")) continue;
+          const match = /^PROXY TCP([46]) ([^ ]+) ([^ ]+) (\d+) (\d+)\r\n$/.exec(preamble);
+          if (!match || isIP(match[2]) !== Number(match[1]) || isIP(match[3]) !== Number(match[1])) return client.destroy();
+          client[funnelAddress] = match[2];
+          break;
+        }
+        if (!client[funnelAddress]) return;
+      }
       const header = client.read(8);
       if (!header || header.length < 8) return;
       clearTimeout(timer);
       client.removeListener("readable", route);
       const isTurn = (header[0] & 0xc0) === 0 && header.readUInt32BE(4) === 0x2112a442;
+      if (proxyHttpServer && !isTurn) {
+        client.unshift(header);
+        proxyHttpServer.emit("connection", client);
+        client.resume();
+        return;
+      }
       // Firefox rejects a TURN allocation whose XOR-MAPPED-ADDRESS is loopback.
       const upstream = connect({host:"127.0.0.1", port:isTurn ? turnPort : httpPort,
         localAddress:isTurn ? turnSourceAddress : undefined});
@@ -119,19 +143,31 @@ async function readBody(req) {
     throw Object.assign(new Error("invalid json"), { status: 400 });
   }
 }
-function loungeAccess(passphrase) {
+function loungeAccess(passphrase, addressFile, requireFunnelAddress) {
   if (!passphrase?.trim()) throw Error("Empty Lounge passphrase");
-  const digest = value => createHash("sha256").update(value.replace(/[‘’]/g, "'")).digest();
+  const digest = value => createHash("sha256").update(value.replace(/[‘’]/g, "'").replace(/\bDon't\b/g, "Dont")).digest();
   const expected = digest(passphrase);
-  const signingKey = randomBytes(32);
-  const signature = expiry => createHmac("sha256", signingKey).update(expiry).digest("hex");
-  const cookieName = "__Host-lounge";
-  return async (req, res, url) => {
-    res.setHeader("Vary", "Cookie");
-    const cookie = (req.headers.cookie || "").split(/;\s*/).find(entry => entry.startsWith(cookieName + "="));
-    const token = cookie?.slice(cookieName.length + 1).match(/^(\d{10})\.([a-f0-9]{64})$/);
-    if (token && Number(token[1]) > Date.now()/1000 &&
-        timingSafeEqual(Buffer.from(signature(token[1])), Buffer.from(token[2]))) return true;
+  const {DatabaseSync} = createRequire(import.meta.url)("node:sqlite");
+  const db = new DatabaseSync(addressFile ?? ":memory:");
+  db.exec("PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS access (address TEXT PRIMARY KEY, expires INTEGER NOT NULL)");
+  const forget = db.prepare("DELETE FROM access WHERE expires <= ?");
+  const lookup = db.prepare("SELECT expires FROM access WHERE address = ?");
+  const remember = db.prepare("INSERT OR REPLACE INTO access VALUES (?, ?)");
+  const prune = () => forget.run(Date.now());
+  prune();
+  const timer = setInterval(prune, 60_000).unref();
+  function close() {
+    clearInterval(timer);
+    db.close();
+  }
+  async function check(req, res, url) {
+    const address = requireFunnelAddress ? req.socket[funnelAddress] : req.socket.remoteAddress;
+    if (!address) {
+      json(res, 403, {error:"Client address unavailable."});
+      return false;
+    }
+    const addressKey = createHmac("sha256", expected).update(address).digest("hex");
+    if (lookup.get(addressKey)?.expires > Date.now()) return true;
 
     const page = !url.pathname.startsWith("/api/") && (req.headers.accept || "").includes("text/html");
     if (!page) {
@@ -142,10 +178,8 @@ function loungeAccess(passphrase) {
     if (submitted) {
       const password = new URLSearchParams(await readText(req)).get("password") || "";
       if (timingSafeEqual(digest(password), expected)) {
-        const lifetime = 7 * 86400;
-        const expiry = String(Math.floor(Date.now()/1000) + lifetime);
-        res.writeHead(303, {"location":"?" + url.searchParams.toString(), "cache-control":"no-store",
-          "set-cookie":cookieName + "=" + expiry + "." + signature(expiry) + "; Max-Age=" + lifetime + "; Path=/; Secure; HttpOnly; SameSite=Lax"});
+        remember.run(addressKey, Date.now() + 14 * 86400_000);
+        res.writeHead(303, {"location":"?" + url.searchParams.toString(), "cache-control":"no-store"});
         res.end();
         return false;
       }
@@ -157,7 +191,8 @@ function loungeAccess(passphrase) {
 <main><h1>Sargasso Lounge</h1><form method="post"><label for="pass">Lounge password</label><input id="pass" name="password" type="password" autocomplete="current-password" required>
 ${submitted ? '<p role="alert">That password didn’t match. Try again.</p>' : ''}<button>Enter the Lounge</button></form></main></html>`);
     return false;
-  };
+  }
+  return {check, close};
 }
 function validSignal(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return false;
@@ -175,10 +210,10 @@ function validSignal(data) {
     (c.sdpMLineIndex == null || (Number.isInteger(c.sdpMLineIndex) && c.sdpMLineIndex >= 0)) &&
     (c.usernameFragment == null || typeof c.usernameFragment === "string");
 }
-export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, pollGraceMs = 30000, allowedOrigins = [], siteDir = null, turn = null, passphrase = null, onPeerDiagnostic = null } = {}) {
+export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, pollGraceMs = 30000, allowedOrigins = [], siteDir = null, turn = null, passphrase = null, addressFile = null, requireFunnelAddress = false, onPeerDiagnostic = null } = {}) {
   if (!Number.isInteger(roomLimit) || roomLimit < 1 || !Number.isInteger(maxPeers) || maxPeers < 1 || maxPeers > 8 || !Number.isFinite(graceMs) || graceMs < 0 || !Number.isFinite(pollGraceMs) || pollGraceMs <= 0 || !Array.isArray(iceServers) || !Array.isArray(allowedOrigins)) throw new TypeError("invalid signaling configuration");
 
-  const checkAccess = passphrase === null ? null : loungeAccess(passphrase);
+  const checkAccess = passphrase === null ? null : loungeAccess(passphrase, addressFile, requireFunnelAddress);
   const siteFiles = (async () => {
     const entries = new Map();
     if (!siteDir) return entries;
@@ -309,7 +344,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       const url = new URL(req.url, "http://localhost");
 
       if (req.method === "POST" && !allowedOrigin(req)) return json(res, 403, { error: "origin denied" });
-      if (checkAccess && !await checkAccess(req, res, url)) return;
+      if (checkAccess && !await checkAccess.check(req, res, url)) return;
       if(req.method==='GET' && url.pathname==='/multiplayer'){res.writeHead(302,{location:'/multiplayer/'});return res.end();}
       const publicPath=url.pathname;
       const multiplayerPath=url.pathname.startsWith('/multiplayer/');
@@ -332,14 +367,14 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       if (req.method === 'GET' && siteDir && !publicPath.startsWith('/api/')) {
         const entry = (await siteFiles).get(publicPath);
         if (!entry) return json(res,404,{error:'not found'});
-        res.writeHead(200, {'content-type':entry.type,'content-length':entry.bytes.length,'cache-control':'no-cache','cross-origin-opener-policy':'same-origin','cross-origin-embedder-policy':'require-corp','cross-origin-resource-policy':'same-origin','x-content-type-options':'nosniff'});
+        res.writeHead(200, {'content-type':entry.type,'content-length':entry.bytes.length,'cache-control':checkAccess ? 'private, no-store' : 'no-cache','cross-origin-opener-policy':'same-origin','cross-origin-embedder-policy':'require-corp','cross-origin-resource-policy':'same-origin','x-content-type-options':'nosniff'});
         return res.end(entry.bytes);
       }
       if (req.method === "GET" && files.has(url.pathname)) {
         const [name, type] = files.get(url.pathname);
         try {
           const body = await readFile(new URL(name, webDir));
-          res.writeHead(200, { "content-type": type, "content-length": body.length, "cache-control": "no-cache", "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "x-content-type-options": "nosniff" });
+          res.writeHead(200, { "content-type": type, "content-length": body.length, "cache-control": checkAccess ? "private, no-store" : "no-cache", "cross-origin-opener-policy": "same-origin", "cross-origin-embedder-policy": "require-corp", "x-content-type-options": "nosniff" });
           return res.end(body);
         } catch (err) { if (err.code === "ENOENT") return json(res, 404, { error: "not found" }); throw err; }
       }
@@ -504,6 +539,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
       server.closeAllConnections();
     });
   }
+  if (checkAccess) server.once("close", checkAccess.close);
   return { server, close, prepare:async () => { await siteFiles; } };
 }
 
@@ -544,7 +580,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ? entry => console.log(JSON.stringify(entry)) : null;
     const passwordFile = process.env.LOUNGE_PASSWORD_FILE;
     const passphrase = passwordFile === undefined ? null : (await readFile(passwordFile, "utf8")).trimEnd();
-    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn, passphrase, onPeerDiagnostic });
+    const requireFunnelAddress = Boolean(ingressPort && passphrase !== null);
+    const addressFile = process.env.LOUNGE_ADDRESS_FILE;
+    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn, passphrase, addressFile, requireFunnelAddress, onPeerDiagnostic });
     await prepare();
     const turnSocket = process.env.LOUNGE_TURN_SOCKET;
     const turnSourceAddress = process.env.LOUNGE_TURN_SOURCE_ADDRESS;
@@ -559,7 +597,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     if (ingressPort) {
       server.once("listening", () =>
-        createLoungeIngress(server.address().port, localTurnPort, turnSourceAddress).listen(ingressPort, "127.0.0.1"));
+        createLoungeIngress(server.address().port, localTurnPort, turnSourceAddress, requireFunnelAddress ? server : null).listen(ingressPort, "127.0.0.1"));
     }
     server.listen(port, host, () => console.log(`READY http://${host.includes(":") ? `[${host}]` : host}:${server.address().port}/`));
   } catch (err) { console.error(err.message); process.exitCode = 1; }
