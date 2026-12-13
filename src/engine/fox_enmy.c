@@ -1,5 +1,8 @@
 #include "global.h"
 #include "sf64net.h"
+#include "venom_mission.h"
+#include "bolse_station.h"
+#include "finale.h"
 #include "assets/ast_corneria.h"
 #include "assets/ast_sector_x.h"
 #include "assets/ast_sector_y.h"
@@ -491,7 +494,7 @@ void Object_Load(ObjectInit* objInit, f32 xMax, f32 xMin, f32 yMax, f32 yMin) {
         if ((objInit->id >= OBJ_ITEM_START) && (objInit->id < OBJ_ITEM_MAX)) {
             for (i = 0; i < ARRAY_COUNT(gItems); i++) {
                 if (gItems[i].obj.status == OBJ_FREE) {
-                    Item_Load(&gItems[i], objInit);
+                    Landmaster_LoadCourseItem(&gItems[i], objInit);
                     break;
                 }
             }
@@ -548,6 +551,7 @@ void func_enmy_80062568(void) {
 }
 
 void Object_LoadLevelObjects(void) {
+    if (VenomMission_IsEscape()) { VenomMission_LoadObjects(); return; }
     ObjectInit* objInit;
     f32 xMax;
     f32 xMin;
@@ -556,6 +560,9 @@ void Object_LoadLevelObjects(void) {
     s32 i;
     s32 j;
 
+    if (Finale_IsActive()) {
+        return;
+    }
     if ((gCurrentLevel == LEVEL_METEO) && (gLevelPhase == 1)) {
         gLevelObjects = SEGMENTED_TO_VIRTUAL(D_ME_602B148);
     } else if ((gCurrentLevel == LEVEL_SECTOR_X) && (gLevelPhase == 1)) {
@@ -1537,7 +1544,7 @@ void ActorMissileSeek_Update(Actor* this) {
     f32 sp7C;
     f32 sp78;
 
-    var_ra = (gLevelMode == LEVELMODE_ALL_RANGE) ? 2 : 0;
+    var_ra = Bolse_StationIsActive() ? 1 : (gLevelMode == LEVELMODE_ALL_RANGE ? 2 : 0);
 
     if (this->iwork[2] == 0) {
         if (this->obj.id == OBJ_ACTOR_MISSILE_SEEK_TEAM) {
@@ -1575,7 +1582,7 @@ void ActorMissileSeek_Update(Actor* this) {
             }
 
             if (gLevelMode == LEVELMODE_ALL_RANGE) {
-                if (gTeamShields[spC4 - 1] > 0) {
+                if (gTeamShields[Bolse_StationIsActive() ? spC4 : spC4 - 1] > 0) {
                     this->iwork[1] = spC4;
                     goto label;
                 } else {
@@ -1641,7 +1648,7 @@ void ActorMissileSeek_Update(Actor* this) {
         }
 
         if ((fabsf(this->fwork[27] - this->obj.pos.x) < 60.0f) && (fabsf(this->fwork[28] - this->obj.pos.y) < 60.0f) &&
-            (fabsf(this->fwork[29] - this->obj.pos.z) < 60.0f) && ((spC4 == 2) || (spC4 == 3) || (spC4 == 4))) {
+            (fabsf(this->fwork[29] - this->obj.pos.z) < 60.0f) && (Bolse_StationIsActive() ? (spC4 >= 1 && spC4 <= 3) : ((spC4 == 2) || (spC4 == 3) || (spC4 == 4)))) {
             gActors[spC4].dmgType = DMG_BEAM;
             gActors[spC4].damage = 20;
             gActors[spC4].dmgSource = DMG_SRC_2;
@@ -2302,8 +2309,9 @@ void ItemPickup_Update(Item* this) {
 }
 
 void ItemLasers_Update(ItemLasers* this) {
-    if (!gVersusMode && ((gPlayer[0].arwing.leftWingState <= WINGSTATE_BROKEN) ||
-                         (gPlayer[0].arwing.rightWingState <= WINGSTATE_BROKEN))) {
+    if (!gVersusMode && gPlayer[0].form != FORM_LANDMASTER &&
+        ((gPlayer[0].arwing.leftWingState <= WINGSTATE_BROKEN) ||
+         (gPlayer[0].arwing.rightWingState <= WINGSTATE_BROKEN))) {
         this->obj.id = OBJ_ITEM_WING_REPAIR;
         Object_SetInfo(&this->info, this->obj.id);
         this->timer_48 = 2000;

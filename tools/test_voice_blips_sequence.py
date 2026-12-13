@@ -154,9 +154,11 @@ class SequenceTests(unittest.TestCase):
     def test_expert_program_preserves_radio_effect_bytecode(self):
         from voice_blips_catalog import build_catalog
         catalog = build_catalog(ROOT)
+        roles = {'RCID_' + role + suffix for role in ('FOX', 'FALCO', 'PEPPY', 'SLIPPY')
+                 for suffix in ('', '_RED')} | {'RCID_FOX_EXPERT'}
         events = [event for event in catalog['events'] if event['status'] == 'voiced' and
-                  any(e['speaker'] in ('RCID_FOX', 'RCID_FOX_RED', 'RCID_FOX_EXPERT') for e in event['speaker_evidence'])]
-        self.assertEqual(len(events), 84)
+                  any(e['speaker'] in roles for e in event['speaker_evidence'])]
+        self.assertEqual(len(events), 445)
         for event in events:
             program = expert_program(event, self.sequence)
             start = event['layer_offset']

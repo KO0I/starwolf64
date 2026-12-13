@@ -15,6 +15,12 @@ ctx.c.m2c
 *.v64
 *.u64
 *.bin
+!tools/n64/roster_loader.bin
+!tools/n64/roster_dialogue.bin
+!tools/n64/roster_ships.bin
+!tools/n64/vitzy_exhaust.bin
+!tools/n64/roster_reverse_loader.bin
+!tools/n64/reverse_roster_preset.bin
 *.otr
 *.o2r
 *.log
@@ -35,7 +41,10 @@ cmake-build-*/
 .idea/
 .vs
 build*
+!tools/build_bolse_dialogue.py
+!tools/build_original_coop_rom.py
 !tools/build_wolfen.py
+!tools/build_6dof_rom.py
 logs/
 /mods/
 starship.cfg.json
@@ -72,3 +81,5 @@ mods*/
 /exports/
 
 !tools/build_intro_cards.py
+
+/scratch_dialog/

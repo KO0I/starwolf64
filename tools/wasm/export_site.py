@@ -12,7 +12,31 @@ ROM = {"size": 12582912, "sha1": "09f0d105f476b00efa5303a3ebc42e60a7753b7a",
        "sha256": "385bcf1901ed12fb1152f3c227d1968cc54ae41e8566da66695df71af40a573f"}
 
 
-def export(build, output, *, domain=None):
+def retain_cartridges(previous, payloads, choices):
+    """Carry verified published patches into a ROM-free browser rebuild."""
+    previous = Path(previous)
+    manifest = json.loads((previous / "site.json").read_text())
+    if manifest.get("rom") != ROM:
+        raise ValueError("Cartridge base ROM mismatch")
+    for campaign in ("original", "reverse"):
+        if campaign in choices:
+            continue
+        choice = manifest["romDownloads"][campaign]
+        name = f"rom/{campaign}.patch.json"
+        data = (previous / name).read_bytes()
+        metadata = manifest["files"][name]
+        if (choice["patch"] != name or len(data) != metadata["size"] or
+                hashlib.sha256(data).hexdigest() != metadata["sha256"]):
+            raise ValueError("Cartridge patch integrity check failed: " + name)
+        patch = json.loads(data)
+        if (patch["format"] != "starwolf64-delta-v1" or patch["target"] != choice["target"] or
+                any(patch["base"].get(k) != v for k, v in ROM.items())):
+            raise ValueError("Cartridge patch manifest mismatch: " + name)
+        payloads[name] = data
+        choices[campaign] = choice
+
+
+def export(build, output, *, domain=None, original_rom=None, reverse_rom=None, cartridge_site=None):
     build, output = Path(build).resolve(), Path(output).resolve()
     if output in (ROOT, ROOT / "build", ROOT / "build/wasm", build) or output in build.parents:
         raise ValueError("Choose a separate site output directory")
@@ -30,9 +54,13 @@ def export(build, output, *, domain=None):
     preload = next((line.split("=", 1)[1] for line in cache.splitlines() if line.startswith("STARSHIP_WASM_PRELOAD_DIRECTORY:")), None)
     if preload != "":
         raise ValueError("Public export requires an explicitly non-preloaded build")
+    if "STARSHIP_WASM_DIAGNOSTICS:BOOL=OFF" not in cache.splitlines():
+        raise ValueError("Public export requires a release build")
     controller = ROOT / "build/wasm/inputs/gamecontrollerdb.txt"
     if (build / "Starship.data").read_bytes() != controller.read_bytes():
         raise ValueError("Runtime data must contain only the controller database")
+    if 'window.STARSHIP_INSTALL_SELECTION=' not in (build / 'Starship.html').read_text():
+        raise ValueError('Rebuild the browser runtime to support campaign and pilot selection')
     try:
         from .refresh_mod import verify_sources
     except ImportError:
@@ -47,7 +75,8 @@ def export(build, output, *, domain=None):
     recipe_audit = verify_publication(ROOT)
     verify_extractor_package(build, ROOT)
     sources = {}
-    for name in ("index.html", "app.mjs", "prepare-worker.mjs"):
+    for name in ("index.html", "app.mjs", "prepare-worker.mjs", "files.mjs", "zip.mjs",
+                 "sfx-playlist.mjs", "sfx-audio.mjs", "campaigns.mjs", "game-serviceworker.mjs", "offline.mjs"):
         sources[name] = ROOT / "tools/wasm/web" / name
     for name in ("rom-file.mjs", "rom-patch.mjs", "coi-serviceworker.js"):
         sources[name] = ROOT / "browser" / name
@@ -67,8 +96,22 @@ def export(build, output, *, domain=None):
                     "licenses/libultraship": ROOT / "libultraship/LICENSE",
                     "licenses/Fast3D.txt": ROOT / "libultraship/src/graphic/Fast3D/LICENSE.txt",
                     "licenses/coi-serviceworker": ROOT / "browser/coi-serviceworker.LICENSE"})
+    sources["runtime/sfx-renderer.html"] = ROOT / "tools/wasm/sfx-shell.html"
     contents = {name: path.read_bytes() for name, path in sources.items()}
-    contents["README.txt"] = ("Starwolf WASM\n\nSelect a Star Fox 64 US v1.1 ROM in the browser builder.\nPreparation happens on your device; the ROM is never uploaded.\n\nFor a downloaded prepared game, run: python3 start.py\nThis uses only Python 3 and opens the game on localhost.\nYou can choose a different port with: python3 start.py --port 8666\nThe player needs HTTP hosting; opening index.html as a file will not run it.\n\nA prepared download contains assets extracted from your ROM. Keep it for your own use.\nSource: https://github.com/KO0I/starwolf64/tree/starwolf/dev\n").encode()
+    try:
+        from .sfx_site import files as sound_files
+    except ImportError:
+        from sfx_site import files as sound_files
+    contents.update(sound_files(ROOT))
+    try:
+        from .downloads import files as download_files
+    except ImportError:
+        from downloads import files as download_files
+    rom_files, rom_downloads = download_files(ROOT, original_rom, reverse_rom)
+    if cartridge_site:
+        retain_cartridges(cartridge_site, rom_files, rom_downloads)
+    contents.update(rom_files)
+    contents["README.txt"] = ("Starwolf campaign player\n\nSelect a Star Fox 64 US v1.1 ROM in the browser builder, then choose a campaign and pilots.\nPreparation happens on your device; the ROM is never uploaded.\n\nOriginal restores the original missions and route order with the custom visual assets.\nCustom forward uses the Bolse station and Pigma finale. All three campaigns use Starship. Select local players and start Main Game for co-op. The reverse campaign starts at Venom. Its downloaded .z64 also runs in a compatible N64 emulator with 8 MiB RAM.\n\nChoose ROM (.z64), the default download, to save a cartridge image for your emulator.\nChoose Browser Edition Download (.zip) for the local browser player and Python launcher.\n\nFor a downloaded Browser Edition ZIP, unpack it and run: python3 start.py\nThis uses only Python 3 and opens the game on localhost.\nYou can choose a different port with: python3 start.py --port 8666\nThe player needs HTTP hosting; opening index.html as a file will not run it.\nYour campaign and pilot choices are saved in this copy. All three campaigns keep separate browser save data.\n\nA prepared download contains assets extracted from your ROM. Keep it for your own use.\nSource: https://github.com/KO0I/starwolf64/tree/starwolf/dev\n").encode()
     contents["licenses/restoration-source.json"] = (ROOT / "assets/medusa/source.json").read_bytes()
     contents[".nojekyll"] = b""
     if domain:
@@ -93,7 +136,7 @@ def export(build, output, *, domain=None):
     audit_bytes = (json.dumps(publication, indent=2) + "\n").encode()
     contents["asset-audit.json"] = audit_bytes
     metadata = {name: {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()} for name, data in contents.items()}
-    download = [name for name in contents if not name.startswith(("mod/", "extractor/")) and name not in ("prepare-worker.mjs", "CNAME", ".nojekyll")]
+    download = [name for name in contents if not name.startswith(("mod/", "extractor/", "rom/")) and name not in ("prepare-worker.mjs", "CNAME", ".nojekyll")]
     control_version = int(subprocess.check_output(["node", "--input-type=module", "-e",
         "import {VERSION} from "+json.dumps((ROOT/"tools/multiplayer/web/protocol.mjs").as_uri())+";process.stdout.write(String(VERSION))"], text=True))
     network = {"schema": 1, "capacity": 4, "controlVersion": control_version}
@@ -103,7 +146,7 @@ def export(build, output, *, domain=None):
     manifest = {"format": "starwolf64-wasm-site-v1", "sourceRevision": subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(), "rom": ROM,
         "modAssetSetSha256": recipe["assetSetSha256"], "archiveDigests":archive_digests,
-        "buildFingerprint":fingerprint, "network":network, "files":metadata, "download":download,
+        "buildFingerprint":fingerprint, "network":network, "files":metadata, "download":download, "romDownloads":rom_downloads,
         "publication":{"format":publication["format"], "policy":"byorom", "audit":"asset-audit.json",
                        "sha256":hashlib.sha256(audit_bytes).hexdigest()}}
     contents["site.json"] = (json.dumps(manifest, indent=2) + "\n").encode()
@@ -126,8 +169,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=ROOT / "build/wasm/public-build")
     parser.add_argument("--output", type=Path, default=ROOT / "build/wasm/site")
+    parser.add_argument("--cartridge-site", type=Path, help="Reuse verified ROM patches from an existing site")
     args = parser.parse_args()
-    export(args.build_dir, args.output)
+    export(args.build_dir, args.output, cartridge_site=args.cartridge_site)
 
 
 if __name__ == "__main__":

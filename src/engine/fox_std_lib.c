@@ -1226,7 +1226,7 @@ void Graphics_DisplayLargeNumber(s32 xPos, s32 yPos, s32 number) {
     Lib_TextureRect_IA8(&gMasterDisp, sLargeNumberTex[number / place], 16, 15, xPos, yPos, 1.0f, 1.0f);
 }
 
-void Graphics_DisplaySmallText(s32 xPos, s32 yPos, f32 xScale, f32 yScale, char* text) {
+void Graphics_DisplaySmallText(s32 xPos, s32 yPos, f32 xScale, f32 yScale, const char* text) {
     u32 var_t0;
     f32 xPosCurrent = xPos;
     s32 width;

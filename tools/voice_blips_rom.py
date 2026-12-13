@@ -34,8 +34,8 @@ def _union_size(ranges):
 
 
 def parse_rom_audio(rom, root=None):
-    if len(rom) not in (0xC00000, 0x1000000) or rom[:4] != bytes.fromhex('80371240'):
-        raise ValueError('Expected a 12 or 16 MiB big-endian z64 cartridge')
+    if len(rom) not in (0xC00000, 0x1000000, 0x2000000) or rom[:4] != bytes.fromhex('80371240'):
+        raise ValueError('Expected a 12, 16 or 32 MiB big-endian z64 cartridge')
     if _unpack('>H', rom, SAMPLE_TABLE)[0] != 4 or _unpack('>H', rom, FONT_TABLE)[0] != 33:
         raise ValueError('Unexpected audio table counts')
     banks = [_entry(rom, SAMPLE_TABLE, i) for i in range(4)]
@@ -146,6 +146,10 @@ def build_rom(input_rom, root, replacements):
     for begin, end in ((SAMPLE_TABLE, 0xC4260), (0xC4260, 0xC46A0 + 33 * 16), (0xDEA20, 0x873CB0)):
         if input_rom[begin:end] != baseline[begin:end]:
             raise ValueError(f'Input audio differs from US 1.1 at {begin:#x}..{end:#x}')
+    return repack_voice_banks(input_rom, replacements)
+
+
+def repack_voice_banks(input_rom, replacements):
     graph = parse_rom_audio(input_rom)
     originals, retained, trains = [], [], {}
     for font in graph['fonts'].values():

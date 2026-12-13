@@ -8,6 +8,8 @@ import re
 import struct
 import zipfile
 
+from wolfen_detail_rom import TEAM_DETAIL_PATCHES, rear_plate
+
 ROOT = Path(__file__).resolve().parents[1]
 FIT_HEADER = (ROOT / 'include/wolfen.h').read_text()
 FIT = {name: float(value) for name, value in re.findall(r'#define WOLFEN_(\w+) \((-?[\d.]+)f\)', FIT_HEADER)}
@@ -15,6 +17,7 @@ HULL_Y = FIT['HULL_Y']
 ENGINE_Z = FIT['ENGINE_Z']
 COCKPIT_DROP = FIT['COCKPIT_DROP']
 HEAD_LIFT = FIT['HEAD_LIFT']
+WING_SWEEP_SCALE = 0.25
 
 
 def float_bits(value):
@@ -36,11 +39,10 @@ ROM_NAME = 'Star Fox 64 (U) (V1.1) [!].z64'
 ROM_SHA1 = '09f0d105f476b00efa5303a3ebc42e60a7753b7a'
 TABLE = 0xDE480
 END = (0xB8000000, 0)
-# US 1.1 main-code edits, checked against the untouched source words. The two
-# engine calls load their color in the JAL delay slot. The remaining edits swap
+# US 1.1 main-code edits, checked against the untouched source words. The actor
+# engine call loads its color in the JAL delay slot. The remaining edits swap
 # the single/twin muzzle colors and the charge glows; the hyper branch is separate.
 COLOR_PATCHES = {
-    0x554F4: (0x90847C98, 0x24040002),
     0x5BBB4: (0x90847C98, 0x24040002),
     0x3B7BC: (0x3C0A00FF, 0x3C0AFF00),
     0x55DC4: (0x3C0D00FF, 0x3C0DFF00),
@@ -50,12 +52,14 @@ COLOR_PATCHES = {
     0x561B8: (0x3C0BC0FF, 0x3C0BFFC0),
     0x561D8: (0x3C0E40FF, 0x3C0EFF40),
 }
-# Lift pilot heads independently of the recessed canopy. The exhaust vector uses
-# an available delay-slot NOP to load Y, then stores those float bits in src.y.
-# Its X=0 and boost-dependent Z stores remain intact, with a rearward Z base.
-POSITION_PATCHES = {
+# The pilot mount is independent of the recessed canopy.
+COCKPIT_HEAD_PATCHES = {
     0x543B4: (0x3C0640CC, 0x3C060000 | FACE_Y >> 16),
     0x543C0: (0x34C6CCCD, 0x34C60000 | FACE_Y & 0xFFFF),
+}
+# The exhaust vector uses an available delay-slot NOP to load Y, then stores
+# those float bits in src.y. Its X=0 and boost-dependent Z stores remain intact.
+POSITION_PATCHES = COCKPIT_HEAD_PATCHES | {
     0x54520: (0x3C064189, 0x3C060000 | CANOPY_Y >> 16),
     0x54538: (0x34C6999A, 0x34C60000 | CANOPY_Y & 0xFFFF),
     0x5BA60: (0x44060000, 0x3C060000 | ENGINE_Y >> 16),
@@ -63,7 +67,7 @@ POSITION_PATCHES = {
     0x568B0: (0x00000000, 0x3C010000 | ENGINE_Y >> 16),
     0x568DC: (0xE7A20050, 0xAFA10050),
 }
-ROM_PATCHES = COLOR_PATCHES | POSITION_PATCHES
+ROM_PATCHES = COLOR_PATCHES | POSITION_PATCHES | TEAM_DETAIL_PATCHES
 MASK = 0xFFFFFFFFFFFFFFFF
 
 
@@ -225,6 +229,68 @@ class Builder:
         self.output[offset:self.cursor] = data
         return 0x03000000 | offset
 
+    def soften_wing_sweep(self):
+        reference = self.base.read('ast_arwing/' + self.assets['ast_arwing', 0x15C28][0])
+        _, _, reference_count = struct.unpack_from('<HHI', reference, 64)
+        reference_size = 72 + reference_count * 12
+        reference_frames = struct.unpack_from('<' + str(struct.unpack_from('<I', reference, reference_size)[0]) + 'H', reference, reference_size + 4)
+        for offset in (0x15AF4, 0x15C28, 0x15D68, 0x163C4):
+            name, _ = self.assets['ast_arwing', offset]
+            original = self.base.read('ast_arwing/' + name)
+            frame_count, limb_count, key_count = struct.unpack_from('<HHI', original, 64)
+            keys = [list(struct.unpack_from('<6H', original, 72 + 12 * i)) for i in range(key_count)]
+            size_offset = 72 + key_count * 12
+            frames = list(struct.unpack_from('<' + str(struct.unpack_from('<I', original, size_offset)[0]) + 'H', original, size_offset + 4))
+            for limb in (12, 13):
+                key = keys[limb + 1]
+                base_key = struct.unpack_from('<6H', reference, 72 + 12 * (limb + 1))
+                for axis in (3, 5):
+                    base = reference_frames[base_key[axis]]
+                    length = max(1, min(key[axis - 1], frame_count))
+                    values = [(base + round((((value - base + 32768) & 65535) - 32768) * WING_SWEEP_SCALE)) & 65535 for value in frames[key[axis]:key[axis] + length]]
+                    key[axis] = len(frames)
+                    frames.extend(values)
+            address = self.allocate(struct.pack('>' + str(len(frames)) + 'H', *frames))
+            key_pointer = struct.unpack_from('>I', self.output, offset + 8)[0] & 0xFFFFFF
+            struct.pack_into('>I', self.output, offset + 4, address)
+            for index, key in enumerate(keys):
+                struct.pack_into('>6H', self.output, key_pointer + index * 12, *key)
+            self.resources['ast_arwing/' + name] = original[:64] + struct.pack('<HHI', frame_count, limb_count, key_count) + b''.join(struct.pack('<6H', *key) for key in keys) + struct.pack('<I', len(frames)) + struct.pack('<' + str(len(frames)) + 'H', *frames)
+
+    def rear_cockpit_cap(self, matrix):
+        # Join the Wolfen roof pole to the retained cockpit fairing's upper edge.
+        points = [(0, 23 + HULL_Y, -32)]
+        shift = [row[:] for row in IDENTITY]
+        shift[1][3] = -COCKPIT_DROP
+        for point in ((36, 4, 18), (36, -4, 18)):
+            points.append(transform(multiply(shift, self.matrices[0x9B60]), point))
+        points[1:] = sorted(points[1:], key=lambda point: point[0])
+        uv = [(512, 0), (0, 512), (1024, 512)]
+        normal = transform(matrix, [0, 106, -70], False)
+        values = [(*[round(v) for v in transform(matrix, point)], 0, *texel, *[round(v) & 255 for v in normal], 255) for point, texel in zip(points, uv)]
+        address = self.allocate(b''.join(struct.pack('>hhhHhhBBBB', *v) for v in values))
+        path = f'wolfen_player/cockpit_cap_{len(self.vertices)}'
+        self.resources[path] = self.base.read('ast_star_wolf/ast_star_wolf_seg15_vtx_F590')[:64] + struct.pack('<I', 3) + b''.join(struct.pack('<hhhHhhBBBB', *v) for v in values)
+        source = commands(self.original_arwing, 0x9B60)
+        texture_index = next(i for i, (w0, w1) in enumerate(source) if w0 >> 24 == 0xFD and w1 & 0xFFFFFF == 0x10448)
+        start = max(i + 1 for i, (w0, _) in enumerate(source[:texture_index]) if w0 >> 24 in (0xBF, 0xB1))
+        end = next(i for i in range(texture_index + 1, len(source)) if source[i][0] >> 24 in (0xBF, 0xB1))
+        raw, native = [], []
+        for w0, w1 in source[start:end]:
+            opcode = w0 >> 24
+            if opcode == 4:
+                continue
+            if opcode == 0xFD:
+                texture, texture_path = self.texture('ast_arwing', w1)
+                raw.append((w0, texture))
+                native.extend((((w0 & 0xFFFFFF) | 0x20000000, texture), (crc64(texture_path) >> 32, crc64(texture_path) & 0xFFFFFFFF)))
+            else:
+                raw.append((w0, w1))
+                native.append((w0, w1))
+        raw.extend(((0x04000C2F, address), (0xBF000000, 0x00000204)))
+        native.extend(((0x32003006, 0), (crc64(path) >> 32, crc64(path) & 0xFFFFFFFF), (0xBF000000, 0x00000204)))
+        return raw, native, [transform(matrix, point) for point in points]
+
     def texture(self, stem, pointer):
         key = (stem, pointer & 0xFFFFFF)
         if key not in self.textures:
@@ -235,10 +301,8 @@ class Builder:
             source = self.original_arwing if stem == 'ast_arwing' else self.segments[stem]
             data = source[key[1]:key[1] + size]
             if key == ('ast_arwing', 0x10448):
-                # Each side of the old fairing uses half of this 64x32 texture.
-                # Tile the existing 32x32 Wolfen hull plate across both halves.
                 metal = self.segments['ast_star_wolf'][0x11F00:0x12700]
-                data = b''.join(metal[y * 64:(y + 1) * 64] * 2 for y in range(32))
+                data = rear_plate(metal)
                 self.resources[f'{stem}/{name}'] = self.base.read(f'{stem}/{name}')[:80] + data
             self.textures[key] = (self.allocate(data), f'{stem}/{name}')
         return self.textures[key]
@@ -269,13 +333,14 @@ class Builder:
             self.vertices[key] = address, path
         return self.vertices[key]
 
-    def emit(self, sources, name):
+    def emit(self, sources, name, roots=None, preload=None, cap_matrix=None):
         raw, native, triangles = [], [], []
         for stem, offset, matrix, keep in sources:
             source = self.original_arwing if stem == 'ast_arwing' else self.segments[stem]
             stream = commands(source, offset)
             cache, vertex_pointer = {}, None
             owners, required_loads = {}, set()
+            vertex_addresses, selected_addresses = {}, {}
             selected = {}
             active = None
             for index, (w0, w1) in enumerate(stream):
@@ -285,12 +350,14 @@ class Builder:
                     for i in range(w0 >> 10 & 63):
                         cache[(w0 >> 17 & 127) + i] = self.source_position(stem, struct.unpack_from('>hhh', source, vertex_pointer + i * 16))
                         owners[(w0 >> 17 & 127) + i] = index
+                        vertex_addresses[(w0 >> 17 & 127) + i] = vertex_pointer + i * 16
                 elif opcode in (0xB1, 0xBF):
                     for packed in ((w0 & 0xFFFFFF, w1) if opcode == 0xB1 else (w1,)):
                         ids = [(packed >> shift & 255) // 2 for shift in (16, 8, 0)]
                         points = [cache[i] for i in ids]
                         if keep(vertex_pointer, points, ids):
                             selected.setdefault(active, []).append((index, packed))
+                            selected_addresses[index, packed] = [vertex_addresses[i] for i in ids]
                             required_loads.update(owners[i] for i in ids)
                             triangles.append([transform(matrix, v) for v in points])
             # Keep complete texture setup sequences only for materials with
@@ -322,7 +389,7 @@ class Builder:
                 if opcode == 0xB8:
                     continue
                 if opcode == 4:
-                    if index not in required_loads:
+                    if roots is not None or index not in required_loads:
                         continue
                     count, start = w0 >> 10 & 63, w0 >> 17 & 127
                     address, path = self.vertex(stem, w1, count, matrix)
@@ -330,6 +397,18 @@ class Builder:
                     native.extend(((0x32000000 | count << 12 | (start + count) << 1, 0), (crc64(path) >> 32, crc64(path) & 0xFFFFFFFF)))
                 elif opcode in (0xB1, 0xBF):
                     for packed in selected_triangles.get(index, []):
+                        if roots is not None:
+                            slots = []
+                            for scratch, pointer in enumerate(selected_addresses[index, packed]):
+                                slot = roots.lookup.get((stem, pointer))
+                                if slot is None:
+                                    slot = scratch
+                                    address, path = self.vertex(stem, pointer, 1, matrix)
+                                    raw.append((0x0400040F | slot << 17, address))
+                                    native.extend(((0x32001000 | (slot + 1) << 1, 0),
+                                                   (crc64(path) >> 32, crc64(path) & 0xFFFFFFFF)))
+                                slots.append(slot)
+                            packed = sum(slot * 2 << shift for slot, shift in zip(slots, (16, 8, 0)))
                         raw.append((0xBF000000, packed))
                         native.append((0xBF000000, packed))
                 elif opcode == 0xFD:
@@ -341,6 +420,15 @@ class Builder:
                 else:
                     raw.append((w0, w1))
                     native.append((w0, w1))
+        if cap_matrix is not None:
+            cap_raw, cap_native, cap = self.rear_cockpit_cap(cap_matrix)
+            raw.extend(cap_raw)
+            native.extend(cap_native)
+            triangles.append(cap)
+        if preload is not None:
+            root_raw, root_native = preload.preload(multiply(inverse(preload.body_matrix), preload.fit))
+            raw.extend(root_raw)
+            native.extend(root_native)
         raw.append(END)
         native.append(END)
         self.geometry[name] = triangles
@@ -486,12 +574,14 @@ class Builder:
         def cockpit(pointer, points, ids):
             return pointer in (0xA8E8, 0xAAD8) or pointer == 0xAB38 and max(ids) < 4
 
+        from wing_skinning import WingRoots
+        self.wing_roots = WingRoots(self, 'ast_star_wolf', 0xF200, part, hull)
         body_matrix = self.matrices[0x9B60]
         cockpit_shift = [row[:] for row in IDENTITY]
         cockpit_shift[1][3] = -COCKPIT_DROP
         body_sources = wolf_sources(multiply(inverse(body_matrix), hull), {'body'})
         body_sources.append(('ast_arwing', 0x9B60, multiply(inverse(body_matrix), multiply(cockpit_shift, body_matrix)), cockpit))
-        address, stream = self.emit(body_sources, 'body')
+        address, stream = self.emit(body_sources, 'body', preload=self.wing_roots, cap_matrix=inverse(body_matrix))
         self.redirect('ast_arwing', 0x9B60, address, stream)
         wing_parts = {}
         for offset in (0x15D80, 0x16660):
@@ -499,13 +589,14 @@ class Builder:
             side = 'right' if matrix[0][3] > 0 else 'left'
             wing_parts[offset] = side
             sources = wolf_sources(multiply(inverse(matrix), hull), {side})
-            address, stream = self.emit(sources, side)
-            self.redirect('ast_arwing', offset, address, stream)
+            address, stream = self.emit(sources, side, roots=self.wing_roots)
+            self.wing_roots.install_wolfen(offset, side, address, stream)
             # Broken variants retain the engine pod and lose the outer fins.
             broken_sources = [(s, o, m, lambda p, v, ids, side=side: part(p, v, ids) == side and max(abs(x[0]) for x in v) < 45) for s, o, m, _ in sources]
-            broken_address, broken_stream = self.emit(broken_sources, side + '_broken')
+            broken_address, broken_stream = self.emit(broken_sources, side + '_broken', roots=self.wing_roots)
             broken_offset = 0x14BF0 if offset == 0x15D80 else 0x15120
             self.redirect('ast_arwing', broken_offset, broken_address, broken_stream)
+            self.wing_roots.paths.add('ast_arwing/' + self.assets['ast_arwing', broken_offset][0])
         for pointer in self.limbs:
             offset = pointer & 0xFFFFFF
             old_dl = struct.unpack_from('>I', self.original_arwing, offset)[0] & 0xFFFFFF
@@ -523,9 +614,11 @@ class Builder:
         self.redirect('ast_arwing', 0x11720, debris_address, debris_stream)
         full_sources = wolf_sources(hull, {'body', 'left', 'right'})
         full_sources.append(('ast_arwing', 0x9B60, multiply(cockpit_shift, body_matrix), cockpit))
-        full_address, full_stream = self.emit(full_sources, 'full')
+        full_address, full_stream = self.emit(full_sources, 'full', cap_matrix=IDENTITY)
         from wolfen_lod import build_lod
         build_lod(self, crc64, full_stream)
+        from landmaster_assets import install as install_landmaster
+        install_landmaster(self)
         from wolfen_icons import replace_icons
         replace_icons(self)
         return wing_parts
@@ -536,6 +629,7 @@ class Builder:
         self.replace_intro_title()
         self.recolor_lasers()
         self.swap_shadows()
+        self.soften_wing_sweep()
         wing_parts = self.build_fighter_meshes()
         from medusa import install_medusa
         install_medusa(self, crc64)
@@ -559,9 +653,13 @@ class Builder:
 
     def patched_rom(self):
         out = bytearray(self.rom)
+        from radio_colors_rom import patch_rom as patch_radio_colors
+        patch_radio_colors(self, out)
+        from landmaster_jets import patch_jet_colors
+        patch_jet_colors(out)
         for offset, (expected, replacement) in ROM_PATCHES.items():
             if struct.unpack_from('>I', out, offset)[0] != expected:
-                raise ValueError(f'Unexpected color instruction at {offset:x}')
+                raise ValueError(f'Unexpected flight instruction at {offset:x}')
             struct.pack_into('>I', out, offset, replacement)
         for stem, data in self.segments.items():
             start = (len(out) + 15) & ~15
@@ -583,6 +681,8 @@ class Builder:
         return out
 
     def verify(self, patched):
+        from radio_colors_rom import verify as verify_radio_colors
+        verify_radio_colors(self, patched)
         from wolf_menu_text import verify as verify_menu_text
         verify_menu_text(self, patched)
         from vitzy_fighter import verify_fighter
@@ -617,9 +717,9 @@ class Builder:
                 raise ValueError(f'Pilot/canopy data changed at {start:x}')
         plate_path = 'ast_arwing/D_arwing_3010448'
         metal = self.segments['ast_star_wolf'][0x11F00:0x12700]
-        plate = b''.join(metal[y * 64:(y + 1) * 64] * 2 for y in range(32))
+        plate = rear_plate(metal)
         if plate_path not in self.resources or self.resources[plate_path][80:] != plate:
-            raise ValueError('Rear fairing still uses the Star Fox texture')
+            raise ValueError('Missing Star Wolf crest on the rear fairing')
         plate_pointer, _ = self.textures[('ast_arwing', 0x10448)]
         plate_offset = plate_pointer & 0xFFFFFF
         if self.output[plate_offset:plate_offset + len(plate)] != plate:
@@ -642,12 +742,13 @@ class Builder:
             if data[4:8] != b'TLDO':
                 continue
             offset = 88
-            loaded = set()
+            roots = self.vitzy_fighter.wing_roots if name.startswith('ships/vitzy_fighter/') else self.wing_roots
+            loaded = set(roots.slots) if name in roots.paths else set()
             while offset < len(data):
                 w0, w1 = struct.unpack_from('<II', data, offset)
                 opcode = w0 >> 24
                 offset += 8
-                if opcode in (0x20, 0x32):
+                if opcode in (0x20, 0x31, 0x32):
                     hi, lo = struct.unpack_from('<II', data, offset)
                     if hi << 32 | lo not in hashes:
                         raise ValueError(f'Unresolved resource in {name}')
@@ -664,7 +765,7 @@ class Builder:
             command, pointer = struct.unpack_from('>II', data, target)
             if command != 0x06010000 or pointer >> 24 != segment:
                 raise ValueError(f'Invalid {stem} mesh redirect')
-            loaded = set()
+            loaded = set(self.wing_roots.slots) if stem == 'ast_arwing' and target in (0x14BF0, 0x15120) else set()
             for w0, w1 in commands(data, pointer & 0xFFFFFF):
                 opcode = w0 >> 24
                 if opcode in (4, 0xFD):
@@ -683,12 +784,13 @@ class Builder:
             opened, _ = skeleton_matrices(self.output)
             swept, _ = skeleton_matrices(self.output, animation=0x15D68)
             tip = [sign * 63, 14, -13]
-            closed_tip = transform(swept[bone], transform(inverse(opened[bone]), tip))
+            key = self.wing_roots.addresses[bone]
+            closed_tip = transform(swept[key], transform(inverse(opened[key]), tip))
             if closed_tip[2] <= tip[2]:
                 raise ValueError('Wing joint does not sweep forward')
         for offset, (_, replacement) in ROM_PATCHES.items():
             if struct.unpack_from('>I', patched, offset)[0] != replacement:
-                raise ValueError('Browser flight color/position patch missing')
+                raise ValueError(f'Flight patch missing at {offset:x}')
         from crew_hud import verify as verify_crew_hud, restore_common
         verify_crew_hud(self, patched)
         from wolf_portraits import verify_portraits
@@ -751,12 +853,22 @@ def main():
         reviewed.patch_rom(rom)
         struct.pack_into('>II', rom, 0x10, *cartridge_crc(rom))
         reviewed.verify(rom)
+        from wolfen_exhaust_rom import patch as patch_wolfen_exhaust
+        rom = patch_wolfen_exhaust(rom)
+        from vehicle_accents import install as install_vehicle_accents
+        install_vehicle_accents(builder)
+        from roster_assets import install as install_roster
+        install_roster(builder)
+        from browser_roster_dialogue import install as install_roster_dialogue
+        install_roster_dialogue(builder.resources)
         if not args.check:
             report = (ROOT / 'build-cmake/character-assets.json' if args.native.resolve() ==
                       (ROOT / 'build-cmake/mods/wolfen.o2r').resolve() else args.native.with_suffix('.characters.json'))
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_text(__import__('json').dumps(reviewed.report(), indent=2) + '\n')
         if not args.no_intro_cards:
+            from landmaster_lasers_rom import patch_landmaster_lasers
+            rom = patch_landmaster_lasers(rom)
             from intro_cards_rom import patch as patch_intro_cards
             patch_intro_cards(rom)
         browser_page = ROOT / 'browser/index.html'

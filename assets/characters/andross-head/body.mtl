@@ -1,0 +1,64 @@
+newmtl D_ANDROSS_C007FC0
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C007FC0.png
+
+newmtl D_ANDROSS_C016100
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C016100.png
+
+newmtl D_ANDROSS_C00F108
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C00F108.png
+
+newmtl D_ANDROSS_C013F38
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C013F38.png
+
+newmtl D_ANDROSS_C011988
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C011988.png
+
+newmtl D_ANDROSS_C010188
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C010188.png
+
+newmtl D_ANDROSS_C010108
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C010108.png
+
+newmtl D_ANDROSS_C012188
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C012188.png
+
+newmtl D_ANDROSS_C010988
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C010988.png
+
+newmtl D_ANDROSS_C014738
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C014738.png
+
+newmtl D_ANDROSS_C013738
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C013738.png
+
+newmtl D_ANDROSS_C012988
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C012988.png
+
+newmtl D_ANDROSS_C0087C0
+Kd 1 1 1
+Ka 0 0 0
+map_Kd -clamp on textures/D_ANDROSS_C0087C0.png

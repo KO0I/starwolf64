@@ -31,8 +31,8 @@ def decompress_mio0(data):
 
 def create_patch(source, target):
     """Store changed bytes only; reconstruct unchanged expanded assets locally."""
-    if len(source) != 0xC00000 or len(target) != 0x1000000:
-        raise ValueError("Expected a 12 MiB base ROM and a 16 MiB modified ROM")
+    if len(source) != 0xC00000 or len(target) not in (0x1000000, 0x2000000):
+        raise ValueError("Expected a 12 MiB base ROM and a 16 or 32 MiB modified ROM")
     expanded = bytearray(len(target))
     expanded[:len(source)] = source
     segments = []
@@ -60,9 +60,14 @@ def create_patch(source, target):
             offset += 1
             continue
         start = offset
-        while offset < len(target) and expanded[offset] != target[offset]:
+        last = offset
+        while offset < len(target):
+            if expanded[offset] != target[offset]:
+                last = offset
+            elif offset - last > 8:
+                break
             offset += 1
-        writes.append([start, base64.b64encode(target[start:offset]).decode("ascii")])
+        writes.append([start, base64.b64encode(target[start:last + 1]).decode("ascii")])
     patch = {
         "format": FORMAT,
         "base": {"name": "Star Fox 64 (USA), Rev 1", "size": len(source),

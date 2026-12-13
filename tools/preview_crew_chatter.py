@@ -147,11 +147,11 @@ def main():
     wolf_bank = choose_grains(raw, wolf_rate)
     wolf_source = resample(raw, wolf_rate)
     wolf_before = chatter(wolf_source, wolf_bank, args.text, False)
-    wolf_after = low_shelf(chatter(wolf_source, wolf_bank, args.text, False, pitch_shift=-3))
+    wolf_after = low_shelf(wolf_before)
     # Keep headroom while retaining the bass shelf relative to higher frequencies.
     if np.max(np.abs(wolf_after)) > .85:
         wolf_after *= .85 / np.max(np.abs(wolf_after))
-    wolf_proof.update(pitch_shift_semitones=-3, bass_shelf_db=5, bass_shelf_hz=200)
+    wolf_proof.update(pitch_shift_semitones=0, bass_shelf_db=5, bass_shelf_hz=200)
 
     peppy, peppy_proof = extract_game_voice(args.assets, 2030, "RCID_PEPPY", 3, 3, 0x7CA,
         "fc 00 82 c6 03 67 80 ae 7f ff",
@@ -225,7 +225,7 @@ def main():
         manifest["grains"]["vitzy"] = vitzy_bank
     (args.output / "provenance.json").write_text(json.dumps(manifest, indent=2) + "\n")
     descriptions = {
-        "wolf": "Real Wolf snippets, lowered 3 semitones, with a +5 dB bass shelf at 200 Hz.",
+        "wolf": "Real Wolf snippets, at original base pitch, with a +5 dB bass shelf at 200 Hz.",
         "panther": "Real Peppy snippets, lowered 10 semitones, with a +5 dB bass shelf at 200 Hz.",
         "kami": f"Real Slippy snippets, pitch shift {args.kami_pitch:g} semitones, tempo {args.kami_tempo:g}x.",
         "krystal": "Snippets of a newly generated English-accent female voice.",

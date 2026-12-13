@@ -7,6 +7,7 @@ def detailed_native(builder, crc64, stream, broken=(), map_model=False):
     """Preserve full materials and place map vertices and normals in map coordinates."""
     sources = {crc64(path): path for _, path in
                list(builder.vertices.values()) + list(builder.textures.values())}
+    sources.update({crc64(path): path for path in builder.resources})
     cache, result = {}, []
     commands = iter(stream)
     for w0, w1 in commands:

@@ -7,7 +7,7 @@ target_link_options(wasm-extractor PRIVATE
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createExtractor
     -sENVIRONMENT=web,worker,node -sINVOKE_RUN=0 -sEXIT_RUNTIME=0
     -sALLOW_MEMORY_GROWTH=0 -sINITIAL_MEMORY=402653184 -sMAXIMUM_MEMORY=402653184
-    -sSTACK_SIZE=8388608 -sASSERTIONS=2 --profiling-funcs
+    -sSTACK_SIZE=8388608
     "-sINCOMING_MODULE_JS_API=['wasmBinary','locateFile','print','printErr']"
     "-sEXPORTED_RUNTIME_METHODS=['FS','callMain']"
     "SHELL:--preload-file \"${PROJECT_SOURCE_DIR}/config.yml@/source/config.yml\""

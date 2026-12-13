@@ -11,6 +11,16 @@ from PIL import Image
 from build_wolfen import END, crc64
 
 
+def roster_head_fit(low, high, multiplier=1.0):
+    base_scale = min(580/(high[0]-low[0]), 620/(high[1]-low[1]), 580/(high[2]-low[2]))
+    scale = base_scale * multiplier
+    fit = np.diag([scale]*3+[1.])
+    fit[:3, 3] = -((low+high)/2)*scale + np.array([0, -70, 0])
+    # Grow forward from the seatback, keeping the rear of the head in place.
+    fit[2, 3] += (scale - base_scale) * (high[2] - low[2]) / 2
+    return fit
+
+
 class GLB:
     def __init__(self, raw):
         magic, version, length = struct.unpack_from('<III', raw)
@@ -191,13 +201,22 @@ class Compiler:
 
         palette = None
         if ci4:
-            indexed = Image.fromarray(rgba[:, :, :3].astype(np.uint8)).quantize(
-                colors=16, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE)
-            colors = np.array(indexed.getpalette()[:48], dtype=np.uint16).reshape(16, 3)
+            fixed_palette = material.get('extras', {}).get('runtime_texture_palette')
+            if fixed_palette is None:
+                indexed = Image.fromarray(rgba[:, :, :3].astype(np.uint8)).quantize(
+                    colors=16, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE)
+                colors = np.array(indexed.getpalette()[:48], dtype=np.uint16).reshape(16, 3)
+                indices = np.array(indexed).reshape(-1)
+            else:
+                colors = np.asarray(fixed_palette, dtype=float)
+                if colors.shape != (16, 3) or not np.isfinite(colors).all() or np.any(colors < 0) or np.any(colors > 255):
+                    raise ValueError('Runtime CI4 palette must contain sixteen RGB colors')
+                colors = np.rint(colors).astype(np.uint16)
+                difference = rgba[:, :, None, :3].astype(np.int32) - colors.astype(np.int32)
+                indices = np.argmin(np.sum(difference * difference, axis=-1), axis=-1).astype(np.uint8).reshape(-1)
             packed = (colors[:, 0] >> 3) << 11 | (colors[:, 1] >> 3) << 6 | (colors[:, 2] >> 3) << 1 | 1
             palette_raw = packed.astype('>u2').tobytes()
             palette = resource(palette_raw, 2, 16, 1)
-            indices = np.array(indexed).reshape(-1)
             raw = ((indices[::2] << 4) | indices[1::2]).tobytes()
             address, path = resource(raw, 3, width, height, palette_raw)
         else:
@@ -207,7 +226,7 @@ class Compiler:
         modes = [{10497: 0, 33071: 2, 33648: 1}[sampler.get(axis, 10497)] for axis in ('wrapS', 'wrapT')]
         return address, path, width, height, modes, region, palette
 
-    def emit(self, glb, mesh_transforms, path, setup=True, finish=True):
+    def emit(self, glb, mesh_transforms, path, setup=True, finish=True, vertex_limit=30):
         raw, native = [], []
         triangles = 0
 
@@ -347,7 +366,7 @@ class Compiler:
 
                 for face in indices.reshape(-1, 3):
                     triangle = [vertices[i] for i in face]
-                    if len(set(triangle) - cache.keys()) + len(batch) > 30:
+                    if len(set(triangle) - cache.keys()) + len(batch) > vertex_limit:
                         flush()
                     ids = []
                     for vertex in triangle:

@@ -84,12 +84,14 @@ def create_v1(base, target, chatter):
             "literalsSha1": sha1(literals), "entries": entries}, bytes(literals)
 
 
-def apply_v1(recipe, literals, base, chatter):
+def apply_v1(recipe, literals, base, chatter, *, paths=None):
     if recipe["format"] != FORMAT or sha1(literals) != recipe["literalsSha1"]:
         raise ValueError("Invalid mod recipe or literals")
     files = {}
     for entry in recipe["entries"]:
         name, size = entry["path"], entry["size"]
+        if paths is not None and name not in paths:
+            continue
         if not valid_path(name) or name in files or not 0 <= size <= 16 * 1024 * 1024:
             raise ValueError("Invalid mod resource")
         data = bytearray(size)
@@ -114,7 +116,9 @@ def apply_v1(recipe, literals, base, chatter):
         if sha1(data) != entry["sha1"]:
             raise ValueError("Prepared resource failed verification")
         files[name] = bytes(data)
-    if asset_digest(files) != recipe["assetSetSha256"]:
+    if paths is not None and files.keys() != paths:
+        raise ValueError("Missing requested mod resources")
+    if paths is None and asset_digest(files) != recipe["assetSetSha256"]:
         raise ValueError("Prepared mod differs from the preview")
     return files
 
@@ -177,14 +181,16 @@ def create(base, target, bindings, project_sources=None):
     return {"format":FORMAT_V2, "assetSetSha256":asset_digest(target),
             "literalsSha1":sha1(literals), "entries":entries}, bytes(literals)
 
-def apply(recipe, literals, base, chatter=None, project_sources=None):
+def apply(recipe, literals, base, chatter=None, project_sources=None, *, paths=None):
     if recipe.get("format") == FORMAT:
-        return apply_v1(recipe, literals, base, chatter)
+        return apply_v1(recipe, literals, base, chatter, paths=paths)
     if recipe.get("format") != FORMAT_V2 or sha1(literals) != recipe["literalsSha1"]:
         raise ValueError("Invalid mod recipe or literals")
     project_sources, files, verified = project_sources or {}, {}, {}
     for entry in recipe["entries"]:
         name, size = entry["path"], entry["size"]
+        if paths is not None and name not in paths:
+            continue
         if not valid_path(name) or name in files or type(size) is not int or not 0 <= size <= 16 * 1024 * 1024:
             raise ValueError("Invalid mod resource")
         data = _baseline(entry, base, project_sources, verified)
@@ -196,7 +202,9 @@ def apply(recipe, literals, base, chatter=None, project_sources=None):
         if sha1(data) != entry["sha1"]:
             raise ValueError("Prepared resource failed verification: " + name)
         files[name] = bytes(data)
-    if asset_digest(files) != recipe["assetSetSha256"]:
+    if paths is not None and files.keys() != paths:
+        raise ValueError("Missing requested mod resources")
+    if paths is None and asset_digest(files) != recipe["assetSetSha256"]:
         raise ValueError("Prepared mod differs from the preview")
     return files
 

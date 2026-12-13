@@ -3,17 +3,21 @@ import hashlib
 import re
 
 ROOT_CODE = {"index.html", "app.mjs", "prepare-worker.mjs", "files.mjs",
-             "rom-file.mjs", "rom-patch.mjs", "coi-serviceworker.js", "start.py"}
+             "rom-file.mjs", "rom-patch.mjs", "coi-serviceworker.js", "start.py", "zip.mjs",
+             "sfx-playlist.mjs", "sfx-audio.mjs", "campaigns.mjs", "game-serviceworker.mjs",
+             "offline.mjs", "sound-effects.html", "sound-effects.json"}
 MOD_FILES = {"mod/recipe.json", "mod/literals.dat", "mod/restoration.bps",
              "mod/provenance.json", "mod/archives.json"}
 
 def role(name):
     if name in ROOT_CODE or re.fullmatch(r"(?:shared|multiplayer)/[a-z0-9-]+\.(?:mjs|css|html)", name):
         return "project-code"
-    if re.fullmatch(r"runtime/Starship\.(?:html|js|wasm|data)", name):
+    if name == "runtime/sfx-renderer.html" or re.fullmatch(r"runtime/Starship\.(?:html|js|wasm|data)", name):
         return "runtime-tool"
     if re.fullmatch(r"extractor/extractor\.(?:mjs|wasm|data)", name):
         return "extraction-tool"
+    if name in {"rom/original.patch.json", "rom/reverse.patch.json"}:
+        return "campaign-patch"
     if name in MOD_FILES:
         return "reviewed-mod-input"
     if name.startswith("licenses/") and not any(part in ("", ".", "..") for part in name.split("/")):

@@ -380,6 +380,7 @@ PlaylistCmd sPlaylists[][100] = {
 s32 D_800C737C = 0;    // unused. file split?
 f32 D_800C7380 = 1.0f; // unused/
 u32 sNextVoiceId = 0;
+u8 sNextVoiceLeadInstrument;
 u32 sCurrentVoiceId = 0;
 u8 sSetNextVoiceId = 0;
 u8 sUnkVoiceParam = 0;
@@ -1853,8 +1854,9 @@ void Audio_ResetSfx(void) {
 void Audio_PlayVoice(s32 msgId) {
     sCurrentVoiceId = msgId;
     sNextVoiceId = msgId;
+    sNextVoiceLeadInstrument = 0;
     if (msgId >= 4 && msgId < 24000 && VoiceBlips_IsActive()) {
-        sNextVoiceId = VoiceBlips_ResolveVoice((u16) msgId, gExpertMode);
+        sNextVoiceId = VoiceBlips_ResolveVoice((u16) msgId, gExpertMode, &sNextVoiceLeadInstrument);
     }
     sSetNextVoiceId = true;
 }
@@ -1881,6 +1883,7 @@ void Audio_UpdateVoice(void) {
         AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, 4, voiceBank);
         AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, 5, voiceIdHi);
         AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, 6, voiceIdLo);
+        AUDIOCMD_CHANNEL_SET_IO(SEQ_PLAYER_VOICE, 15, VOICE_BLIPS_INSTRUMENT_PORT, sNextVoiceLeadInstrument);
         sSetNextVoiceId = false;
     } else if ((sMuteBgmForVoice) && (Audio_GetCurrentVoice() == 0)) {
         Audio_SetSequenceFade(SEQ_PLAYER_BGM, 2, 127, 15);
@@ -1891,6 +1894,7 @@ void Audio_UpdateVoice(void) {
 void Audio_ClearVoice(void) {
     sCurrentVoiceId = 0;
     sNextVoiceId = 1;
+    sNextVoiceLeadInstrument = 0;
     sSetNextVoiceId = true;
 }
 

@@ -1,6 +1,11 @@
+import {checkPilotWaveform} from './check-pilot-waveform.mjs';
+import {benchmarkTraining} from './benchmark-training.mjs';
+import {checkCrewRoster} from './check-crew-roster.mjs';
 import {checkTitleText,checkRankingMenu} from './check-menu-text.mjs';
 import {checkSixDofFlight} from './check-6dof-flight.mjs';
+import {checkMissionFlow} from './check-mission-flow.mjs';
 import {createServer} from 'node:http';
+import {createHash} from 'node:crypto';
 import {readFile, writeFile, mkdir, mkdtemp, realpath, readdir} from 'node:fs/promises';
 import {resolve, sep, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -13,9 +18,12 @@ const game = site || process.argv.includes('--game');
 const preloaded = process.argv.includes('--preloaded');
 const touch = process.argv.includes('--touch');
 const collision = process.argv.includes('--collision');
+const bolse = process.argv.includes('--bolse');
 if(touch&&!game) throw Error('--touch requires --game');
 const previewUrl = process.argv.includes('--url') ? process.argv[process.argv.indexOf('--url')+1] : undefined;
 const option = name => { const index=process.argv.indexOf(name); return index<0?undefined:process.argv[index+1]; };
+const leadPilot = Number(option('--lead-pilot') || 0);
+if (!Number.isInteger(leadPilot) || leadPilot < 0 || leadPilot > 9) throw Error('Invalid lead pilot');
 if(game && !site && !preloaded && (!option('--base') || !option('--port'))) throw Error('--game requires --base and --port archive paths');
 const output = option('--output')?resolve(option('--output')):fileURLToPath(new URL(game?'../../build/wasm/game-check':'../../build/wasm/webgl-check', import.meta.url));
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -136,15 +144,27 @@ try {
       audioSessionAtCreation.push(navigator.audioSession.type);window.audioCreatedWithGesture=navigator.userActivation.isActive;return Reflect.construct(Target,args);
     }});
   `});
+  if (leadPilot) await call('Page.addScriptToEvaluateOnNewDocument',{source:`
+    localStorage.setItem('starship-roster-v2',JSON.stringify([${leadPilot},2,3,1]));
+  `});
   await call('Page.navigate', {url:previewUrl || `http://127.0.0.1:${server.address().port}/${site?'index':game?'Starship':'renderer-probe'}.html`});
   if(site) {
+    const assetPercents=new Set(),elapsedLabels=new Set();
     const waitSite=async phase=>{
       const deadline=Date.now()+180000;
       let state;
       while(Date.now()<deadline) {
         state=await value('window.STARWOLF_PREPARATION');
+        if(state?.message==='Extracting game assets') {
+          const sample=await value(`({
+            percent:document.querySelector('#asset-progress:not([hidden])')?.value,
+            elapsed:document.querySelector('#extraction-elapsed').textContent
+          })`);
+          if(sample.percent>0&&sample.percent<100) assetPercents.add(sample.percent);
+          elapsedLabels.add(sample.elapsed);
+        }
         if(state?.phase===phase) return state;
-        if(state?.phase==='error'&&phase!=='error') throw Error('ROM preparation failed: '+await value('document.querySelector("[data-byorom-error]").textContent'));
+        if(state?.phase==='error'&&phase!=='error') throw Error('ROM preparation failed: '+await value('document.getElementById("error").textContent'));
         if(errors.length) throw Error('Browser preparation errors: '+JSON.stringify(errors.slice(0,3)));
         await sleep(100);
       }
@@ -153,7 +173,7 @@ try {
     if(option('--rom')) {
       await waitSite('selecting');
       const document=await call('DOM.getDocument');
-      const input=await call('DOM.querySelector',{nodeId:document.root.nodeId,selector:'[data-byorom-rom]'});
+      const input=await call('DOM.querySelector',{nodeId:document.root.nodeId,selector:'#rom'});
       if(process.argv.includes('--site-invalid')) {
         const invalid=resolve(output,'invalid.z64');await writeFile(invalid,new Uint8Array(4));
         await call('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[invalid]});
@@ -164,13 +184,39 @@ try {
       await call('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[resolve(option('--rom'))]});
     }
     siteResult=await waitSite('ready');
+    if(option('--rom')) {
+      const finalPercent=await value('document.querySelector("#asset-progress").value');
+      const elapsed=await value('document.querySelector("#extraction-elapsed").textContent');
+      if(assetPercents.size<2||elapsedLabels.size<2||finalPercent!==100)
+        throw Error('Extraction progress or elapsed time did not advance to completion');
+      siteResult.extraction={percentUpdates:assetPercents.size,elapsed};
+    }
     siteResult.serviceWorkerIsolation=process.argv.includes('--service-worker-isolation');
     const shot=await call('Page.captureScreenshot',{format:'png'});
     await writeFile(resolve(output,'builder-ready.png'),Buffer.from(shot.data,'base64'));
     if(process.argv.includes('--site-download')) {
       const downloadPath=await mkdtemp(resolve(output,'game-download-'));
       await call('Browser.setDownloadBehavior',{behavior:'allow',downloadPath});
-      await call('Runtime.evaluate',{expression:'document.querySelector("[data-download=game]").click()',userGesture:true});
+      const manifest=JSON.parse(await readFile(resolve(root,'site.json'),'utf8'));
+      const format=await value('document.getElementById("download-format").value');
+      if(format!=='rom') throw Error('ROM is not the default download');
+      if(manifest.romDownloads?.original) {
+        await call('Runtime.evaluate',{expression:'document.getElementById("download").click()',userGesture:true});
+        let romDownload;
+        for(let attempt=0;attempt<600;attempt++) {
+          romDownload=(await readdir(downloadPath)).find(name=>name.endsWith('.z64'));
+          if(romDownload) break;
+          await sleep(100);
+        }
+        if(!romDownload) throw Error('Default ROM download did not complete');
+        const bytes=await readFile(resolve(downloadPath,romDownload));
+        const expected=manifest.romDownloads.original.target;
+        if(bytes.length!==expected.size||createHash('sha256').update(bytes).digest('hex')!==expected.sha256)
+          throw Error('Downloaded Original ROM differs from the verified target');
+        siteResult.romDownload=resolve(downloadPath,romDownload);
+      }
+      await value('(()=>{const select=document.getElementById("download-format");select.value="pc";select.dispatchEvent(new Event("change"));})()');
+      await call('Runtime.evaluate',{expression:'document.getElementById("download").click()',userGesture:true});
       let downloaded;
       for(let attempt=0;attempt<600;attempt++) {
         downloaded=(await readdir(downloadPath)).find(name=>name.endsWith('.zip'));
@@ -186,7 +232,9 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     p=json.loads(z.read('prepared-assets.json'))
     assert p['prepared'] and len(p['archives'])==3
     assert 'runtime/Starship.wasm' in z.namelist() and 'start.py' in z.namelist()
-    assert not any(n.endswith(('.z64','.v64','.n64')) for n in z.namelist())
+    if 'rom' in p:
+        a=p['rom']; data=z.read(a['path'])
+        assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']
     for a in p['archives']:
         data=z.read(a['path'])
         assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']
@@ -248,6 +296,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
           node.onaudioprocess=event=>{
             previous.call(node,event);
             const data=event.outputBuffer.getChannelData(0);stats.buffers++;
+            if(window.voiceCapture && window.voiceCapture.length<3*event.outputBuffer.sampleRate) window.voiceCapture.push(...data);
             for(const sample of data){stats.peak=Math.max(stats.peak,Math.abs(sample));stats.energy+=sample*sample;stats.samples++;}
           };
         }
@@ -260,14 +309,17 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if(game&&result) result.audio={...evaluation.result.value?.audio,state:evaluation.result.value?.audioState};
     isolated = evaluation.result.value?.isolated;
     if(evaluation.result.value?.error) throw Error(evaluation.result.value.error);
-    if(game ? result?.gameState===2&&result.frames>=40&&result.audio?.peak>0.00001 : result?.status === 'pass' || result?.status === 'fail') break;
+    if(game ? (bolse?result?.gameState===7&&result.level===17&&result.playerState===3:result?.gameState===2&&result.frames>=40)&&result.audio?.peak>0.00001 : result?.status === 'pass' || result?.status === 'fail') break;
     if (errors.length) throw Error('Browser reported an error before completing');
     await sleep(100);
   }
   await sleep(100);
   if (!result) throw Error('Renderer probe timed out');
   if (game) {
-    if(result.gameState!==2 || result.frames<40) throw Error('Title screen not reached: '+JSON.stringify(result));
+    if(bolse) {
+      if(result.gameState!==7||result.level!==17||result.playerState!==3||!result.sixDof)
+        throw Error('Bolse preview did not start in active 6DOF flight: '+JSON.stringify(result));
+    } else if(result.gameState!==2 || result.frames<40) throw Error('Title screen not reached: '+JSON.stringify(result));
     if(!result.onWorker || result.audio?.state!=='running' || !(result.audio?.peak>0.00001))
       throw Error('Worker/audio check failed: '+JSON.stringify(result));
   } else if (result.status !== 'pass') throw Error('Renderer probe failed: ' + JSON.stringify(result));
@@ -281,6 +333,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if (result.glError !== 0 || result.checks?.length !== 3) throw Error('Incomplete renderer checks');
   }
   if (errors.length) throw Error('Browser errors: ' + JSON.stringify(errors));
+  if(game&&process.argv.includes('--crew-roster')) result.roster=await checkCrewRoster({call,value,sleep,output});
   if(game&&process.argv.includes('--menu-text')) result.menuText=await checkTitleText({call,value,sleep,output});
   if(game&&process.argv.includes('--launch-sequence')) {
     const samples=[];result.intro={samples};
@@ -324,15 +377,23 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if(!await value('window.STARSHIP_GAME_STATE.voiceBlips')) throw Error('Native dialogue-blip marker was not loaded');
     const phases={};result.voiceBlips=phases;
     for(const [name,expert,volume] of [['normal',0,99],['expert',1,99],['muted',1,0]]) {
+      if(name==='normal') await value('window.voiceCapture=[]');
       await value(`Module._Wasm_ProbeVoice(2050,${expert},${volume})`);
       await sleep(1100);
       await value('Object.assign(window.STARSHIP_AUDIO_STATS,{peak:0,energy:0,samples:0})');
       await sleep(1000);
       const measured=await value('({state:window.STARSHIP_GAME_STATE,audio:{...window.STARSHIP_AUDIO_STATS}})');
       const state=measured.state;
-      if(state.routedVoiceId!==(expert?24040:2050)) throw Error('Incorrect '+name+' voice routing: '+JSON.stringify(state));
+      if(state.routedVoiceId!==(leadPilot?24040:2050)||state.leadVoiceInstrument!==(leadPilot?109+leadPilot:0))
+        throw Error('Incorrect '+name+' voice routing: '+JSON.stringify(state));
       const rms=Math.sqrt(measured.audio.energy/measured.audio.samples);
-      phases[name]={routedVoiceId:state.routedVoiceId,voiceId:state.voiceId,rms};
+      phases[name]={routedVoiceId:state.routedVoiceId,voiceId:state.voiceId,leadInstrument:state.leadVoiceInstrument,rms};
+      if(name==='normal') {
+        const capture=await value('({samples:window.voiceCapture,rate:Module.SDL2.audioContext.sampleRate})');
+        await value('delete window.voiceCapture');
+        const bank=await readFile(new URL('../../assets/audio/chatter/bank.bin',import.meta.url));
+        phases[name].clipCorrelations=checkPilotWaveform(bank,leadPilot,capture.samples,capture.rate);
+      }
       if(name==='muted'?rms>0.00025||rms>phases.normal.rms/100:rms<0.003)
         throw Error('Dialogue-blip output or volume failed: '+JSON.stringify(phases));
       const deadline=Date.now()+10000;
@@ -341,11 +402,88 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     }
     result.voiceBlips=phases;
   }
-  if(game) {
+  if(game&&bolse) {
+    const waitFrames=async(target)=>{
+      const deadline=Date.now()+15000;
+      let state;
+      do {
+        await sleep(100);
+        state=await value('window.STARSHIP_GAME_STATE');
+      } while(state.gameFrame<target&&Date.now()<deadline);
+      if(state.gameFrame<target) throw Error('Bolse flight stopped: '+JSON.stringify(state));
+      return state;
+    };
+    // The native level starts with a controller lock. Measure actual flight frames after it expires.
+    const before=await waitFrames(100);
+    await value('Module._Wasm_SetControllerState(0,40,0)');
+    const steered=await waitFrames(before.gameFrame+30);
+    await value('Module._Wasm_SetControllerState(0,-40,0)');
+    const after=await waitFrames(steered.gameFrame+30);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    const turn=Math.abs(((steered.playerRoll-before.playerRoll+540)%360)-180);
+    if(turn<2||after.level!==17||after.playerState!==3||!after.sixDof)
+      throw Error('Bolse did not respond to flight controls: '+JSON.stringify({before,steered,after}));
+    const entryDeadline=Date.now()+15000;
+    let interior;
+    do {
+      await sleep(100);
+      interior=await value('window.STARSHIP_GAME_STATE');
+    } while(interior.gameFrame<260&&Date.now()<entryDeadline);
+    if(interior.gameFrame<260||interior.level!==17||interior.playerState!==3||!interior.sixDof)
+      throw Error('Bolse preview stopped during entry: '+JSON.stringify(interior));
+    const toggleReadyDeadline=Date.now()+15000;
+    let ready=interior;
+    while(!ready.canToggleSixDof&&Date.now()<toggleReadyDeadline) {
+      await sleep(100);ready=await value('window.STARSHIP_GAME_STATE');
+    }
+    if(!ready.canToggleSixDof) throw Error('Bolse flight toggle unavailable: '+JSON.stringify(ready));
+    await value('Module._Wasm_SetControllerState(0x0001,0,0)');
+    const panelFlight=await waitFrames(ready.gameFrame+6);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    if(panelFlight.sixDof||panelFlight.sixDofPreference!==ready.sixDofPreference)
+      throw Error('Bolse did not enter panel flight without changing saved preference: '+JSON.stringify(panelFlight));
+    const neutral=await waitFrames(panelFlight.gameFrame+6);
+    await value('Module._Wasm_SetControllerState(0,40,0)');
+    const panelSteered=await waitFrames(neutral.gameFrame+30);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    if(Math.abs(panelSteered.playerYaw-neutral.playerYaw)<0.5)
+      throw Error('Panel mode did not steer: '+JSON.stringify({neutral,panelSteered}));
+    await waitFrames(panelSteered.gameFrame+6);
+    await value('Module._Wasm_SetControllerState(0x0001,0,0)');
+    const restored=await waitFrames(panelSteered.gameFrame+12);
+    await value('Module._Wasm_SetControllerState(0,0,0)');
+    if(!restored.sixDof||restored.sixDofPreference!==ready.sixDofPreference)
+      throw Error('Bolse 6DOF toggle did not restore flight mode: '+JSON.stringify(restored));
+    result.bolse={before,steered,after,interior,panelFlight,panelSteered,restored};
+  }
+  if(game&&option('--mission-flow')) {
+    result.missionFlow=await checkMissionFlow({call,value,sleep,output,
+      mission:option('--mission-level')||'corneria',scenario:option('--mission-flow'),
+      timeout:Number(option('--mission-timeout-ms')||240000)});
+  }
+  if(game&&process.argv.includes('--no-mission-probes')) {
+    if(await value('typeof Module._Wasm_RequestMissionProbe!=="undefined"||typeof window.STARSHIP_MISSION_PROBE!=="undefined"'))
+      throw Error('Public build exposes verification-only mission fixtures');
+    result.noMissionProbes=true;
+  }
+  if(game&&!bolse&&!option('--mission-flow')) {
     await call('Page.bringToFront');
     await sleep(1600); // Let the game's initial controller lock expire.
     let menu;
     const pressStart=async()=>{
+      if(process.argv.includes('--crew-roster')) {
+        const frame=await value('window.STARSHIP_GAME_STATE.frames');
+        await value('Module._Wasm_SetControllerState(0x1000,0,0)');
+        const deadline=Date.now()+20000;
+        try {
+          while(Date.now()<deadline) {
+            const state=await value('window.STARSHIP_GAME_STATE');
+            if(state.gameState===3||state.frames>=frame+40)return;
+            await sleep(100);
+          }
+          throw Error('Reloaded roster stopped rendering while Start was held');
+        } finally {await value('Module._Wasm_SetControllerState(0,0,0)');}
+      }
       if(touch) {await tap('#pad-start');return;}
       await call('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32,nativeVirtualKeyCode:32,text:' '});
       await sleep(250);
@@ -373,7 +511,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     if(menu?.gameState!==3) throw Error('Start key did not reach the menu: '+JSON.stringify(menu));
     result.afterStart=menu;
     if(process.argv.includes('--menu-text')) result.menuText.list=await checkRankingMenu({call,value,sleep,output});
-    if(process.argv.includes('--training')||process.argv.includes('--six-dof')||touch||collision) {
+    if(process.argv.includes('--training')||process.argv.includes('--benchmark-training')||process.argv.includes('--six-dof')||touch||collision) {
       const menuShot=await call('Page.captureScreenshot',{format:'png'});
       await writeFile(resolve(output,'menu.png'),Buffer.from(menuShot.data,'base64'));
       const key=async(code,key,value,down)=>call('Input.dispatchKeyEvent',{
@@ -403,6 +541,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       }
       if(training?.gameState!==7||training.level!==10||training.playerState!==3)
         throw Error('Training did not become active: '+JSON.stringify(training));
+      if(process.argv.includes('--benchmark-training')) {
+        result.benchmark = await benchmarkTraining(browserUrl, call, training);
+        console.log('Training benchmark', JSON.stringify(result.benchmark));
+      }
       if(collision) {
         const samples=[];
         result.collision={samples};
@@ -507,9 +649,18 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   const shot = await call('Page.captureScreenshot', {format:'png'});
   await writeFile(resolve(output, 'screenshot.png'), Buffer.from(shot.data, 'base64'));
   if(game&&process.argv.includes('--crash-report')) {
+    const symbolMap = option('--symbol-map');
+    const frameIndex = symbolMap ? await value('Module._Wasm_SetControllerState.name') : '1604';
+    if(symbolMap) {
+      if(!/^\d+$/.test(frameIndex)) throw Error('Expected a stripped WASM function index');
+      const symbols = await readFile(symbolMap, 'utf8');
+      if(!symbols.split('\n').includes(frameIndex + ':Wasm_SetControllerState'))
+        throw Error('Symbol map does not resolve the running controller function');
+    }
+    const stack = `wasm-function[${frameIndex}] synthetic delayed worker stack`;
     const recovery=await value(`(()=>{
       stopGame('Synthetic recovery check');stopGame('Secondary error must not replace the first');
-      addLog('wasm-function[1604] synthetic delayed worker stack');
+      addLog(${JSON.stringify(stack)});
       return {error:window.STARSHIP_GAME_ERROR,report:window.STARSHIP_CRASH_REPORT,
         visible:!document.getElementById('crash-panel').hidden,
         disabled:[...document.querySelectorAll('[data-button]')].every(button=>button.disabled)};
@@ -524,13 +675,16 @@ with zipfile.ZipFile(sys.argv[1]) as z:
       try {saved=JSON.parse(await readFile(resolve(downloadPath,'starship-crash-report.json'),'utf8'));break;} catch {}
       await sleep(100);
     }
-    if(saved?.recordedAt!==recovery.report.recordedAt||saved?.error!==recovery.error||!saved?.userAgent||!saved?.state?.heapBytes||saved?.stack!=='wasm-function[1604] synthetic delayed worker stack'||saved?.diagnosticsVersion!==2)
+    if(saved?.recordedAt!==recovery.report.recordedAt||saved?.error!==recovery.error||!saved?.userAgent||!saved?.state?.heapBytes||saved?.stack!==stack||saved?.diagnosticsVersion!==2)
       throw Error('Crash report download missing or incomplete');
+    const wasm = await fetch(new URL('Starship.wasm', saved.url));
+    if(!wasm.ok || saved.wasmSha256 !== createHash('sha256').update(new Uint8Array(await wasm.arrayBuffer())).digest('hex'))
+      throw Error('Crash report does not identify the served WASM binary');
     const shot=await call('Page.captureScreenshot',{format:'png'});
     await writeFile(resolve(output,'recovery.png'),Buffer.from(shot.data,'base64'));
     result.recovery={firstError:recovery.error,disabled:recovery.disabled,download:resolve(downloadPath,'starship-crash-report.json')};
   }
-  console.log(game?(result.training?'PASS: title, menu, Training and steering':'PASS: title and Start-key menu'):'PASS: actual GLES renderer in WebGL 2', JSON.stringify(result?.intro?{...result,intro:{samples:result.intro.samples.length,last:result.intro.samples.at(-1)}}:result));
+  console.log(game?(result.missionFlow?'PASS: browser mission flow':result.bolse?'PASS: direct Bolse preview and playable 6DOF controls':result.training?'PASS: title, menu, Training and steering':'PASS: title and Start-key menu'):'PASS: actual GLES renderer in WebGL 2', JSON.stringify(result?.missionFlow?{mission:result.missionFlow.mission,scenario:result.missionFlow.scenario,status:result.missionFlow.status,samples:result.missionFlow.samples.length}:result?.intro?{...result,intro:{samples:result.intro.samples.length,last:result.intro.samples.at(-1)}}:result));
 } catch (error) {
   failure = String(error.stack || error);
   process.exitCode = 1;

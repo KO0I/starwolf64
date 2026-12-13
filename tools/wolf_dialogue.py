@@ -7,9 +7,9 @@ RESOURCE = 'ast_radio/gMsg_ID_2050'
 PROLOGUE_TEXT = (
     "Corneria, fourth planet of the Lylat system. Its generals feed their war machine with the labor of worlds they rule by force.\n\n"
     "Andross has called a General Strike. Across Lylat, the people rise in revolution. Workers shut down the mines and factories, cutting off the fuel and weapons Corneria needs.\n\n"
-    "General Pepper has answered with an all-out assault across Lylat. His fleets attack the worlds on strike, determined to force their people back to work at gunpoint.\n\n"
-    "Now Pepper has launched an attack on Venom, home of the revolution. Andross and the people stand their ground as Cornerian warships close in to crush their uprising.\n\n"
-    "With Venom under fire, Andross turns to Wolf O'Donnell and the Star Wolf team. Outnumbered and hunted, they launch into battle to break Pepper's assault and free Lylat from Cornerian rule."
+    "General Pigma has answered with an all-out assault across Lylat. His fleets attack the worlds on strike, determined to force their people back to work at gunpoint.\n\n"
+    "Now Pigma has launched an attack on Venom, home of the revolution. Andross and the people stand their ground as Cornerian warships close in to crush their uprising.\n\n"
+    "With Venom under fire, Andross turns to Wolf O'Donnell and the Star Wolf team. Outnumbered and hunted, they launch into battle to break Pigma's assault and free Lylat from Cornerian rule."
 )
 LOCATION_PHRASING = {
     1300: ('straight for', 'right to'),
@@ -28,7 +28,9 @@ CHAR_CODES = {char: index + 24 for index, char in enumerate(ALPHABET)} | {' ': 1
 PRIORITY = 10
 ORIGINAL_TEXT = "I see 'em up ahead!\nLet's rock and roll!\n"
 RADIO_BASE = 0x80179010
+MEDUSA_NAME = 'Medusa'
 MESSAGE_OFFSET = 0x1D04
+RADIO_LOOKUP_OFFSET = 0xCCAC
 LOOKUP_OFFSET = 0xCDF0
 CALL_OFFSET = 0x94E8
 LOOKUP_RESOURCE = 'ast_radio/message_table'
@@ -168,9 +170,9 @@ def voice_filter(table_offset, message_ids):
     for entry, group in groupby(entries):
         count = sum(1 for _ in group)
         if entry == b'\x01':
-            while count >= 3:
+            while count >= 2:
                 table.append(0xFE)
-                count -= 3
+                count -= 2
         table.extend(entry * count)
     table.append(0)
     table_address = RADIO_BASE + table_offset
@@ -206,7 +208,7 @@ def voice_filter(table_offset, message_ids):
         0x00001025,  # mute: or v0, zero, zero
         0x03E00008,  # return: jr ra
         0x00000000,  # delay: nop
-        0x24090003,  # run: addiu t1, zero, 3
+        0x24090002,  # run: addiu t1, zero, 2
         0x004A5823,  # subu t3, v0, t2
         0x256BFFFF,  # addiu t3, t3, -1
         0x0169582B,  # sltu t3, t3, t1
@@ -291,7 +293,8 @@ def mute_changed_dialogue(builder):
     radio = builder.segments['ast_radio']
     payload_size = (len(encode('\n'.join(LINES))) * 2 + 3) & ~3
     code, table = voice_filter(payload_size, ids)
-    if payload_size + len(table) > UNUSED_GLYPH_BYTES or any(radio[payload_size:payload_size + len(table)]):
+    # The terminator may reuse the following blank glyph's existing zero byte.
+    if payload_size + len(table) - 1 > UNUSED_GLYPH_BYTES or any(radio[payload_size:payload_size + len(table)]):
         raise ValueError('Voice filter table exceeds the unused control-glyph space')
     radio[payload_size:payload_size + len(table)] = table
     builder.dialogue_voice_table = (payload_size, table)
@@ -346,6 +349,15 @@ def patch_dialogue_voice(builder, rom):
         if builder.rom[offset:offset + len(original)] != original:
             raise ValueError(f'Unexpected crew label at {offset:#x}')
         rom[offset:offset + len(original)] = replacement
+    for offset, original, replacement in (
+        (0xD834C, b'WOLF\0\0\0\0', b'FOX\0\0\0\0\0'),
+        (0xD8354, b'LEON\0\0\0\0', b'FALCO\0\0\0'),
+        (0xD835C, b'PIGMA\0\0\0', b'PEPPY\0\0\0'),
+        (0xD8364, b'ANDREW\0\0', b'SLIPPY\0\0'),
+    ):
+        if builder.rom[offset:offset + 8] != original:
+            raise ValueError(f'Unexpected rival label at {offset:#x}')
+        rom[offset:offset + 8] = replacement
     # Keep the original delay-slot LHU. It supplies the resolved ID to the filter.
     struct.pack_into('>I', rom, VOICE_RETURN_ROM, 0x08000000 | ((address & 0x0FFFFFFF) >> 2))
 
@@ -377,6 +389,28 @@ def verify_dialogue_voice(builder, patched):
         raise ValueError('Browser reverse message lookup does not filter muted voices')
 
 
+PILOT_IDENTITIES = {
+    "Fox McCloud": "Wolf O'Donnell", "Wolf O'Donnell": "Fox McCloud",
+    "Falco Lombardi": "Panther Caroso", "Slippy Toad": "Kami",
+    "Peppy Hare": "Krystal", "Fox": "Wolf", "Wolf": "Fox",
+    "Falco": "Panther", "Slippy": "Kami", "Peppy": "Krystal",
+    "Leon": "Falco", "Pigma": "Peppy", "Andrew": "Slippy",
+}
+RIVAL_LINES = {
+    9289: "Your luck's about\nto run out, Wolf!",
+    9323: "Try keeping up\nwith Falco!",
+    9368: "General Pigma!",
+    11120: "Your squad won't\nsave you this time!",
+    19220: "Too bad Pigma can't\nsee you fail!",
+}
+
+
+def replace_pilot_names(text):
+    import re
+    pattern = r"\b(?:" + "|".join(re.escape(name).replace(r"\ ", r"\s+") for name in PILOT_IDENTITIES) + r")\b"
+    return re.sub(pattern, lambda match: PILOT_IDENTITIES[re.sub(r"\s+", " ", match[0])], text)
+
+
 def replace_identity(builder):
     import re, textwrap
     chars = {index + 24: char for index, char in enumerate(ALPHABET)} | {12: ' ', 13: ' ', 14: ' ', 1: '\n'}
@@ -384,7 +418,7 @@ def replace_identity(builder):
     offsets = {}
     entries = lookup_entries(builder.base.read(LOOKUP_RESOURCE))
     for index in range(len(entries) - 1):
-        message_id, pointer = struct.unpack_from('>iI', radio, 0xCCAC + index * 8)
+        message_id, pointer = struct.unpack_from('>iI', radio, RADIO_LOOKUP_OFFSET + index * 8)
         offsets[message_id] = pointer - RADIO_BASE
     builder.identity_offsets = offsets
     builder.identity_changes = []
@@ -395,16 +429,10 @@ def replace_identity(builder):
         text = ''.join(chars.get(code, chr(0xE000 + code)) for code in codes[:-1])
         changed = re.sub(r'\b(Arwing|Wolfen)(s?)\b',
                          lambda match: {'Arwing': 'Wolfen', 'Wolfen': 'Arwing'}[match[1]] + match[2], text)
-        changed = re.sub(r'\bFox\s+McCloud\b', "Wolf O'Donnell", changed)
-        changed = re.sub(r'\bFox\b', 'Wolf', changed)
-        changed = re.sub(r'\bFalco\s+Lombardi\b', 'Panther Caroso', changed)
-        changed = re.sub(r'\bFalco\b', 'Panther', changed)
-        changed = re.sub(r'\bSlippy\s+Toad\b', 'Kami', changed)
-        changed = re.sub(r'\bSlippy\b', 'Kami', changed)
-        changed = re.sub(r'\bPeppy\s+Hare\b', 'Krystal', changed)
-        changed = re.sub(r'\bPeppy\b', 'Krystal', changed)
+        changed = replace_pilot_names(changed)
+        changed = re.sub(r'\bGreat\s+Wolf\b', MEDUSA_NAME, changed)
         changed = re.sub(r"\b(?:Andross'|Andross\b|(?:General\s+)?Pepper\b)",
-                         lambda match: {"Andross": "Pepper", "Andross'": "Pepper's"}.get(match[0], "Andross"), changed)
+                         lambda match: {"Andross": "Pigma", "Andross'": "Pigma's"}.get(match[0], "Andross"), changed)
         if message_id == 1:
             changed = PROLOGUE_TEXT
         else:
@@ -414,6 +442,8 @@ def replace_identity(builder):
             if message_id in LOCATION_PHRASING:
                 before, after = LOCATION_PHRASING[message_id]
                 changed = changed.replace(before, after)
+        if message_id in RIVAL_LINES:
+            changed = changed[:1] + RIVAL_LINES[message_id]
         if message_id == 4024:
             changed = changed.replace("Don't go too fast,", 'Not too fast,')
         if message_id in (20337, 20338):
@@ -427,7 +457,7 @@ def replace_identity(builder):
         if message_id == 1 and len(changed.splitlines()) != 29:
             raise ValueError('Prologue must fit the original 29-row scroll timing')
         updated = tuple(CHAR_CODES[char] if ord(char) < 0xE000 else ord(char) - 0xE000 for char in changed) + (0,)
-        capacity = min([value for value in offsets.values() if value > offset] + [0xCCAC]) - offset
+        capacity = min([value for value in offsets.values() if value > offset] + [RADIO_LOOKUP_OFFSET]) - offset
         payload = struct.pack(f'>{len(updated)}H', *updated)
         expected = struct.pack(f'>{len(codes)}H', *codes)
         if radio[offset:offset + len(expected)] != expected or len(payload) > capacity:
@@ -444,3 +474,32 @@ def verify_identity(builder):
             raise ValueError(f'Browser identity mismatch: {path}')
         if struct.unpack_from(f'<{len(expected)//2}H', data, 68) != struct.unpack(f'>{len(expected)//2}H', expected):
             raise ValueError(f'Native identity mismatch: {path}')
+
+
+def patch_cartridge_dialogue_names(rom):
+    """Update the radio text in a cached US 1.1 cartridge build before export."""
+    _, start, end, compressed = next(row for row in struct.iter_unpack('>4I', rom[TABLE:TABLE + 64 * 16])
+                                       if row[0] == 0xDE5D50)
+    if compressed or not 0x101000 <= start < end <= len(rom) or end - start != 0xE510:
+        raise ValueError('Expected the unpacked US 1.1 radio segment')
+    replacements = [(struct.pack(f'>{len(old)}H', *encode(old)[1:-1]),
+                     struct.pack(f'>{len(new)}H', *encode(new)[1:-1]))
+                    for old, new in (('Great Wolf', MEDUSA_NAME), ('Pepper', 'Pigma'))]
+    lookup = start + RADIO_LOOKUP_OFFSET
+    for entry in range(lookup, end - 7, 8):
+        message_id, address = struct.unpack_from('>iI', rom, entry)
+        if message_id == -1:
+            return
+        offset = start + address - RADIO_BASE
+        if not start <= offset < lookup or offset & 1:
+            raise ValueError(f'Unexpected address for radio message {message_id}')
+        stop = next((pos for pos in range(offset, lookup, 2) if rom[pos:pos + 2] == b'\0\0'), None)
+        if stop is None:
+            raise ValueError(f'Unterminated radio message {message_id}')
+        text = bytes(rom[offset:stop])
+        updated = text
+        for old, new in replacements:
+            updated = updated.replace(old, new)
+        if updated != text:
+            rom[offset:stop] = updated.ljust(len(text), b'\0')
+    raise ValueError('Missing radio table terminator')

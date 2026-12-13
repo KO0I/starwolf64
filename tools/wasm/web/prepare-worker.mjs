@@ -8,9 +8,10 @@ self.onmessage=async({data})=>{
   if(busy) return;
   busy=true;
   const logs=[];
+  const postProgress=(message,percent)=>self.postMessage({type:'progress',message,percent});
   try {
     const {file,manifest,base}=data;
-    self.postMessage({type:'progress',message:'Checking your ROM'});
+    postProgress('Checking your ROM');
     const rom=await readRomFile(file,manifest.rom.size);
     if(await sha256(rom)!==manifest.rom.sha256) throw Error('Choose an unmodified Star Fox 64 US v1.1 ROM.');
     self.postMessage({type:'progress',message:'Loading the asset extractor'});
@@ -49,7 +50,7 @@ self.onmessage=async({data})=>{
       const bytes=engine.FS.readFile('/output/'+name).slice();
       archives.push({name,bytes,sha256:await sha256(bytes)});
     }
-    self.postMessage({type:'complete',archives},archives.map(a=>a.bytes.buffer));
+    self.postMessage({type:'complete',archives,rom},[...archives.map(a=>a.bytes.buffer),rom.buffer]);
   } catch(error) {
     self.postMessage({type:'error',message:error.message||String(error),logs});
   }

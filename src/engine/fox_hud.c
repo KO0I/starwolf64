@@ -1,6 +1,9 @@
 #include "sf64net.h"
+#include "campaign.h"
 #include "sf64math.h"
 #include "fox_hud.h"
+#include "crew_roster.h"
+#include "bolse_station.h"
 #include "prevent_bss_reordering.h"
 #include "port/interpolation/FrameInterpolation.h"
 #include "port/hooks/Events.h"
@@ -57,6 +60,8 @@ s32 D_80161900[20];
 
 #include "global.h"
 #include "bolse_interior.h"
+#include "finale.h"
+#include "venom_mission.h"
 
 #include "assets/ast_bg_space.h"
 #include "assets/ast_bg_planet.h"
@@ -638,6 +643,10 @@ void HUD_VenomTitleCard_Draw(void) {
 }
 
 void HUD_TitleCard_Draw(f32 x, f32 y) {
+    static u8* missionNumbers[] = {
+        aLargeText_0, aLargeText_1, aLargeText_2, aLargeText_3,
+        aLargeText_4, aLargeText_5, aLargeText_6, aLargeText_7,
+    };
     s32 i;
     s32 levelIdx;
     f32 x0;
@@ -648,6 +657,7 @@ void HUD_TitleCard_Draw(f32 x, f32 y) {
     f32 y2;
 
     levelIdx = HUD_GetLevelIndex();
+    if (VenomMission_IsArena()) levelIdx = 14;
 
     x0 = x;
     y0 = y;
@@ -701,10 +711,10 @@ void HUD_TitleCard_Draw(f32 x, f32 y) {
     RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
 
-    if ((levelIdx != 14) && (levelIdx != 15)) { // LEVEL_KATINA || LEVEL_FORTUNA
+    if (Campaign_IsReverse() || ((levelIdx != 14) && (levelIdx != 15))) { // LEVEL_KATINA || LEVEL_FORTUNA
         Lib_TextureRect_IA8(&gMasterDisp, aTextMissionNo, 112, 19, x0 - 12.0f, y0 + 4.0f, 1.0f, 1.0f);
 
-        Lib_TextureRect_IA8(&gMasterDisp, sLevelTitleCard[levelIdx].levelIdxTex, sLevelTitleCard[levelIdx].width,
+        Lib_TextureRect_IA8(&gMasterDisp, Campaign_IsReverse() ? missionNumbers[(u32)gMissionNumber < 7 ? gMissionNumber + 1 : 0] : sLevelTitleCard[levelIdx].levelIdxTex, sLevelTitleCard[levelIdx].width,
                             sLevelTitleCard[levelIdx].height, x1 + 28.0f, y1 + 4.0f, 1.0f, 1.0f);
     } else {
         HUD_VenomTitleCard_Draw();
@@ -1036,11 +1046,17 @@ void HUD_TeammateStatus_Draw(void) {
     y[2][2] = y[1][2];
 
     for (j = 0; j < 3; j++) {
+        int slot = CrewRoster_StatusSlot(j + 1);
         HUD_MsgWindowBg_Draw2(x[j][0] - 6.0f, y[j][1] - 1.0f, 2.4f, 0.7f);
 
         RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
         gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
-        Lib_TextureRect_IA8(&gMasterDisp, sText[j], sTextWidth[j], sTextHeght[j], x[j][1], y[j][1], 1.0f, 1.0f);
+        if (CrewRoster_Ready()) {
+            RCP_SetupDL(&gMasterDisp, SETUPDL_83_OPTIONAL);
+            Graphics_DisplaySmallText(x[j][1], y[j][1], 1.0f, 1.0f, CrewRoster_Name(slot));
+        } else {
+            Lib_TextureRect_IA8(&gMasterDisp, sText[j], sTextWidth[j], sTextHeght[j], x[j][1], y[j][1], 1.0f, 1.0f);
+        }
 
         RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
         shield = gTeamShields[3 - j];
@@ -1051,7 +1067,8 @@ void HUD_TeammateStatus_Draw(void) {
             gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
         }
 
-        Lib_TextureRect_RGBA16(&gMasterDisp, sPortraitTex[j + 1], 44, 44, x[j][0], y[j][0], 1.0f, 1.0f);
+        u16* portrait = CrewRoster_SlotPortrait(slot, CREW_PORTRAIT_CLOSED, sPortraitTex[j + 1]);
+        Lib_TextureRect_RGBA16(&gMasterDisp, portrait, 44, 44, x[j][0], y[j][0], 1.0f, 1.0f);
 
         HUD_TeamShields_Draw(x[j][2], y[j][2], shield);
     }
@@ -1323,6 +1340,7 @@ void HUD_Bolse_Area6_SaveData(void) {
         }
 
         gMissionNumber++;
+        gMissionPlanet[gMissionNumber] = PLANET_VENOM;
         gHitCount = 0;
 
         Save_Write();
@@ -1337,6 +1355,7 @@ void HUD_DrawStatusScreens(void) {
             D_801617E8[i]--;
         }
     }
+    Finale_DrawHUD();
     HUD_DrawLevelStartStatusScreen();
     HUD_DrawLevelClearScreen();
     HUD_LevelClearStatusScreen_Draw();
@@ -2298,41 +2317,52 @@ void HUD_RadioCharacterName_Draw(void) {
             xPos = 73.0f;
         }
 
+        const char* rivalName = VenomMission_RadioName(gRadioMsgRadioId);
+        if (rivalName != NULL) {
+            Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, (char*) rivalName);
+            return;
+        }
+
         switch ((s32) gRadioMsgRadioId) {
             case RCID_FOX:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "WOLF");
+            case RCID_FOX_RED:
+            case RCID_FOX_EXPERT:
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, CrewRoster_Name(0));
                 break;
 
             case RCID_FALCO:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "PANTHER");
+            case RCID_FALCO_RED:
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, CrewRoster_Name(1));
                 break;
 
             case RCID_SLIPPY:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "KAMI");
+            case RCID_SLIPPY_RED:
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, CrewRoster_Name(3));
                 break;
 
             case RCID_PEPPY:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "KRYSTAL");
+            case RCID_PEPPY_RED:
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, CrewRoster_Name(2));
                 break;
 
             case RCID_WOLF:
             case RCID_WOLF_2:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "WOLF");
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "FOX");
                 break;
 
             case RCID_LEON:
             case RCID_LEON_2:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "LEON");
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "FALCO");
                 break;
 
             case RCID_PIGMA:
             case RCID_PIGMA_2:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "PIGMA");
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "PEPPY");
                 break;
 
             case RCID_ANDREW:
             case RCID_ANDREW_2:
-                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "ANDREW");
+                Graphics_DisplaySmallText(xPos, 173, 1.0f, 1.0f, "SLIPPY");
                 break;
 
             case RCID_BILL:
@@ -2847,9 +2877,8 @@ void HUD_VsModePortraitTex_Draw(f32 xPos, f32 yPos, f32 scale, s32 idx) {
         aSlippyPortraitTex,
         aFalcoPortraitTex,
     };
-    s32 i;
-
-    Lib_TextureRect_RGBA16(&gMasterDisp, sVsModeFaceDL[idx], 44, 44, xPos, yPos, scale, scale);
+    u16* portrait = CrewRoster_SlotPortrait(CrewRoster_StatusSlot(idx), CREW_PORTRAIT_CLOSED, sVsModeFaceDL[idx]);
+    Lib_TextureRect_RGBA16(&gMasterDisp, portrait, 44, 44, xPos, yPos, scale, scale);
 }
 
 void HUD_EdgeArrows_Draw(s32 idx, bool arg1) {
@@ -3678,6 +3707,8 @@ void HUD_VS_Radar(void) {
     HUD_Radar();
 }
 
+#include "charge_shot_hud.inc"
+
 void HUD_SinglePlayer(void) {
     if(Net_Enabled()) D_hud_80161708=255;
     CALL_CANCELLABLE_EVENT(DrawRadarHUDEvent) {
@@ -3693,6 +3724,11 @@ void HUD_SinglePlayer(void) {
         }
         CALL_CANCELLABLE_EVENT(DrawBombCounterHUDEvent) {
             HUD_BombCounter_Draw(250.0f, 38.0f);
+            s32 capacity = Multilock_GetCapacity(gPlayerNum);
+            if (capacity != 0) {
+                RCP_SetupDL(&gMasterDisp, SETUPDL_78_OPTIONAL);
+                HUD_DrawChargeShotIcons(250.0f, 38.0f, capacity, D_hud_80161708);
+            }
         }
     }
 
@@ -3722,9 +3758,9 @@ static void HUD_AttitudeSpan(s32 left, s32 right, s32 y) {
 }
 
 static void HUD_AttitudeIndicator_Draw(void) {
-    const s32 centerX = 160, centerY = 66, radius = 19;
+    const s32 centerX = 160, centerY = 198, radius = 19;
     Player* player = &gPlayer[gPlayerNum];
-    if (!CVarGetInteger("gSixDofFlight", 0) || (player->form != FORM_ARWING) ||
+    if (!Player_Uses6DOF(player) || (player->form != FORM_ARWING) ||
         (player->state != PLAYERSTATE_ACTIVE) || (gLevelMode == LEVELMODE_TURRET) ||
         !gShowHud || (D_hud_80161708 == 0)) {
         return;
@@ -3901,9 +3937,11 @@ void HUD_Draw(void) {
     }
     HUD_RadioDamage();
     HUD_AttitudeIndicator_Draw();
+    if (Bolse_StationIsActive()) Bolse_StationDrawHUD();
     HUD_PauseScreen_Update();
     gDPSetTextureFilter(gMasterDisp++, G_TF_BILERP);
     CALL_EVENT(DrawGlobalHUDPostEvent);
+    VenomMission_DrawHUD();
 }
 
 void FoBase_Draw(Boss* this) {
@@ -4582,7 +4620,7 @@ bool ActorTeamBoss_Shoot(ActorTeamBoss* this) {
         src.y = 0.0f;
         src.z = 100.0f;
         Matrix_MultVec3fNoTranslate(gCalcMatrix, &src, &dest);
-        Actor_SpawnPlayerLaser(this->aiType, this->obj.pos.x + (dest.x * 1.5), this->obj.pos.y + (dest.y * 1.5),
+        Actor_FirePilotShot(this, this->aiType, this->obj.pos.x + (dest.x * 1.5), this->obj.pos.y + (dest.y * 1.5),
                                this->obj.pos.z + (dest.z * 1.5), dest.x, dest.y, dest.z, this->obj.rot.x,
                                this->obj.rot.y, this->obj.rot.z);
     }

@@ -2,6 +2,7 @@
 #include "campaign_vehicle.h"
 #include "campaign_vehicle_select.h"
 #include "sf64net.h"
+#include "campaign_coop.h"
 #include "assets/ast_arwing.h"
 #include "port/hooks/Events.h"
 
@@ -82,7 +83,7 @@ void CampaignVehicle_Draw(void) {
     CampaignVehicleSelect_DrawShip(120, 65, icon);
 }
 
-s32 Play_PlayerSlotCount(void) { return Net_Enabled() ? NET_SLOTS : gCamCount; }
+s32 Play_PlayerSlotCount(void) { return (Net_Enabled() || Coop_Enabled()) ? NET_SLOTS : gCamCount; }
 bool Player_IsCampaignCompanion(const Player* p) {
     return Net_IsCampaign() && p->num > 0 && p->num < NET_SLOTS;
 }

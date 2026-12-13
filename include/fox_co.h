@@ -175,4 +175,6 @@ typedef enum CoCarrierStates {
     /* 10 */ CARRIER_EXPLODE // BOOM!
 } CoCarrierStates;
 
+void Corneria_CoGranga_Attack(CoGranga* boss);
+
 #endif

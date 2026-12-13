@@ -4,10 +4,12 @@
  * Description: Starfox Option Menu Handler
  */
 
+#include "campaign.h"
 #include "mods.h"
 #include "prevent_bss_reordering.h"
 #include "global.h"
 #include "fox_option.h"
+#include "crew_roster.h"
 #include "assets/ast_text.h"
 #include "assets/ast_font_3d.h"
 #include "assets/ast_option.h"
@@ -438,7 +440,20 @@ void Option_Setup(void) {
     if ((gLastGameState == GSTATE_GAME_OVER) || (gLastGameState == GSTATE_ENDING)) {
         if (gLastGameState == GSTATE_ENDING) {
             gMissionPlanet[gMissionNumber] = PLANET_VENOM;
-            if (gLeveLClearStatus[LEVEL_VENOM_ANDROSS] == 1) {
+            if (Campaign_IsReverse() && gCurrentLevel == LEVEL_CORNERIA) {
+                gMissionPlanet[gMissionNumber] = PLANET_CORNERIA;
+                PlanetData* planet = &gSaveFile.save.data.planet[PLANET_CORNERIA];
+                planet->played = 1;
+                gMissionMedal[gMissionNumber] = gLeveLClearStatus[LEVEL_CORNERIA] == 2;
+                if (playedExpertMode) {
+                    planet->expertClear = 1;
+                    planet->expertMedal |= gMissionMedal[gMissionNumber];
+                } else {
+                    planet->normalClear = 1;
+                    planet->normalMedal |= gMissionMedal[gMissionNumber];
+                }
+                Save_Write();
+            } else if (gLeveLClearStatus[LEVEL_VENOM_ANDROSS] == 1) {
                 gSaveFile.save.data.planet[SAVE_SLOT_VENOM_1].played = 1;
                 if (playedExpertMode) {
                     gSaveFile.save.data.planet[SAVE_SLOT_VENOM_1].expertClear = 1;
@@ -2820,9 +2835,16 @@ void Option_VS_HandicapSet_Draw(s32 PlayerIdx) {
     Lib_TextureRect_CI4(&gMasterDisp, aVsHandicapFrameTex, aVsHandicapFrameTLUT, 80, 71,
                         sVsHandicapFrameXpos[PlayerIdx], sVsHandicapFrameYpos[PlayerIdx], 1.0f, 1.0f);
 
-    Lib_TextureRect_CI8(&gMasterDisp, sVsCharNameTex[PlayerIdx], sVsCharNameTLUT[PlayerIdx], sCharNameWidth[PlayerIdx],
-                        sCharNameHeight[PlayerIdx], sVsHandicapFrameXpos[PlayerIdx] + sCharNameXoffsetPos[PlayerIdx],
-                        sVsHandicapFrameYpos[PlayerIdx] + sCharNameYoffsetPos, 1.0f, 1.0f);
+    int slot = CrewRoster_StatusSlot(PlayerIdx);
+    if (CrewRoster_Ready()) {
+        RCP_SetupDL(&gMasterDisp, SETUPDL_83_OPTIONAL);
+        Graphics_DisplaySmallText(sVsHandicapFrameXpos[PlayerIdx] + sCharNameXoffsetPos[PlayerIdx],
+                                  sVsHandicapFrameYpos[PlayerIdx] + sCharNameYoffsetPos, 1.0f, 1.0f, CrewRoster_Name(slot));
+    } else {
+        Lib_TextureRect_CI8(&gMasterDisp, sVsCharNameTex[PlayerIdx], sVsCharNameTLUT[PlayerIdx], sCharNameWidth[PlayerIdx],
+                            sCharNameHeight[PlayerIdx], sVsHandicapFrameXpos[PlayerIdx] + sCharNameXoffsetPos[PlayerIdx],
+                            sVsHandicapFrameYpos[PlayerIdx] + sCharNameYoffsetPos, 1.0f, 1.0f);
+    }
 
     RCP_SetupDL(&gMasterDisp, SETUPDL_83);
 
@@ -2860,7 +2882,8 @@ void Option_VS_HandicapSet_Draw(s32 PlayerIdx) {
 
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
 
-    Lib_TextureRect_RGBA16(&gMasterDisp, sVsPlayerFaceTex[PlayerIdx], 44, 44,
+    u16* portrait = CrewRoster_SlotPortrait(slot, CREW_PORTRAIT_CLOSED, sVsPlayerFaceTex[PlayerIdx]);
+    Lib_TextureRect_RGBA16(&gMasterDisp, portrait, 44, 44,
                            sVsHandicapFrameXpos[PlayerIdx] + sPlayerFaceXoffsetPos,
                            sVsHandicapFrameYpos[PlayerIdx] + sPlayerFaceYoffsetPos, 0.7f, 0.7f);
 
@@ -3530,8 +3553,6 @@ void Option_DrawArwing(f32 x, f32 y, f32 z, f32 yRot, f32 zRot, f32 scale, s32 i
         FrameInterpolation_ShouldInterpolateFrame(false);
         interpolationEnabled = false;
     } else {
-        // @port renable interpolation
-        FrameInterpolation_ShouldInterpolateFrame(true);
         interpolationEnabled = true;
         // @port: Tag the transform.
         FrameInterpolation_RecordOpenChild("Option_DrawArwing", index);
@@ -3550,11 +3571,8 @@ void Option_DrawArwing(f32 x, f32 y, f32 z, f32 yRot, f32 zRot, f32 scale, s32 i
     Matrix_RotateZ(gGfxMatrix, M_DTOR * zRot, MTXF_APPLY);
     Matrix_RotateY(gGfxMatrix, M_DTOR * yRot, MTXF_APPLY);
 
-    Matrix_SetGfxMtx(&gMasterDisp);
-
     RCP_SetupDL_55();
-
-    gSPDisplayList(gMasterDisp++, aMapArwingDL);
+    Map_DrawShipMarker();
 
     Matrix_Pop(&gGfxMatrix);
 
@@ -4661,6 +4679,14 @@ void Option_InvoiceDraw(void) {
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
 
     Lib_TextureRect_RGBA16(&gMasterDisp, D_OPT_800E170, 188, 60, D_menu_801AF3D0[3], D_menu_801AF3F0[3], 1.0f, 1.0f);
+    static const int faceOffsets[] = { 0, 16, 128, 144 };
+    if (CrewRoster_DrawGroup(CREW_PORTRAIT_INVOICE, D_menu_801AF3D0[3], D_menu_801AF3F0[3] + 13, 16, 16, faceOffsets)) {
+        u16* signature = CrewRoster_SlotPortrait(0, CREW_PORTRAIT_SIGNATURE, NULL);
+        if (signature != NULL) {
+            Lib_TextureRect_RGBA16(&gMasterDisp, signature, 150, 22, D_menu_801AF3D0[3] + 10,
+                                   D_menu_801AF3F0[3] + 31, 1.0f, 1.0f);
+        }
+    }
 
     gDPSetPrimColor(gMasterDisp++, 0, 0, 0, 0, 0, 255);
     Graphics_DisplayLargeNumber(D_menu_801AF3D0[6] - ((HUD_CountDigits(gTotalHits) - 1) * 13), D_menu_801AF3F0[6],

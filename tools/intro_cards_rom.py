@@ -42,10 +42,13 @@ def compile_payload(build=None):
 
 
 SOURCES = ('tools/n64/intro_cards.c', 'tools/n64/intro_cards.ld', 'src/engine/intro_cards.inc',
-           'include/intro_cards.h', 'include/intro_card_textures.h')
+           'include/intro_cards.h', 'include/intro_card_textures.h',
+           'src/engine/intro_audio.inc', 'include/intro_audio_data.h')
 
 
 def patch(rom, reserved_end=0):
+    if rom[0x1ECB0:0x1ECB8] != bytes.fromhex('0c00942800022880'):
+        raise ValueError('Unexpected US 1.1 audio submission call')
     payload = (ROOT / 'assets/intro/rom-payload.bin').read_bytes()
     metadata = json.loads((ROOT / 'assets/intro/rom-payload.json').read_text())
     if hashlib.sha256(payload).hexdigest() != metadata['sha256'] or any(

@@ -67,7 +67,7 @@ void SectorX_SxSlippy_ShootBoss(SxSlippy* this) {
 
     Matrix_MultVec3fNoTranslate(gCalcMatrix, &src, &dest);
 
-    Actor_SpawnPlayerLaser(this->index, this->obj.pos.x + (dest.x * 1.5), this->obj.pos.y + (dest.y * 1.5),
+    Actor_FirePilotShot(this, this->index, this->obj.pos.x + (dest.x * 1.5), this->obj.pos.y + (dest.y * 1.5),
                            this->obj.pos.z + (dest.z * 1.5), dest.x, dest.y, dest.z, this->rot_0F4.x,
                            this->rot_0F4.y + 180.0f, 0.0f);
 }
@@ -1455,6 +1455,7 @@ void SectorX_CsCommander_Setup(ActorCutscene* this, s32 index) {
 
 void SectorX_LevelStart_SetupTeam(ActorCutscene* this, s32 teamIdx) {
     Actor_Initialize(this);
+    this->crewFace = FACE_FALCO + teamIdx;
     this->obj.status = OBJ_ACTIVE;
     this->obj.id = OBJ_ACTOR_CUTSCENE;
 
@@ -1527,7 +1528,7 @@ void SectorX_LevelStart(Player* player) {
                 src.y = src.x = 0.0f;
                 src.z = 100.0f;
                 Matrix_MultVec3fNoTranslate(gCalcMatrix, &src, &dest);
-                Actor_SpawnPlayerLaser(CS_SHOT_ID, 0.0f, player->cam.eye.y + 50.0f, player->cam.eye.z + 20.0f, dest.x,
+                Actor_FirePilotShot(NULL, CS_SHOT_ID, 0.0f, player->cam.eye.y + 50.0f, player->cam.eye.z + 20.0f, dest.x,
                                        dest.y, dest.z, xyzDeg, xzDeg, 0.0f);
             }
 
@@ -1715,7 +1716,7 @@ void SectorX_LevelComplete_SetupTeam(ActorCutscene* this, s32 teamIdx) {
     } else {
         this->obj.rot.z = D_i2_80195770[teamIdx];
         this->iwork[11] = 1;
-        this->iwork[TEAM_FACE] = sSxTeamFaces[teamIdx];
+        this->crewFace = this->iwork[TEAM_FACE] = sSxTeamFaces[teamIdx];
         AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
     }
 }

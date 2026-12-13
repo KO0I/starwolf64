@@ -20,11 +20,12 @@
   .brand {font-size:17px;font-weight:900;letter-spacing:.16em;}
   .brand small {display:block;font-size:9px;font-weight:400;letter-spacing:.22em;color:#aaa9b8;margin-top:5px;}
   .toolbar {display:flex;align-items:center;gap:12px;}
-  #game-state {margin:0;color:#b5b3c5;font-size:12px;max-width:240px;}
+  #game-state, #controller-status {margin:0;color:#b5b3c5;font-size:12px;max-width:240px;}
   .utility {background:#292a35;border:1px solid #494956;border-radius:8px;padding:9px 12px;font-size:12px;}
   .playfield {display:grid;grid-template-columns:144px minmax(0,1fr) 156px;gap:16px;align-items:center;}
   #screen {position:relative;justify-self:center;width:min(100%,calc((100dvh - 146px) * 4 / 3));aspect-ratio:4/3;border:2px solid #454652;border-radius:12px;background:#000;box-shadow:0 16px 45px #0009;overflow:hidden;}
   canvas {display:block;width:100%;height:100%;object-fit:contain;background:#000;touch-action:none;outline:none;}
+  canvas.gamepad-captured {pointer-events:none;}
   #boot-panel {position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;padding:20px;background:radial-gradient(ellipse at center,#292a3f,#0b0c12);text-align:center;overflow:auto;}
   #splash {position:absolute;inset:0;width:100%;height:100%;background:radial-gradient(ellipse at 50% 40%,#8e1e65,#230c5c 45%,#050411 80%);pointer-events:none;user-select:none;}
   #screen #boot-panel {background:#0009;}
@@ -38,6 +39,7 @@
   #asset-inputs label {display:block;margin-bottom:10px;}
   #asset-inputs input {display:block;width:100%;margin-top:4px;font-size:11px;}
   .grip {display:flex;flex-direction:column;align-items:center;gap:14px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;}
+  .playfield [inert] {opacity:.45;}
   .shoulders {display:flex;justify-content:center;gap:10px;width:100%;}
   .pad-button {display:flex;align-items:center;justify-content:center;width:var(--key);height:var(--key);padding:0;border:1px solid #ffffff25;border-radius:50%;font-weight:800;font-size:19px;color:#101017;background:linear-gradient(145deg,#a1a0b1,#777584);box-shadow:0 4px 0 #393743,0 5px 8px #0007;text-shadow:0 1px 0 #fff3;touch-action:none;-webkit-tap-highlight-color:transparent;}
   .pad-button.held {transform:translateY(3px);box-shadow:0 1px 0 #302e3b,0 1px 4px #0008;filter:brightness(1.2);}
@@ -65,7 +67,8 @@
   #status {white-space:pre-wrap;overflow:auto;max-height:230px;background:#0b0c11;border:1px solid #383744;border-radius:8px;padding:12px;font:11px/1.5 monospace;color:#a2bbad;}
   #console:fullscreen {max-width:none;background:#14151b;overflow:auto;}
   @media (max-width:700px) and (orientation:portrait) {
-    header {align-items:flex-start;margin-bottom:14px;}.toolbar {flex-wrap:wrap;justify-content:flex-end;gap:8px;}#game-state {max-width:160px;font-size:11px;}
+    header {align-items:flex-start;margin-bottom:14px;}.toolbar {flex-wrap:wrap;justify-content:flex-end;gap:8px;}
+    #game-state, #controller-status {max-width:160px;font-size:11px;}
     .playfield {grid-template-columns:1fr 1fr;gap:18px 10px;}
     #screen {grid-column:1/-1;grid-row:1;width:100%;}
     .grip {grid-row:2;gap:12px;}.left-grip {grid-column:1;}.right-grip {grid-column:2;}
@@ -197,8 +200,8 @@ body.club-player {
 .club-player #toolbar { background:var(--club-title); color:#fff5a3; }
 .club-player #toolbar button { font-size:12px; }
 .club-player #play-status { color:#bff7ff; font-family:"Courier New",monospace; }
-.club-runtime .c-buttons .pad-button.flight-assist-off { background:linear-gradient(145deg,#92ffff,#2ec8dc); color:#052029; border-color:#baffff; box-shadow:0 4px 0 #126577,0 0 12px #75ffff99; }
-.club-runtime .c-buttons .pad-button.flight-assist-off.held { box-shadow:0 1px 0 #126577,0 0 12px #75ffff99; }
+.club-runtime .c-buttons .pad-button.flight-toggle-ready { background:linear-gradient(145deg,#92ffff,#2ec8dc); color:#052029; border-color:#baffff; box-shadow:0 4px 0 #126577,0 0 12px #75ffff99; }
+.club-runtime .c-buttons .pad-button.flight-toggle-ready.held { box-shadow:0 1px 0 #126577,0 0 12px #75ffff99; }
 /* Controller typography and the central Start control. */
 .club-runtime .pad-button { font-family:Arwing,Arial,sans-serif; font-weight:400; }
 .club-runtime .playfield > .start-row { grid-column:2; grid-row:2; margin:0; justify-self:center; align-self:center; }
@@ -257,7 +260,11 @@ body.club-player {
 <main id="console">
   <header>
     <div class="brand">STARWOLF64</div>
-    <div class="toolbar"><p id="game-state" role="status">Loading runtime…</p><button class="utility" id="sound" type="button" disabled>Enable sound</button><button class="utility" id="fullscreen" type="button">Fullscreen</button></div>
+    <div class="toolbar">
+      <div><p id="game-state" role="status">Loading runtime…</p><p id="controller-status" role="status" hidden></p></div>
+      <button class="utility" id="sound" type="button" disabled>Enable sound</button>
+      <button class="utility" id="fullscreen" type="button">Fullscreen</button>
+    </div>
   </header>
   <div class="playfield">
     <section class="grip left-grip" aria-label="Steering and left triggers">
@@ -304,7 +311,7 @@ body.club-player {
   <div class="start-row"><button id="pad-start" class="pad-button" data-button="0x1000" aria-label="Start or pause" disabled>START</button></div>
   </div>
   <footer>
-    <details><summary>Keyboard controls</summary><p class="help">WASD steer · X = A / fire · C = B / bomb<br>Space = Start · Z = Z · E = L · R = R<br>Arrow keys = C buttons · TFGH = D-pad<br>Tap C-right / Right arrow to toggle 6DOF when the radio is idle.<br>On touchscreens, hold the stick and a button together.</p></details>
+    <details><summary>Keyboard controls</summary><p class="help">WASD steer · X = A / fire · C = B / bomb<br>Space = Start · Z = Z · E = L · R = R<br>Arrow keys = C buttons · TFGH = D-pad<br>C-right / Right arrow toggles 6DOF or answers an incoming call.<br>In 6DOF, Z and R yaw left and right.</p></details>
   </footer>
   <details id="diagnostics"><summary>Developer log</summary><pre id="status"></pre></details>
 </main>
@@ -313,11 +320,25 @@ body.club-player {
 const statusEl = document.getElementById('status');
 const launch = document.getElementById('launch');
 const padButtons = [...document.querySelectorAll('[data-button]')];
+const touchGroups = document.querySelectorAll('.grip, .start-row');
 const stick = document.getElementById('stick');
 const knob = document.getElementById('stick-knob');
+const canvas = document.getElementById('canvas');
+const controllerStatus = document.getElementById('controller-status');
 let runtimeReady = false, started = false, preloaded = false, controlsReady = false;
 let stickPointer = null, stickX = 0, stickY = 0;
 const heldButtons = new Map();
+const heldKeys = new Set();
+const keyButtons = {KeyX:0x8000,KeyC:0x4000,KeyZ:0x2000,Space:0x1000,Enter:0x1000,
+  KeyT:0x0800,KeyG:0x0400,KeyF:0x0200,KeyH:0x0100,KeyE:0x0020,KeyR:0x0010,
+  ArrowUp:0x0008,ArrowDown:0x0004,ArrowLeft:0x0002,ArrowRight:0x0001};
+const stickKeys = new Set(['KeyA','KeyD','KeyW','KeyS']);
+const padButtonsByIndex = [0x8000,0x0004,0x4000,0x0002,0x2000,0x0010,0x0004,0x0002,
+  0x0020,0x1000,0,0,0x0800,0x0400,0x0200,0x0100];
+const arrowToDpad = {ArrowUp:0x0800,ArrowDown:0x0400,ArrowLeft:0x0200,ArrowRight:0x0100};
+let gamepadButtons = 0, gamepadX = 0, gamepadY = 0, standardPadConnected = false;
+let leadPadCaptured = false;
+let lastPadState;
 const logLines = [];
 function addLog(value) {
   logLines.push(String(value));
@@ -334,7 +355,7 @@ function stopGame(reason) {
   if (window.STARSHIP_GAME_ERROR) return;
   window.STARSHIP_GAME_ERROR=String(reason);
   enableControls(false);addLog('Game stopped: '+reason);
-  window.STARSHIP_CRASH_REPORT={diagnosticsVersion:2,recordedAt:new Date().toISOString(),url:location.href,
+  window.STARSHIP_CRASH_REPORT={diagnosticsVersion:2,wasmSha256:"__STARSHIP_WASM_SHA256__",recordedAt:new Date().toISOString(),url:location.href,
     userAgent:navigator.userAgent,isolated:crossOriginIsolated,memoryPolicy:'fixed-512MiB',
     error:window.STARSHIP_GAME_ERROR,state:window.STARSHIP_GAME_STATE,audioState:Module.SDL2?.audioContext?.state,logs:logLines.slice(-40)};
   document.getElementById('crash-panel').hidden=false;
@@ -390,23 +411,155 @@ function checkReady() {
   const selected = document.getElementById('sf64').files.length && document.getElementById('starship').files.length;
   launch.disabled = started || !runtimeReady || !(preloaded || selected);
 }
+function packedPad(buttons,x,y) {
+  return buttons + (x & 255) * 0x10000 + (y & 255) * 0x1000000;
+}
 function publishPad() {
-  let buttons = 0;
+  let buttons = gamepadButtons;
   for (const button of heldButtons.values()) buttons |= Number(button.dataset.button);
-  if(runtimeReady && !window.STARSHIP_GAME_ERROR){
-    if (typeof window.STARSHIP_INPUT === 'function') window.STARSHIP_INPUT({buttons,stickX,stickY});
-    else if (typeof Module._Wasm_SetControllerState === 'function') Module._Wasm_SetControllerState(buttons,stickX,stickY);
+  for (const key of heldKeys) {
+    if (gamepadNavigationKey(key)) continue;
+    buttons |= keyButtons[key] || 0;
   }
-  for (const button of padButtons) button.classList.toggle('held',[...heldButtons.values()].includes(button));
+  const keyboardX = (Number(heldKeys.has('KeyD')) - Number(heldKeys.has('KeyA'))) * 85;
+  const keyboardY = (Number(heldKeys.has('KeyW')) - Number(heldKeys.has('KeyS'))) * 85;
+  const x = stickPointer!==null ? stickX : keyboardX || gamepadX;
+  const y = stickPointer!==null ? stickY : keyboardY || gamepadY;
+  const state = packedPad(buttons,x,y);
+  if (state === lastPadState || typeof Module._Wasm_SetControllerState !== 'function') return;
+  lastPadState = state;
+  if(runtimeReady && !window.STARSHIP_GAME_ERROR) {
+    if (typeof window.STARSHIP_INPUT === 'function') window.STARSHIP_INPUT({buttons,stickX:x,stickY:y});
+    else Module._Wasm_SetControllerState(buttons,x,y);
+  }
+  if (!leadPadCaptured) {
+    for (const button of padButtons) button.classList.toggle('held',!!(buttons & Number(button.dataset.button)));
+  }
+}
+const lastExtraPadStates = Array(4).fill(null);
+function publishExtraPad(slot,connected,buttons=0,x=0,y=0) {
+  const state = connected ? packedPad(buttons,x,y) : null;
+  if (state===lastExtraPadStates[slot] || !Module._Wasm_SetExtraController) return;
+  Module._Wasm_SetExtraController(slot,Number(connected),buttons,x,y);
+  lastExtraPadStates[slot]=state;
+}
+function releaseTouchControls() {
+  for (const [id,button] of heldButtons) {
+    if (typeof id==='number' && button.hasPointerCapture(id)) button.releasePointerCapture(id);
+  }
+  if (stickPointer!==null && stick.hasPointerCapture(stickPointer)) stick.releasePointerCapture(stickPointer);
+  heldButtons.clear();stickPointer=null;stickX=stickY=0;knob.style.transform='';
+}
+function setLeadPadCaptured(captured) {
+  if (leadPadCaptured===captured) return;
+  leadPadCaptured=captured;
+  if (captured) {
+    releaseTouchControls();
+    for (const button of padButtons) button.classList.remove('held');
+  }
+  for (const group of touchGroups) group.inert=captured;
+  canvas.classList.toggle('gamepad-captured',captured);
+  lastPadState=undefined;
 }
 function releaseControls() {
-  heldButtons.clear();stickPointer=null;stickX=stickY=0;
-  knob.style.transform='';publishPad();
+  setLeadPadCaptured(false);
+  for(let i=1;i<4;i++) publishExtraPad(i,padSlots[i]!==null);
+  releaseTouchControls();heldKeys.clear();
+  gamepadButtons=gamepadX=gamepadY=0;
+  lastPadState=undefined;
+  publishPad();
+}
+function captureActive() {
+  return controlsReady && !document.hidden && document.hasFocus() && document.activeElement===canvas;
+}
+function gamepadNavigationKey(code) {
+  return standardPadConnected && (code==='Enter' ||
+    (code==='Space' && (gamepadButtons & 0x9000)) || (gamepadButtons & (arrowToDpad[code] || 0)));
+}
+function onGameKey(event) {
+  if (!captureActive() || event.altKey || event.ctrlKey || event.metaKey) return;
+  const fallback = event.key===' ' ? 'Space' : /^[a-z]$/i.test(event.key) ? 'Key'+event.key.toUpperCase() : event.key;
+  const isGameKey = code=>Object.hasOwn(keyButtons,code) || stickKeys.has(code);
+  const code = isGameKey(event.code) ? event.code : fallback;
+  if (!isGameKey(code)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  sampleGamepad();
+  if (event.type==='keydown') {
+    if (!event.repeat) unlockAudio();
+    if (!gamepadNavigationKey(code)) heldKeys.add(code);
+  } else heldKeys.delete(code);
+  publishPad();
+}
+for (const type of ['keydown','keyup']) window.addEventListener(type,onGameKey,{capture:true});
+document.querySelector('.playfield').addEventListener('pointerdown',event=>{
+  if (leadPadCaptured) {
+    // Keep focus on the canvas when a tap lands on the inactive deck.
+    event.preventDefault();
+  } else if (controlsReady && (event.target===canvas || event.target.id==='screen')) {
+    // A touch can enable gamepad capture before the browser synthesizes its mouse click.
+    event.preventDefault();
+    if (!captureActive()) canvas.focus({preventScroll:true});
+    if (event.target!==canvas) unlockAudio();
+  }
+});
+canvas.addEventListener('blur',releaseControls);
+function readPad(pad,active) {
+  let buttons=0,x=0,y=0;
+  if (pad && active) {
+    for (const [index,button] of padButtonsByIndex.entries()) {
+      if (pad.buttons[index]?.pressed || pad.buttons[index]?.value>=0.5) buttons|=button;
+    }
+    const axis=index=>Math.max(-1,Math.min(1,pad.axes[index] || 0));
+    x=Math.round(axis(0)*85);y=Math.round(-axis(1)*85);
+    const cx=axis(2),cy=axis(3);
+    if (cx>0.5) buttons|=0x0001;
+    if (cx< -0.5) buttons|=0x0002;
+    if (cy>0.5) buttons|=0x0004;
+    if (cy< -0.5) buttons|=0x0008;
+  }
+  return [buttons,x,y];
+}
+// Retain vacant slots on disconnect so another pilot never takes over a ship.
+const padSlots=Array(4).fill(null);
+function sampleGamepad() {
+  let pads;
+  try {pads=Array.from(navigator.getGamepads?.() || []).filter(p=>p?.connected && p.mapping==='standard');} catch {pads=[];}
+  const first=campaignSettings?.gKeyboardLead?1:0;
+  for(let i=0;i<4;i++)if(!pads.some(p=>p.index===padSlots[i]))padSlots[i]=null;
+  for(const p of pads) {
+    if(padSlots.includes(p.index))continue;
+    const free=padSlots.indexOf(null,first);
+    if(free>=0)padSlots[free]=p.index;
+  }
+  const active=captureActive();
+  const pad=pads.find(p=>p.index===padSlots[0]);
+  standardPadConnected=!!pad;
+  setLeadPadCaptured(standardPadConnected && active);
+  [gamepadButtons,gamepadX,gamepadY]=readPad(pad,active);
+  for(let i=1;i<4;i++) {
+    const extra=pads.find(p=>p.index===padSlots[i]);
+    if (extra) publishExtraPad(i,true,...readPad(extra,active));
+    else publishExtraPad(i,false);
+  }
+  const message=campaignSettings?.gCampaignPlayers>1?('Gamepads connected: '+pads.length):pad ? (active?'Controller captured':'Tap the game screen to capture the controller') :
+    pads.length ? 'Controller detected without a standard gamepad layout' : '';
+  if (controllerStatus.textContent!==message) {
+    controllerStatus.textContent=message;
+    controllerStatus.hidden=!message;
+  }
+}
+function pollGamepad() {
+  if (!controlsReady) return;
+  sampleGamepad();
+  publishPad();
+  requestAnimationFrame(pollGamepad);
 }
 function enableControls(enabled) {
   controlsReady=enabled;
   for (const button of padButtons) button.disabled=!enabled;
-  if (!enabled) releaseControls();
+  if (enabled) requestAnimationFrame(pollGamepad);
+  else {releaseControls();controllerStatus.hidden=true;}
 }
 for (const button of padButtons) {
   button.addEventListener('pointerdown',event=>{
@@ -447,11 +600,10 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) stick.add
 });
 for (const grip of document.querySelectorAll('.grip')) grip.addEventListener('contextmenu',event=>event.preventDefault());
 // Safari may start page panning despite the pointer handler's preventDefault.
-// Touch targets remain the element where contact began, even outside the pad.
-document.addEventListener('touchmove',event=>{
-  const onController=touch=>touch.target instanceof Element && touch.target.closest('.grip, #pad-start');
-  if ([...event.touches].some(onController) && event.cancelable) event.preventDefault();
-},{passive:false,capture:true});
+// Touch moves keep their original target even after the finger leaves the pad.
+for (const group of touchGroups) group.addEventListener('touchmove',event=>{
+  if (!group.inert && event.cancelable) event.preventDefault();
+},{passive:false});
 window.addEventListener('blur',releaseControls);
 window.addEventListener('pagehide',releaseControls);
 window.addEventListener('orientationchange',releaseControls);
@@ -465,7 +617,36 @@ fullscreen.addEventListener('click',async()=>{
   } catch(error) {addLog('Fullscreen: '+error.message);}
 });
 document.addEventListener('fullscreenchange',()=>{fullscreen.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';releaseControls();});
-const saveKey='starwolf64.wasm.save.v1';
+let saveKey='starwolf64.wasm.save.v1';
+let campaignSettings=null;
+const defaultCrew=[0,2,3,1]; // Wolf, Krystal, Kami, Panther in native pilot IDs
+const rosterStorageKey='starship-roster-v2';
+function storedCrew() {
+  try {
+    const current=localStorage.getItem(rosterStorageKey);
+    const roster=JSON.parse(current??localStorage.getItem('starship-roster'));
+    if(Array.isArray(roster)&&roster.length===4&&roster.every(p=>Number.isInteger(p)&&p>=0&&p<10)) {
+      // The previous shell also saved its untouched default on every launch.
+      if(current!==null||roster.some((p,slot)=>p!==slot)) return roster;
+    }
+  } catch {}
+  return defaultCrew;
+}
+window.STARSHIP_PERSIST_ROSTER=pilots=>{
+  try {
+    const value=JSON.stringify(pilots);
+    if(localStorage.getItem(rosterStorageKey)!==value) localStorage.setItem(rosterStorageKey,value);
+  } catch {}
+};
+window.STARSHIP_INSTALL_SELECTION=settings=>{
+  if(started||!settings||![0,1].includes(settings.gOriginalCampaign)||
+     [0,1,2,3].some(slot=>!Number.isInteger(settings['gCrewSlot'+slot])||settings['gCrewSlot'+slot]<0||settings['gCrewSlot'+slot]>=10))
+    throw Error('Invalid campaign or pilot choices.');
+  if (![0,1].includes(settings.gReverseCampaign??0) || (settings.gOriginalCampaign && settings.gReverseCampaign) ||
+      ![1,2,3,4].includes(settings.gCampaignPlayers??1)) throw Error('Invalid campaign settings.');
+  campaignSettings={...settings};
+  saveKey=settings.gReverseCampaign?'starwolf64.wasm.save.reverse.v1':settings.gOriginalCampaign?'starwolf64.wasm.save.original.v1':'starwolf64.wasm.save.v1';
+};
 window.STARSHIP_SAVE_STATUS={restored:false,writes:0,error:null};
 function saveError(error) {
   window.STARSHIP_SAVE_STATUS.error=String(error);
@@ -498,7 +679,6 @@ var Module = {
   printErr:function(text){console.error(text);addLog(text);if(/RuntimeError:|Out of bounds memory access|Aborted\(/i.test(text)) stopGame(text);},
   onAbort:stopGame,
   onRuntimeInitialized:function(){
-    restoreSave();
     runtimeReady=true;
     const exists=path=>{try{return Module.FS.stat(path).size>0;}catch{return false;}};
     preloaded=exists('/sf64.o2r')&&exists('/starship.o2r');
@@ -523,12 +703,28 @@ window.STARSHIP_INSTALL_ASSETS=archives=>{
   document.getElementById('game-state').textContent='Game and mod ready';checkReady();
 };
 for (const id of ['sf64','starship','mods','save']) document.getElementById(id).addEventListener('change',checkReady);
+if(new URLSearchParams(location.search).get('mission')==='bolse') {
+  document.querySelector('#boot-panel h1').textContent='Bolse station combat preview';
+  launch.textContent='PLAY BOLSE';
+}
+const graphicsPresets={
+  standard:{height:0,fps:30,detailedMarkers:true},
+  balanced:{height:360,fps:30,detailedMarkers:false},
+  reduced:{height:240,fps:20,detailedMarkers:false}
+};
+let graphicsPreset=graphicsPresets.standard;
+window.STARSHIP_SET_GRAPHICS_QUALITY=value=>{
+  if (started) return;
+  graphicsPreset=Object.hasOwn(graphicsPresets,value)?graphicsPresets[value]:graphicsPresets.standard;
+};
+window.STARSHIP_SET_RENDER_RESOLUTION=reduced=>window.STARSHIP_SET_GRAPHICS_QUALITY(reduced?'reduced':'standard');
 launch.addEventListener('click',async()=>{
   if (started || !runtimeReady) return;
   unlockAudio();
   started = true; checkReady();
   document.getElementById('game-state').textContent = 'Loading assets…';
   try {
+    restoreSave();
     const write = async(file,path)=>Module.FS.writeFile(path,new Uint8Array(await file.arrayBuffer()));
     const base=document.getElementById('sf64').files[0];
     const port=document.getElementById('starship').files[0];
@@ -549,11 +745,13 @@ launch.addEventListener('click',async()=>{
       gWasmPantherScale:({near:1.5,far:0.5,distant:0.25})[diagnostic.get('distance')]||0.5,
       gWasmPantherYaw:({front:0,quarter:35,profile:70})[diagnostic.get('angle')]||0
     }:{};
+    const crewPreferences=Object.fromEntries(storedCrew().map((pilot,slot)=>['gCrewSlot'+slot,pilot]));
     let sixDofPreference=0;
     try {sixDofPreference=Number(localStorage.getItem('starship-six-dof')==='1');} catch {}
+    const height=graphicsPreset.height;
     Module.FS.writeFile('/starship.cfg.json', JSON.stringify({
-      Window:{Width:640,Height:480},
-      CVars:{gDeveloperTools:{LogLevel:2},gInterpolationFPS:30,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,...characterView}
+      Window:height?{Width:height*4/3,Height:height,FixedSize:true}:{Width:640,Height:480},
+      CVars:{gDetailedShipMarkers:Number(graphicsPreset.detailedMarkers),gDeveloperTools:{LogLevel:2},gInterpolationFPS:graphicsPreset.fps,gVsyncEnabled:0,gRenderParallelization:0,gSixDofFlight:sixDofPreference,gBolsePreview:Number(diagnostic.get('mission')==='bolse'),...characterView,...crewPreferences,...campaignSettings}
     }));
     document.getElementById('game-state').textContent='Starting game…';
     Module.callMain([]);
@@ -576,16 +774,23 @@ launch.addEventListener('click',async()=>{
 const flightAssistButton=document.querySelector('[data-button="0x0001"]');
 let previousFlightAssistState;
 function updateFlightAssistIndicator() {
-  const active=!!window.STARSHIP_GAME_STATE?.sixDof;
-  if(active===previousFlightAssistState)return;
-  previousFlightAssistState=active;
-  flightAssistButton.classList.toggle('flight-assist-off',active);
-  flightAssistButton.title=active?'flight assist off':'';
-  flightAssistButton.setAttribute('aria-label',active?'C right, flight assist off':'C right');
+  const state=window.STARSHIP_GAME_STATE;
+  const active=!!state?.sixDof;
+  const ready=!!state?.canToggleSixDof;
+  const incoming=!!state?.callTimer;
+  const station=state?.gameState===7&&state.level===17;
+  const indicatorState=[active,ready,incoming,station].join(':');
+  if(indicatorState===previousFlightAssistState)return;
+  previousFlightAssistState=indicatorState;
+  flightAssistButton.classList.toggle('flight-toggle-ready',ready);
+  const title=incoming?'Answer incoming radio call':
+    ready?(active?'Toggle 6DOF flight off':'Toggle 6DOF flight on'):station?'Flight mode toggle temporarily unavailable':'';
+  flightAssistButton.title=title;
+  flightAssistButton.setAttribute('aria-label',title?'C right, '+title:'C right');
   flightAssistButton.setAttribute('aria-pressed',String(active));
 }
 updateFlightAssistIndicator();
-setInterval(updateFlightAssistIndicator,100);
+window.addEventListener('starship-game-state',updateFlightAssistIndicator);
 </script>
 {{{ SCRIPT }}}
 </body></html>

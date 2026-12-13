@@ -103,17 +103,32 @@ class Freeze:
         return None
 
     def original_vertex(self, obj, stem, pointer, count):
-        path = f"{stem}/{stem}_seg{pointer>>24}_vtx_{pointer&0xffffff:X}"
-        raw = self.base[path]
-        assert struct.unpack_from("<I",raw,64)[0] >= count
-        big = b"".join(struct.pack(">hhhHhhBBBB",*v)
-                       for v in struct.iter_unpack("<hhhHhhBBBB",raw[68:68+count*16]))
-        bank = obj.original_arwing if stem == "ast_arwing" else obj.segments[stem]
         offset = pointer & 0xffffff
-        assert bytes(bank[offset:offset+count*16]) == big, (path,pointer,count)
-        return path
+        bank = obj.original_arwing if stem == "ast_arwing" else obj.segments[stem]
+        expected = bytes(bank[offset:offset + count * 16])
+        prefix = f"{stem}/{stem}_seg"
+        for path, raw in self.base.items():
+            if not path.startswith(prefix) or "_vtx_" not in path:
+                continue
+            try:
+                first = int(path.rsplit("_vtx_", 1)[1], 16)
+            except ValueError:
+                continue
+            relative = offset - first
+            if relative < 0 or relative % 16 or 68 + relative + count * 16 > len(raw):
+                continue
+            vertices = struct.iter_unpack("<hhhHhhBBBB", raw[68 + relative:68 + relative + count * 16])
+            big = b"".join(struct.pack(">hhhHhhBBBB", *vertex) for vertex in vertices)
+            if big == expected:
+                return path
+        raise ValueError(f"Cannot identify original vertices for {stem} at {offset:x}")
 
     def witness(self, member, **extra):
+        if member.startswith("assets/"):
+            source = ROOT / member
+            if not source.is_file():
+                raise ValueError("Missing authored character source: " + member)
+            return dict(source=member, sourceSha256=sha256(source.read_bytes()), **extra)
         return dict(packSha256=self.pack_hash,packMember=member,
                     packMemberSha256=sha256(self.pack.read(member)),**extra)
 
@@ -282,6 +297,11 @@ class Freeze:
         source = "ast_star_wolf/"+b.assets["ast_star_wolf",0x11F00][0]
         self.put(name,[source],dict(generator="tools/build_wolfen.py:Builder.texture",operation="tile Wolfen metal"),replace=True)
         for path in self.target:
+            if re.fullmatch(r"wolfen_player/cockpit_cap_\d+", path) and path in self.generated:
+                self.put(path, ["ast_star_wolf/ast_star_wolf_seg15_vtx_F590"],
+                         dict(generator="tools/build_wolfen.py:Builder.rear_cockpit_cap",
+                              regeneratedSha1=sha1(self.generated[path])), replace=True)
+        for path in self.target:
             if path.startswith("wolfen_player/detail/"):
                 original = path.removeprefix("wolfen_player/detail/").removeprefix("map/")
                 parent = self.bindings.get(original)
@@ -333,6 +353,303 @@ class Freeze:
             member = path.split("/",1)[1]
             assert self.pack.read(member) == self.target[path]
             self.put(path,[],self.witness(member,generator="SiteCharacters.build"))
+
+    def bind_verified_snapshot(self, snapshot, snapshot_target):
+        snapshot = snapshot.resolve()
+        root = snapshot.parents[2]
+        if snapshot != root / "assets/wasm/mod":
+            return
+        try:
+            codec.verify_publication(root)
+            audit_bytes = (snapshot / "provenance.json").read_bytes()
+        except (FileNotFoundError, ValueError):
+            return
+        audit = json.loads(audit_bytes)
+        projects = {"restoration-model.bin": self.model}
+        for path, record in audit["bindings"].items():
+            if (path in self.bindings or path not in self.target or
+                    record["kind"] != "derived" or not record["sources"] or
+                    self.target[path] != snapshot_target[path] or
+                    record["targetSha1"] != sha1(self.target[path])):
+                continue
+            # Preserve the prior receipt only when every original source still
+            # matches the audited resource, and its generator reproduced the output.
+            if not any(w.get("regeneratedSha1") == record["targetSha1"]
+                       for w in record["witnesses"]):
+                continue
+            for source in record["sources"]:
+                inputs = self.base if source["kind"] == "base" else projects
+                if source["path"] not in inputs or sha1(inputs[source["path"]]) != source["sha1"]:
+                    break
+            else:
+                self.bindings[path] = copy.deepcopy(record)
+                self.bindings[path]["witnesses"].append(dict(
+                    generator="verified prior snapshot",
+                    provenanceSha256=sha256(audit_bytes),
+                    originalTargetSha1=record["targetSha1"],
+                ))
+
+    def bind_solid_roster_textures(self):
+        header = self.base["ast_common/D_101AF98"][:64]
+        for path, data in self.target.items():
+            if path in self.bindings or not path.startswith("roster/") or "/textures/" not in path:
+                continue
+            if len(data) != 208 or struct.unpack_from("<4I", data, 64) != (2, 8, 8, 128):
+                continue
+            pixel = data[80:82]
+            if data != header + struct.pack("<4I", 2, 8, 8, 128) + pixel * 64:
+                continue
+            digest = sha256(pixel * 64)[:20]
+            if not path.endswith(f"/{digest}_8x8"):
+                continue
+            self.put(path, [self.source("ast_common/D_101AF98", offset=0, length=64, destination=0)],
+                     dict(generator="tools/site_character_gfx.py:Compiler.texture",
+                          procedural="uniform RGBA16", pixelHex=pixel.hex(),
+                          regeneratedSha1=sha1(data)))
+
+    def bind_precision_matrices(self, base_path):
+        pairs = set()
+        for path in self.target:
+            match = re.fullmatch(r"((?:characters|roster)/.+)/matrices/precision_(\d+)(?:_push)?", path)
+            if match and path not in self.bindings:
+                pairs.add((match.group(1), int(match.group(2))))
+        with zipfile.ZipFile(base_path) as archive:
+            for prefix, precision in sorted(pairs):
+                builder = SimpleNamespace(base=archive, resources={}, segments={"ast_versus": bytearray()})
+                compiler = Compiler(builder, "ast_versus", prefix)
+                compiler.precision_matrix(precision)
+                matrix = f"{prefix}/matrices/precision_{precision}"
+                for path in (matrix, matrix + "_push"):
+                    if path not in self.target or path in self.bindings:
+                        continue
+                    generated = builder.resources[path]
+                    if generated != self.target[path]:
+                        raise ValueError(("Precision matrix differs from regenerated output", path))
+                    sources = [self.source("ast_common/D_101AF98", offset=0, length=64, destination=0)] if path == matrix else []
+                    self.put(path, sources, dict(
+                        generator="tools/site_character_gfx.py:Compiler.precision_matrix",
+                        precision=precision, regeneratedSha1=sha1(generated),
+                    ))
+
+    def bind_station_portraits(self):
+        from wolf_portraits import station_portrait_payloads
+
+        portraits = (
+            ("rucker", "rucker_bill", "ast_katina", ("D_KA_6009CB0", "D_KA_600ABD0")),
+            ("pinkton", "pinkton", "ast_star_wolf",
+             ("D_STAR_WOLF_F005AC0", "D_STAR_WOLF_F0069E0")),
+        )
+        for character, prefix, stem, names in portraits:
+            frames = station_portrait_payloads(character)
+            for frame, name in zip(("closed", "talking"), names):
+                path = f"bolse/{prefix}_{frame}"
+                source = f"{stem}/{name}"
+                if path not in self.target:
+                    continue
+                regenerated = self.base[source][:80] + frames[frame]
+                if regenerated != self.target[path]:
+                    raise ValueError(("Station portrait does not match regenerated output", path))
+                image = f"assets/bolse/{character}/{character}-{frame}.png"
+                self.put(path, [source], self.witness(
+                    image, generator="tools/wolf_portraits.py:station_portrait_payloads",
+                    sourceResource=source, regeneratedSha1=sha1(regenerated),
+                ))
+
+    def bind_original_roster_portraits(self, base_path):
+        from roster_portraits import RADIO, STAR_WOLF_PORTRAITS, portrait_resources
+
+        with zipfile.ZipFile(base_path) as archive:
+            regenerated = portrait_resources(archive)
+        frames = {name: ("ast_star_wolf/" + closed, "ast_star_wolf/" + talking)
+                  for name, (closed, talking) in STAR_WOLF_PORTRAITS.items()}
+        frames.update({name: ("ast_allies/" + closed, "ast_allies/" + talking)
+                       for name, (closed, talking) in RADIO.items()})
+        surfaces = {
+            "portrait": (0, ()), "portrait-open": (1, ()),
+            "status": (0, ()), "invoice": (0, ()),
+            "briefing": (0, ("ast_map/D_MAP_6044820",)),
+            "briefing-mouth": (1, ("ast_map/D_MAP_6044820",)),
+            "prologue": (0, ("ast_map/aMapPrologue7Tex",)),
+            "expert": (0, ("ast_ending_expert/ending_expert_reward",)),
+        }
+        for pilot, source_frames in frames.items():
+            for hue in range(4):
+                for surface, (frame, backdrop) in surfaces.items():
+                    if pilot == "wolf" and hue == 0 and surface in ("briefing", "briefing-mouth"):
+                        continue
+                    path = f"roster/{pilot}/v{hue}/{surface}"
+                    if path not in self.target or path in self.bindings:
+                        continue
+                    data = regenerated[path]
+                    if data != self.target[path]:
+                        raise ValueError(("Roster portrait does not match regenerated output", path))
+                    sources = ["ast_common/aPeppyPortraitTex", source_frames[frame], *backdrop]
+                    if surface == "briefing-mouth":
+                        sources.append(source_frames[0])
+                    self.put(path, sources, dict(
+                        generator="tools/roster_portraits.py:portrait_resources",
+                        pilot=pilot, hue=hue, surface=surface,
+                        regeneratedSha1=sha1(data),
+                    ))
+
+    def bind_current_displays(self, builder):
+        roots = {"wolfen_player/left_attached_wing": ("ast_star_wolf", 0xF200),
+                 "wolfen_player/right_attached_wing": ("ast_star_wolf", 0xF200),
+                 "ships/vitzy_fighter/CanopyFullDL": ("ast_arwing", 0x194E0),
+                 "ships/vitzy_fighter/ReflectionDL": ("ast_arwing", 0x183D0)}
+        for path, (stem, offset) in roots.items():
+            if path not in self.target:
+                continue
+            if self.generated[path] != self.target[path]:
+                raise ValueError(("Display differs from regenerated output", path))
+            root = stem + "/" + builder.assets[stem, offset][0]
+            self.put(path, sorted(self.walk(self.base, [root])), dict(
+                generator="Builder.build + SiteCharacters.build", sourceDisplay=root,
+                regeneratedSha1=sha1(self.generated[path])))
+        for path, data in self.target.items():
+            if path not in self.bindings and path in self.base:
+                self.put(path, [path], dict(generator="frozen same-symbol resource modification",
+                         sourceSha1=sha1(self.base[path]), snapshotSha1=sha1(data)))
+
+    def bind_roster_bundles(self, base_path):
+        from roster_assets import build, model_sources, BODY, HEAD
+        from roster_portraits import PILOTS, STAR_WOLF_PORTRAITS, RADIO, SURFACES
+        from export_team_bodies import TITLE_ANIMS
+
+        # These donors follow Bodies.CREW, assemble_chameleon_pilot, Andrew's
+        # builder, the Pigma source rig and allied_roster.flight_suit/vitzy_body.
+        donors = {"wolf": ("Fox",), "panther": ("Falco",), "krystal": ("Fox",),
+                  "kami": ("Fox",), "leon": ("Falco", "Fox"), "andrew": ("Fox",),
+                  "pigma": ("Slippy",), "bill": ("Fox",), "katt": ("Fox",), "vitzy": ("Fox",)}
+        emitted_sources = {}
+        emit = Compiler.emit
+        def captured_emit(compiler, glb, meshes, path, *args, **kwargs):
+            pilot = path.split('/')[1]
+            frame = sys._getframe(1)
+            origin = set()
+            if frame.f_code.co_name == "compile_body":
+                bone = glb.doc["nodes"][frame.f_locals["i"]].get("name", "")
+                match = re.fullmatch(r"limb_(\d+)", bone)
+                for donor in donors[pilot]:
+                    skel = self.base[f"ast_title/a{donor}Skel"]
+                    count = struct.unpack_from("<I", skel, 64)[0]
+                    if match and int(match[1]) < count and donor == donors[pilot][0]:
+                        origin |= self.limb_sources("ast_title", donor, "title", int(match[1]))
+                    else:
+                        origin |= self.walk(self.base, [f"ast_title/a{donor}Skel"])
+            else:
+                for donor in donors[pilot]:
+                    origin |= self.walk(self.base, [f"ast_title/a{donor}Skel"])
+            before = set(compiler.builder.resources)
+            result = emit(compiler, glb, meshes, path, *args, **kwargs)
+            for output in (set(compiler.builder.resources) - before) | {path}:
+                emitted_sources.setdefault(output, set()).update(origin)
+            return result
+        Compiler.emit = captured_emit
+        try:
+            with zipfile.ZipFile(base_path) as archive:
+                regenerated, report = build(archive)
+        finally:
+            Compiler.emit = emit
+        for pilot in PILOTS:
+            body, head = model_sources(pilot, regenerated)
+            sources = set()
+            for donor in donors[pilot]:
+                roots = [f"ast_title/a{donor}Skel"]
+                roots += [f"ast_title/{name}" for name in TITLE_ANIMS[donor][:2]]
+                sources |= self.walk(self.base, roots)
+            portraits = (['ast_star_wolf/' + n for n in STAR_WOLF_PORTRAITS[pilot]]
+                         if pilot in STAR_WOLF_PORTRAITS else
+                         ['ast_allies/' + n for n in RADIO[pilot]] if pilot in RADIO else [])
+            witness = dict(generator="tools/roster_assets.py:build", pilot=pilot,
+                           originalRigs=list(donors[pilot]), bodySha256=sha256(body),
+                           headSha256=sha256(head),
+                           bodySource=BODY.get(pilot, "tools/allied_roster.py:models"),
+                           headSource=HEAD.get(pilot, "tools/allied_roster.py:models"))
+            for path, data in regenerated.items():
+                if not path.startswith(f"roster/{pilot}/") or path in self.bindings or path not in self.target:
+                    continue
+                if data != self.target[path]:
+                    raise ValueError(("Roster bundle differs from regenerated output", path))
+                surface = path.rsplit('/', 1)[-1]
+                if surface in SURFACES:
+                    original = {"ast_common/aPeppyPortraitTex", *portraits}
+                    if surface in ("briefing", "briefing-mouth"):
+                        original.add("ast_map/D_MAP_6044820")
+                    elif surface == "prologue":
+                        original.add("ast_map/aMapPrologue7Tex")
+                    elif surface == "expert":
+                        original.add("ast_ending_expert/ending_expert_reward")
+                elif surface in ("idle", "run"):
+                    original = {f"ast_title/{TITLE_ANIMS[donor][0 if surface == 'run' else 1]}"
+                                for donor in donors[pilot]}
+                    original.add("ast_title/aFoxAnim")
+                elif surface == "skeleton" or "/limbs/" in path:
+                    original = {"ast_title/aFoxSkel"}
+                    if "/limbs/" in path:
+                        header = "ast_title/ast_title_seg6_limb_00000"
+                        if header not in self.base:
+                            first = struct.unpack_from("<Q", self.base["ast_title/aFoxSkel"], 68)[0]
+                            header = self.hashnames[first]
+                        original.add(header)
+                    for donor in donors[pilot]:
+                        root = f"ast_title/a{donor}Skel"
+                        original.add(root)
+                        raw = self.base[root]
+                        count = struct.unpack_from("<I", raw, 64)[0]
+                        original.update(self.hashnames[value] for value in struct.unpack_from(f"<{count}Q", raw, 68))
+                else:
+                    original = emitted_sources.get(path, sources) | set(portraits)
+                inputs = sorted(original)
+                header = {b"TLDO": "ast_arwing/aAwBodyDL",
+                          b"XETO": "ast_common/D_101AF98",
+                          b"XTVO": "ast_star_wolf/ast_star_wolf_seg15_vtx_F590"}.get(data[4:8])
+                if header:
+                    inputs.append(self.source(header, offset=0, length=64, destination=0))
+                self.put(path, inputs, dict(witness, regeneratedSha1=sha1(data)))
+        path = "roster/manifest.json"
+        if path in self.target:
+            if regenerated[path] != self.target[path]:
+                raise ValueError("Roster manifest differs from regenerated output")
+            self.put(path, [], dict(generator="tools/roster_assets.py:build", pilots=report,
+                                    regeneratedSha1=sha1(regenerated[path])))
+
+    def bind_vehicle_accents(self, builder, base_path):
+        from vehicle_accents import install
+
+        with zipfile.ZipFile(base_path) as archive:
+            builder.base = archive
+            install(builder)
+        for path, data in builder.resources.items():
+            if not re.match(r"vehicles/v[123]/", path) or path not in self.target:
+                continue
+            if data != self.target[path]:
+                raise ValueError(("Vehicle accent does not match regenerated output", path))
+            original = path.split("/", 2)[2]
+            inherited = self.bindings.get(original)
+            if inherited:
+                sources = inherited["sources"]
+            elif original in self.base and self.generated.get(original, self.base[original]) == self.base[original]:
+                sources = [self.source(original)]
+            else:
+                continue
+            # Every referenced draw list, texture and vertex buffer retains its own
+            # provenance. Defer this binding when any source has not been established.
+            for dependency in self.refs(self.all, path):
+                if dependency == path:
+                    continue
+                if dependency in self.bindings:
+                    sources = sources + self.bindings[dependency]["sources"]
+                elif dependency in self.base and self.all[dependency] == self.base[dependency]:
+                    sources = sources + [self.source(dependency)]
+                else:
+                    break
+            else:
+                self.put(path, sources, dict(
+                    generator="tools/vehicle_accents.py:install",
+                    originalResource=original,
+                    regeneratedSha1=sha1(data),
+                ))
 
     def bind_audio(self):
         exported = json.loads((self.private/"audio_data/manifest.json").read_text())
@@ -444,7 +761,7 @@ class Freeze:
                         additionalExactPayloadReferences=len(unchanged)))
         output.mkdir(parents=True,exist_ok=True)
         for name,data in (("recipe.json",recipe_bytes),("literals.dat",literals),("archives.json",archives_bytes),
-                          ("provenance.json",(json.dumps(audit,indent=2)+"\n").encode())):
+                          ("provenance.json",(json.dumps(audit,separators=(",",":"))+"\n").encode())):
             (output/name).write_bytes(data)
         (output/"sources.json").write_text(json.dumps(source_hashes(ROOT),indent=2)+"\n")
         print(json.dumps(dict(resources=len(self.target),residualBytes=len(literals),
@@ -466,11 +783,36 @@ def main():
     projects = {"restoration-model.bin":(ROOT/"assets/medusa/battleship.f3d").read_bytes()}
     chatter = (args.snapshot/"chatter.dat").read_bytes() if old["format"] == codec.FORMAT else None
     target = codec.apply(old,(args.snapshot/"literals.dat").read_bytes(),base,chatter,project_sources=projects)
-    target.update(codec.archive_files(args.overlay))
+    snapshot_target = dict(target)
+    overlay = codec.archive_files(args.overlay)
+    # Geometry comes from the complete current build. Keep the independently
+    # reviewed voice release until its replacement is ready.
+    target = {path: data for path, data in target.items()
+              if path.startswith(("ast_audio/", "audio/"))}
+    target.update(overlay)
+    names = {bw.crc64(path): path for path in base | snapshot_target | target}
+    for path, data in target.items():
+        if data.startswith(b"<"):
+            refs = [name.decode() for name in re.findall(rb'Path="([^"]+)"', data)]
+        elif data[4:8][::-1] in (b"SKEL", b"LIMB", b"ODLT"):
+            refs = [names[value] for value in dependencies(data)]
+        else:
+            continue
+        missing = set(refs) - (base.keys() | target.keys())
+        if missing:
+            raise ValueError(("Current overlay references retired resources", path, sorted(missing)))
     f = Freeze(base,target,args.private_project)
     b,c = f.build_characters(rom,args.base)
     f.bind_native(b,c)
+    f.bind_original_roster_portraits(args.base)
+    f.bind_station_portraits()
+    f.bind_precision_matrices(args.base)
+    f.bind_solid_roster_textures()
+    f.bind_roster_bundles(args.base)
+    f.bind_current_displays(b)
+    f.bind_vehicle_accents(b,args.base)
     f.bind_audio()
+    f.bind_verified_snapshot(args.snapshot,snapshot_target)
     port = codec.archive_files(args.port or args.base.parent/"starship.o2r")
     f.finish(args.output,{"sf64.o2r":codec.asset_digest(base),"starship.o2r":codec.asset_digest(port),"wolfen.o2r":codec.asset_digest(target)})
 

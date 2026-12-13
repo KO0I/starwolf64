@@ -1,0 +1,34 @@
+{
+  "reopened_xcf": true,
+  "pixels": [
+    1429,
+    1618
+  ],
+  "dpi": 600,
+  "trim_mm": [
+    54.5,
+    62.5
+  ],
+  "bleed_mm": 3,
+  "layers": [
+    "Editable footer",
+    "Editable platform heading",
+    "64 \u2014 original title-menu silver/red artwork",
+    "Authentic Nintendo 64 logo",
+    "N64 badge \u2014 ivory backing",
+    "STAR WOLF \u2014 project logo",
+    "Wolf \u2014 posed production 3D model",
+    "Panther \u2014 posed production 3D model",
+    "Krystal \u2014 posed production 3D model",
+    "Kami \u2014 posed production 3D model",
+    "Wolfen \u2014 posed production 3D model",
+    "Arwing lasers \u2014 projected from gun tips and flight axes",
+    "Arwing \u2014 posed production 3D model",
+    "Arwing distant \u2014 posed production 3D model",
+    "Explosion \u2014 posed production 3D model",
+    "Explosion \u2014 soft orange glow",
+    "Battle flare",
+    "Pigma \u2014 looming red apparition / actual 3D head",
+    "Space \u2014 starfield and red nebula"
+  ]
+}

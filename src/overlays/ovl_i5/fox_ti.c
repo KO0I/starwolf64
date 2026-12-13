@@ -4,7 +4,10 @@
  * Description: Level: Titania
  */
 
+#include "campaign.h"
 #include "global.h"
+#include "reverse_titania.h"
+#include "crew_roster.h"
 #include "assets/ast_bg_planet.h"
 #include "assets/ast_titania.h"
 #include "assets/ast_7_ti_1.h"
@@ -2512,6 +2515,13 @@ Vec3f D_i5_801B8D30 = { 47.0f, 0.0f, 0.0f };
 Vec3f D_i5_801B8D3C = { 158.0f, 4.0f, 0.0f };
 Vec3f D_i5_801B8D48 = { 0.0f, 0.0f, 60.0f };
 
+static void Titania_DrawCapturedShip(void) {
+    int slot = CrewRoster_FaceSlot(FACE_SLIPPY);
+    if (!CrewRoster_DrawShip(slot)) {
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_ENMY_PLANET_40018A0));
+    }
+}
+
 void Titania_8019002C(s32 limbIndex, Vec3f* rot, void* thisx) {
     TiGoras* this = (TiGoras*) thisx;
     s32 i;
@@ -2553,7 +2563,7 @@ void Titania_8019002C(s32 limbIndex, Vec3f* rot, void* thisx) {
         Matrix_RotateX(gGfxMatrix, -(M_DTOR * 90.0f), MTXF_APPLY);
         Matrix_RotateZ(gGfxMatrix, -(M_DTOR * 90.0f), MTXF_APPLY);
         Matrix_SetGfxMtx(&gMasterDisp);
-        gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
+        Titania_DrawCapturedShip();
         Matrix_Translate(gGfxMatrix, 0.0f, 0.0f, -47.0f, MTXF_APPLY);
         Matrix_GetYRPAngles(gGfxMatrix, &sp64);
         Matrix_RotateZ(gGfxMatrix, -sp64.z * M_DTOR, MTXF_APPLY);
@@ -3116,7 +3126,7 @@ void Titania_80191AE8(s32 limbIndex, Vec3f* rot, void* thisx) {
                 Matrix_RotateX(gGfxMatrix, -(M_DTOR * 90.0f), MTXF_APPLY);
                 Matrix_RotateZ(gGfxMatrix, -(M_DTOR * 90.0f), MTXF_APPLY);
                 Matrix_SetGfxMtx(&gMasterDisp);
-                gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
+                Titania_DrawCapturedShip();
                 Matrix_Translate(gGfxMatrix, 0.0f, 0.0f, -47.0f, MTXF_APPLY);
                 Matrix_GetYRPAngles(gGfxMatrix, &sp78);
                 Matrix_RotateZ(gGfxMatrix, -sp78.z * M_DTOR, MTXF_APPLY);
@@ -4974,7 +4984,13 @@ void Titania_80193DF0(Boss*);
 
 s16 D_i5_801B8D54[4] = { 30, 35, 60, 70 };
 
+#include "reverse_titania.inc"
+
 void Titania_TiGoras_Update(Boss* boss) {
+    if (Campaign_IsReverse()) {
+        if (sReverseTitania.phase != RT_REUNION) ReverseTitania_Update(boss);
+        return;
+    }
     Vec3f sp3C;
 
     boss->swork[38]++;
@@ -5209,6 +5225,11 @@ void Titania_TiGoras_Draw(TiGoras* boss) {
     f32 half = 0.5f;
     s32 temp;
 
+    if (Campaign_IsReverse()) {
+        ReverseTitania_DrawEncounter(boss);
+        if (sReverseTitania.phase != RT_ESCORT && sReverseTitania.phase != RT_REUNION) return;
+
+    }
     Matrix_Push(&gGfxMatrix);
     RCP_SetupDL(&gMasterDisp, SETUPDL_30);
     gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 255);
@@ -5449,7 +5470,7 @@ void Titania_TiGoras_Draw(TiGoras* boss) {
                 }
             }
         }
-        boss->state = boss->swork[1];
+        if (!Campaign_IsReverse()) boss->state = boss->swork[1];
     }
 }
 

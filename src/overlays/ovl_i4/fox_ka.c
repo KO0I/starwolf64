@@ -471,7 +471,7 @@ void Katina_LevelStart(Player* player) {
             Matrix_RotateY(gCalcMatrix, actor->obj.rot.y * M_DTOR, MTXF_NEW);
             Matrix_RotateX(gCalcMatrix, actor->obj.rot.x * M_DTOR, MTXF_APPLY);
             Matrix_MultVec3fNoTranslate(gCalcMatrix, &src, &dest);
-            Actor_SpawnPlayerLaser(5, actor->obj.pos.x + (dest.x * 1.5), actor->obj.pos.y + (dest.y * 1.5),
+            Actor_FirePilotShot(actor, 5, actor->obj.pos.x + (dest.x * 1.5), actor->obj.pos.y + (dest.y * 1.5),
                                    actor->obj.pos.z + (dest.z * 1.5), dest.x, dest.y, dest.z, actor->obj.rot.x,
                                    actor->obj.rot.y, actor->obj.rot.z);
             break;
@@ -483,7 +483,7 @@ void Katina_LevelStart(Player* player) {
             Matrix_RotateY(gCalcMatrix, actor->obj.rot.y * M_DTOR, MTXF_NEW);
             Matrix_RotateX(gCalcMatrix, actor->obj.rot.x * M_DTOR, MTXF_APPLY);
             Matrix_MultVec3fNoTranslate(gCalcMatrix, &src, &dest);
-            Actor_SpawnPlayerLaser(6, actor->obj.pos.x + (dest.x * 1.5), actor->obj.pos.y + (dest.y * 1.5),
+            Actor_FirePilotShot(actor, 6, actor->obj.pos.x + (dest.x * 1.5), actor->obj.pos.y + (dest.y * 1.5),
                                    actor->obj.pos.z + (dest.z * 1.5), dest.x, dest.y, dest.z, actor->obj.rot.x,
                                    actor->obj.rot.y, actor->obj.rot.z);
             break;
@@ -1715,10 +1715,7 @@ void Katina_SFTeamMissionAccomUpdate(ActorCutscene* this, s32 idx) {
 
     this->iwork[KA_ACTOR_IWORK_11] = 1;
 
-    if (CVarGetInteger("gTeamFaces", 1) == 1) {
-        // @port: Setup team faces
-        this->iwork[14] = idx + 1;
-    }
+    Actor_SetOptionalTeamFace(this, FACE_FALCO + idx);
 
     AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
 }
@@ -1746,10 +1743,7 @@ void Katina_SFTeamFleeUpdate(ActorCutscene* this, s32 idx) {
 
     this->iwork[KA_ACTOR_IWORK_11] = 1;
 
-    if (CVarGetInteger("gTeamFaces", 1) == 1) {
-        // @port: Setup team faces
-        this->iwork[14] = idx + 1;
-    }
+    Actor_SetOptionalTeamFace(this, idx + 1);
 
     AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
 }
@@ -1794,11 +1788,8 @@ void Katina_SFTeam_LevelComplete_Update(void) {
                 actor->animFrame = ACTOR_CS_CORNERIAN_FIGHTER;
             }
 
-            if (CVarGetInteger("gTeamFaces", 1) == 1) {
-                // @port: Setup team faces
-                if ((i >= 0) && (i <= 2)) {
-                    actor->iwork[14] = i + 2;
-                }
+            if (i >= 0 && i <= 2) {
+                Actor_SetOptionalTeamFace(actor, FACE_FALCO + i);
             }
 
             Object_SetInfo(&actor->info, actor->obj.id);
@@ -2603,7 +2594,7 @@ void Katina_EnemyUpdate(ActorAllRange* this) {
         xVel = +xCos * 200.0f * 0.5f;
         zVel = +xCos * 200.0f * 0.5f;
 
-        Actor_SpawnPlayerLaser(this->aiType, this->obj.pos.x + (ySin * xVel * 1.5f), this->obj.pos.y + (yVel * 1.5f),
+        Actor_FirePilotShot(this, this->aiType, this->obj.pos.x + (ySin * xVel * 1.5f), this->obj.pos.y + (yVel * 1.5f),
                                this->obj.pos.z + (yCos * zVel * 1.5f), ySin * (xCos * 200.0f * 0.5f),
                                -xSin * 200.0f * 0.5f, yCos * (xCos * 200.0f * 0.5f), this->obj.rot.x, this->obj.rot.y,
                                this->obj.rot.z);

@@ -1,5 +1,47 @@
 # Build the WASM dependencies
 
+## Play locally over Tailscale
+
+From the repository root:
+
+```sh
+make localsite
+```
+
+The target initializes missing pinned submodules and the WASM SDK/dependencies,
+refreshes a stale mod snapshot, builds the player and exports
+`build/wasm/site`. It then serves that site through Tailscale HTTPS.
+The default local and HTTPS ports are both 8667. The command prints the exact
+tailnet URL. Keep it running while playing; Ctrl+C closes the HTTP server and
+removes that preview's Tailscale route.
+
+Tailscale must be installed and connected. The command uses your normal
+Tailscale permission first. If this host requires root to update Serve,
+it tries `sudo -n tailscale`; passwordless permission must already be available.
+The page uses its normal local-ROM picker.
+
+```sh
+make localsite SITE_PORT=8668 SITE_HTTPS_PORT=8668
+```
+
+The target holds a worktree lock, checks for an occupied Serve port before and
+after building, and removes only its own route on shutdown. It does not reset
+the existing Serve configuration. See the
+[Tailscale Serve CLI](https://tailscale.com/docs/reference/tailscale-cli/serve).
+
+A linked worktree can reuse the main checkout's SDK and dependency prefix
+when `tools/wasm/lock.json` matches exactly. The build still verifies the
+SDK revision and WASM archives. Project CMake output stays in the current
+worktree. Set `WASM_CACHE=/path/to/another/build/wasm` to select a matching
+cache explicitly. Fresh checkouts download the pinned dependencies.
+
+The original local-only server remains available for an existing export:
+
+```sh
+python3 -B tools/wasm/serve_site.py --directory build/wasm/site --port 8667 --no-browser
+```
+
+
 Run in the Starship project. Host prerequisites are Python 3.12+, Git,
 CMake 3.24+, Ninja, Bash and GNU patch. The recorded build used CMake 4.4.5.
 Downloads, source caches, SDK and build outputs stay under ignored `build/wasm`.
@@ -14,10 +56,8 @@ python3 tools/wasm/run.py build
 ```
 
 Bootstrap installs Emscripten 7.0.0 and its bundled Node. It populates the pinned
-submodules and applies exactly the patches listed in `lock.json`. It rejects
-other tracked dependency edits. Patch comparisons use full object IDs and explicit
-diff options, independent of host Git abbreviation and color settings. The patches are stored in this repository so a
-fresh worktree can reproduce them without a separate submodule commit.
+libultraship and Torch forks at the commits recorded in `lock.json` and checks
+their tracked files against those revisions.
 
 `dependencies` downloads the SHA-256-checked source archives and data files,
 checks the extracted and patched source trees, then builds the static target
@@ -155,9 +195,12 @@ A and B, C buttons, the D-pad, L, R, Z and Start. Touch controls support multipl
 fingers. Keyboard controls remain available. Fullscreen expands the flight deck;
 the developer log stays collapsed unless opened or a launch error occurs.
 
-The browser submits one atomic controller state to the game worker. Virtual buttons
-merge with physical input. For each stick axis, the larger input takes precedence.
-Pointer cancellation, focus loss, page hiding and rotation release virtual input.
+The browser submits controller state changes to the game worker. The focused
+game canvas reads standard gamepads and consumes gameplay keyboard events.
+Capturing Player 1’s gamepad releases any held touch input and dims the
+on-screen controls, even when the gamepad is idle. Leaving the game canvas or
+disconnecting the pad restores those controls. For co-op with a touch pilot,
+choose **Keyboard or touch only** for Player 1. Additional pilots can use gamepads.
 
 Run the touch check against the private preview:
 
@@ -281,6 +324,37 @@ Crash reports use diagnostics version 2 and retain worker stack lines printed
 after the first error. The crash-report check verifies those later lines survive
 the downloaded JSON. Browser checks here use Chromium; iPhone Safari still needs
 device confirmation.
+
+### Release diagnostics
+
+`run.py public` links both the game and the extractor with Emscripten assertions
+off. It writes function-index maps and SHA-256 checksums into
+`build/wasm/public-build/symbols/`. CI archives this directory with the source
+revision for 90 days. Keep the artifact with each published release that you
+want to support beyond that window.
+
+A downloaded game crash report includes `wasmSha256`. Match it to
+`Starship.wasm.sha256` in the archive, then look up each stack index in the
+adjacent map. For example, `awk -F: '$1 == 1604' Starship.symbols` resolves
+`wasm-function[1604]`. The Chromium release check accepts
+`--crash-report --symbol-map build/wasm/public-build/symbols/Starship.symbols`
+to verify a running function's index and the downloaded report's hash.
+
+Run `python3 tools/wasm/run.py diagnostic` for level 2 assertions and named
+WASM stacks in DevTools. The outputs live in `build/wasm/diagnostic-build/`.
+This command measures active Training in the public build.
+
+```sh
+node tools/wasm/check-webgl.mjs --game --benchmark-training --build-dir build/wasm/public-build \
+  --base /path/sf64.o2r --port /path/starship.o2r --mod /path/wolfen.o2r
+```
+
+The check samples 120 game updates after warm-up and records elapsed time and
+Chromium renderer-process CPU milliseconds per update in `build/wasm/game-check/result.json`.
+It uses desktop Chromium with SwiftShader. The GPU process is outside the CPU sample.
+For an assertions-only comparison, relink the public game from the same object
+files with `-sASSERTIONS=2` in place of `-sASSERTIONS=0`, keeping
+`--emit-symbol-map` on both links. Alternate builds between trials.
 
 ## Public browser builder
 

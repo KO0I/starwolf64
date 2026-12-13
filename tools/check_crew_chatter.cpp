@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
     assert(!player.Load(bank.data(), bank.size() - 1));
     assert(!player.Load(nullptr, 0));
     constexpr size_t grainCount = 16, voiceBytes = 4 + grainCount * 8;
-    constexpr size_t headerBytes = 16 + 6 * voiceBytes;
+    const size_t headerBytes = 16 + bank[8] * voiceBytes;
     broken = bank;
     broken[3] = '1';
     assert(!player.Load(broken.data(), broken.size()));
@@ -152,5 +152,12 @@ int main(int argc, char** argv) {
         assert(surround[i] == surround[i + 1]);
         for (size_t c = 2; c < 6; ++c) assert(surround[i + c] == 32000);
     }
-    std::cout << "Six voice banks: audio, identity, punctuation, silence, interruption, pause, surround, bounds passed\n";
+    for (int profile = 0; profile < bank[8]; ++profile) {
+        player.Stop();
+        assert(player.Observe(0, 1, 1, 24, 1, profile));
+        std::vector<int16_t> samples(7000);
+        player.Mix(samples.data(), 3500, 2);
+        assert(std::any_of(samples.begin(), samples.end(), [](int16_t value) { return value != 0; }));
+    }
+    std::cout << "Crew voice banks: audio, identity, punctuation, silence, interruption, pause, surround, bounds passed\n";
 }

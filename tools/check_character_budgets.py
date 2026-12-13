@@ -12,12 +12,14 @@ from package_site_characters import DEFAULT
 from site_character_bodies import focus_kami_face
 from site_character_edits import apply_budget, body_head, edit_kami_body, indices, triangle_count
 from site_character_gfx import GLB
-from site_character_kami import add_details
+from site_character_kami import add_details, style_face_texture
+from site_character_kami_markings import bake_markings
+from site_character_on_foot import apply_on_foot_lod
 
 
 def display_list(archive, path, names):
     data = archive.read(path)
-    cursor, triangles, textures = 88, 0, []
+    cursor, triangles, textures, vertices = 88, 0, [], None
     while cursor < len(data):
         command, argument = struct.unpack_from('<II', data, cursor)
         cursor += 8
@@ -25,18 +27,28 @@ def display_list(archive, path, names):
         if opcode in (0x20, 0x31, 0x32):
             high, low = struct.unpack_from('<II', data, cursor)
             cursor += 8
+            path = names[high << 32 | low]
             if opcode == 0x20:
-                textures.append(names[high << 32 | low])
-        elif opcode == 0xB1:
-            triangles += 2
-        elif opcode == 0xBF:
-            triangles += 1
+                textures.append(path)
+            elif opcode == 0x32:
+                data_vertices = archive.read(path)
+                count = struct.unpack_from('<I', data_vertices, 64)[0]
+                vertices = np.array([struct.unpack_from('<3h', data_vertices, 68 + i * 16)
+                                     for i in range(count)], dtype=np.int64)
+        elif opcode in (0xB1, 0xBF):
+            encoded = [command & 0xFFFFFF, argument] if opcode == 0xB1 else [argument]
+            for packed in encoded:
+                ids = [(packed >> shift & 255) // 2 for shift in (16, 8, 0)]
+                face = vertices[ids]
+                assert np.any(np.cross(face[1] - face[0], face[2] - face[0])), (
+                    path, 'triangle collapsed during native vertex packing')
+            triangles += len(encoded)
     return triangles, textures
 
 
 def main():
     report = json.loads((ROOT / 'build-cmake/character-assets.json').read_text())
-    expected = {'krystal': (761, 583, 360), 'kami': (762, 752, 323)}
+    expected = {'krystal': (743, 128, 348), 'kami': (710, 148, 271)}
     with zipfile.ZipFile(ROOT / 'build-cmake/mods/wolfen.o2r') as archive:
         names = {crc64(name): name for name in archive.namelist()}
         for char, (title, foot, head) in expected.items():
@@ -44,13 +56,33 @@ def main():
                 paths = [name for name in archive.namelist()
                          if name.startswith(f'characters/{char}/{variant}/limb_')]
                 actual = sum(display_list(archive, path, names)[0] for path in paths)
-                assert actual == count and actual <= 768, (char, variant, actual)
+                rig = next(r for r in report['bodies'] if r['character'] == char and r['variant'] == variant)
+                if variant == 'on_foot':
+                    assert rig['limbs'] == 19 and rig['on_foot_lod']['triangles'] == count
+                else:
+                    assert rig['on_foot_lod'] is None
+                assert actual == count and actual <= (foot if variant == 'on_foot' else 768), (char, variant, actual)
             actual = display_list(archive, report['pilot_heads'][char]['path'], names)[0]
             assert actual == head and actual <= (512 if char == 'kami' else 360), (char, 'pilot', actual)
             if char == 'krystal':
                 assert report['pilot_heads'][char]['source'] == 'heads/krystal/head.glb'
                 assert report['pilot_heads'][char]['triangle_reduction'] == {
                     'source_triangles': 520, 'triangles': 360, 'budget': 360, 'removed_triangles': 160}
+        # The muzzle keeps its black ink while the two blue fur patches become cream.
+        cream = ((229 >> 3) << 11) | ((230 >> 3) << 6) | ((217 >> 3) << 1) | 1
+        _, head_textures = display_list(archive, 'characters/krystal/on_foot/limb_16', names)
+        muzzle = set()
+        for path in head_textures:
+            texture = archive.read(path)
+            kind, width, height, size = struct.unpack_from('<4I', texture, 64)
+            if kind != 2 or (width, height) not in ((8, 8), (16, 16)):
+                continue
+            pixels = np.frombuffer(texture[80:80 + size], '>u2')
+            count = int(np.count_nonzero(pixels == cream))
+            if count in (48, 239):
+                assert np.count_nonzero(pixels == 1) == (16 if width == 8 else 11), 'Krystal muzzle lost its dark nose/mouth ink'
+                muzzle.add((width, height, count))
+        assert muzzle == {(8, 8, 48), (16, 16, 239)}, 'Krystal muzzle cream did not reach native textures'
         # Read the actual compiled textures used by all four exposed limbs in each pose.
         teal = ((89 >> 3) << 11) | ((201 >> 3) << 6) | ((219 >> 3) << 1) | 1
         limbs = {'title': (3, 6, 9, 12), 'on_foot': (3, 11, 5, 8)}
@@ -69,9 +101,11 @@ def main():
             for mat in glb.doc['materials']:
                 if mat.get('name') == 'Kami_eight_view_head':
                     mat.setdefault('extras', {})['runtime_texture_region'] = [0, 0, .125, 1]
+            style_face_texture(glb)
             focus_kami_face(glb)
-            add_details(glb)
+            details = add_details(glb)
             apply_budget(glb, 'kami', variant)
+            bake_markings(glb, details)
             node_index = next(i for i, node in enumerate(glb.doc['nodes'])
                               if node.get('name') == 'Krystal_upper_torso_forms')
             part = glb.doc['meshes'][glb.doc['nodes'][node_index]['mesh']]['primitives'][0]
@@ -88,14 +122,18 @@ def main():
                 delta = after[sides == side] - before[sides == side]
                 assert np.allclose(delta, delta[0], atol=1e-4), 'Torso form changed shape'
                 assert np.allclose(delta[:, 1:], 0, atol=1e-4), 'Torso form moved vertically/depthwise'
+            lod = apply_on_foot_lod(glb, 'kami', variant)
+            if variant == 'on_foot':
+                assert triangle_count(glb) == 148 and lod['budget'] == 148
             if variant == 'title':
+                assert lod is None
                 head = body_head(glb)
                 original = next(node for node in glb.doc['nodes']
                                 if node.get('name') == 'Kami_head_without_headset')
                 original_parts = glb.doc['meshes'][original['mesh']]['primitives']
                 copied_parts = head.doc['meshes'][0]['primitives']
                 assert copied_parts[1:len(original_parts)] == original_parts[1:], 'Face or horn geometry changed'
-                assert triangle_count(head) == 323
+                assert triangle_count(head) == 271
                 trim = head.doc['asset']['extras']['runtime_hair_trim']
                 assert trim['original_min_y'] < trim['cutoff_y'] < trim['neck_bottom_y']
                 world = head.world_matrices()[0]
@@ -129,7 +167,7 @@ def main():
                 for original_part, copied in zip(original_parts[1:], copied_parts[1:]):
                     assert np.array_equal(indices(glb, original_part), indices(head, copied))
     assert report['pilot_heads']['kami']['source'] == 'characters/kami/title/body.glb'
-    print('PASS: compiled body/head budgets, eight teal limb textures, rigid 10% torso spacing, and closed neck-length cockpit hair with preserved facial details')
+    print('PASS: compiled on-foot models at Kami 148 / Krystal 128 triangles with 19-bone rigs and noncollapsed faces; title/head budgets, cream muzzle with dark ink, eight teal limb textures, 10% torso spacing, and closed cockpit hair preserved')
 
 
 if __name__ == '__main__':

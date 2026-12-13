@@ -2,6 +2,8 @@
 #include "sf64audio_provisional.h"
 #include "audiothread_cmd.h"
 
+void IntroAudio_Mix(short* samples, unsigned int frames, int channels);
+
 void AudioThread_ProcessCmds(u32 msg);
 void AudioThread_SetFadeOutTimer(s32 seqPlayId, s32 fadeTime);
 void AudioThread_SetFadeInTimer(s32 seqPlayId, s32 fadeTime);
@@ -80,6 +82,7 @@ void AudioThread_CreateNextAudioBuffer(s16* samples, u32 num_samples) {
     }
 
     AudioSynth_Update(gCurAbiCmdBuffer, &abiCmdCount, samples, num_samples);
+    IntroAudio_Mix(samples, num_samples, GetNumAudioChannels());
 
     // Spectrum Analyzer fix
     memcpy(gAiBuffers[gCurAiBuffIndex], samples, GetNumAudioChannels() * num_samples * sizeof(s16));

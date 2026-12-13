@@ -10,11 +10,13 @@ import subprocess
 import numpy as np
 from derive_wolf_chatter import RATE, ROOT, grain, read_wav, write_wav
 from preview_crew_chatter import low_shelf, resample
+from voice_blips_bank import source_bank
+from voice_blips_catalog import build_catalog
 
 GRAIN_COUNT = 16
 
 PROFILES = [
-    ("wolf", [0, 5], "wolf", -3, .106, .0575, [0, -1.3, .8, -2, -.4], 5),
+    ("wolf", [0, 5], "wolf", 0, .106, .0575, [0, -1.3, .8, -2, -.4], 5),
     ("panther", [10, 15], "peppy", -10, .106, .0575, [0, -1.3, .8, -2, -.4], 5),
     ("kami", [20, 25], "vitzy", -3, .085 / .8, (.025 + .0225) / .8, [0, 1, 3, 1, 2], 0),
     ("krystal", [30, 35], "krystal", 0, .112, .0545, [0, 1.5, 3, 1, 0], 0),
@@ -121,6 +123,8 @@ def main():
             audio, rate = read_wav(args.previews / ("source-" + source + ".wav"))
             assert rate == RATE
             selected = proof["grains"][name]
+            if name == "wolf":
+                proof["sources"][name]["pitch_shift_semitones"] = pitch
             if name == "krystal":
                 audio = compress_krystal(audio)
                 proof["sources"][name]["processing"] = dict(
@@ -165,8 +169,21 @@ def main():
     manifest = dict(version=2, sampleRate=RATE, characters=records,
         sources=proof["sources"], approvedPreviewHashes={n:v["sha256"] for n,v in proof["characters"].items()})
     (args.output / "bank.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    (args.output / "bank.bin").write_bytes(b"CHT2" + struct.pack("<3I", RATE, len(records), cursor) + b"".join(tables) + b"".join(all_pcm))
-    print("Packaged", len(records), "voices,", cursor, "PCM frames in", args.output)
+    # The legacy browser player uses the six radio profiles above. The native
+    # PCM mixer additionally supports every pilot available in the crew menu.
+    catalog = build_catalog(ROOT)
+    aliases = json.loads((ROOT / 'assets/audio/voice-blips/rosters.json').read_text())['speaker_aliases']
+    for pilot in ('leon', 'andrew', 'pigma', 'bill', 'katt'):
+        notes = [note for event in catalog['events']
+                 if {aliases.get(e['speaker']) for e in event['speaker_evidence']} == {pilot}
+                 for note in event['notes'] if note['sample'] and note['instrument'] < 124]
+        bank = source_bank(ROOT, pilot, notes)
+        spans = [(cursor + span['start'], span['frames']) for span in bank.spans]
+        tables.append(struct.pack('<I', bank.gap_frames) + b''.join(struct.pack('<II', *span) for span in spans))
+        all_pcm.append(bank.pcm.astype('<i2').tobytes())
+        cursor += len(bank.pcm)
+    (args.output / "bank.bin").write_bytes(b"CHT2" + struct.pack("<3I", RATE, len(tables), cursor) + b"".join(tables) + b"".join(all_pcm))
+    print("Packaged", len(tables), "voices,", cursor, "PCM frames in", args.output)
 
 
 if __name__ == "__main__":

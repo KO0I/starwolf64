@@ -6,6 +6,7 @@ static void IntroCards_Draw(s32 frame) {
     s32 height = 128;
     s32 y;
 
+    IntroAudio_SetFrame(frame);
     if (frame >= INTRO_DISCLAIMER_FRAMES) {
         height = frame < INTRO_CHIP_FRAME ? 24 : (frame < INTRO_CHIRP_FRAME ? 80 : 128);
     }

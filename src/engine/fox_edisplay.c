@@ -6,7 +6,9 @@
 #include "prevent_bss_reordering.h"
 #include "global.h"
 #include "sf64net.h"
+#include "lock_on.h"
 #include "wolfen.h"
+#include "crew_roster.h"
 #include "assets/vitzy_fighter.h"
 #include "sf64object.h"
 #include "assets/ast_katina.h"
@@ -479,12 +481,15 @@ void Actor_DrawEngineAndContrails(Actor* this) {
     f32 sp54;
     s32 pad[5];
     bool wolfen = (this->obj.id == OBJ_ACTOR_TEAM_ARWING) ||
-                  ((this->obj.id == OBJ_ACTOR_ALLRANGE) && (this->aiType >= AI360_FOX) &&
+                  (this->obj.id == OBJ_ACTOR_SX_SLIPPY) ||
+                  ((this->obj.id == OBJ_ACTOR_ALLRANGE || this->obj.id == OBJ_ACTOR_TEAM_BOSS) &&
+                   (this->aiType >= AI360_FOX) &&
                    (this->aiType <= AI360_PEPPY)) ||
                   ((this->obj.id == OBJ_ACTOR_CUTSCENE) && (this->animFrame == ACTOR_CS_TEAM_ARWING)) ||
                   ((this->obj.id == OBJ_ACTOR_EVENT) &&
                    ((this->eventType == EVID_TEAMMATE) || (this->eventType == EVID_ME_SLIPPY)));
-    bool vitzy = (Player_IsVitzy(0) && wolfen && (this->iwork[TEAM_FACE] == 1)) ||
+    int crewSlot = wolfen ? CrewRoster_ActorShipSlot(this) : -1;
+    bool vitzy = CrewRoster_IsVitzyShip(crewSlot) ||
                  ((this->obj.id == OBJ_ACTOR_CUTSCENE) && (this->animFrame == ACTOR_CS_JAMES_ARWING));
 
     if ((this->iwork[11] != 0) && (this->obj.status == OBJ_ACTIVE)) {
@@ -500,7 +505,8 @@ void Actor_DrawEngineAndContrails(Actor* this) {
             sp5C *= 1.111f;
         }
         Matrix_Push(&gGfxMatrix);
-        Matrix_Translate(gGfxMatrix, 0.0f, WOLFEN_HULL_Y, -60.0f, MTXF_APPLY);
+        f32 engineZ = WOLFEN_ENGINE_Z * (vitzy ? VITZY_ENGINE_DISTANCE_SCALE : 1.0f);
+        Matrix_Translate(gGfxMatrix, 0.0f, WOLFEN_HULL_Y, engineZ, MTXF_APPLY);
         Matrix_Scale(gGfxMatrix, sp5C, sp5C * 0.7f, sp5C, MTXF_APPLY);
         Matrix_RotateZ(gGfxMatrix, -this->obj.rot.z * M_DTOR, MTXF_APPLY);
         Matrix_RotateX(gGfxMatrix, -this->obj.rot.x * M_DTOR, MTXF_APPLY);
@@ -508,7 +514,8 @@ void Actor_DrawEngineAndContrails(Actor* this) {
         Matrix_RotateY(gGfxMatrix, -gPlayer[gPlayerNum].camYaw, MTXF_APPLY);
         Matrix_RotateX(gGfxMatrix, gPlayer[gPlayerNum].camPitch, MTXF_APPLY);
         Matrix_SetGfxMtx(&gMasterDisp);
-        Display_DrawEngineGlow(vitzy || (wolfen && (gLevelType == LEVELTYPE_SPACE)) ? EG_PINK : EG_GREEN);
+        EngineGlowColor color = (wolfen && gLevelType == LEVELTYPE_SPACE) ? EG_PINK : EG_GREEN;
+        Display_DrawEngineGlow(vitzy ? EG_BLUE : color);
         Matrix_Pop(&gGfxMatrix);
     }
 
@@ -573,10 +580,42 @@ void Actor_DrawEngineGlow(Actor* actor, EngineGlowColor color) {
     }
 }
 
+void Actor_SetOptionalTeamFace(Actor* actor, s32 face) {
+    actor->crewFace = face;
+    actor->iwork[TEAM_FACE] = CVarGetInteger("gTeamFaces", 1) == 1 ? face : FACE_NONE;
+}
+
+int CrewRoster_ActorShipSlot(const Actor* actor) {
+    int face = actor->iwork[TEAM_FACE];
+    if (actor->obj.id == OBJ_ACTOR_CUTSCENE && actor->crewFace != FACE_NONE) {
+        face = actor->crewFace;
+    } else if (actor->obj.id == OBJ_ACTOR_ALLRANGE || actor->obj.id == OBJ_ACTOR_TEAM_BOSS) {
+        if (actor->aiType < AI360_FOX || actor->aiType > AI360_PEPPY) {
+            return -1;
+        }
+        face = FACE_FOX + actor->aiType;
+    } else if (actor->obj.id == OBJ_ACTOR_SX_SLIPPY) {
+        face = FACE_SLIPPY;
+    } else if (actor->obj.id == OBJ_ACTOR_EVENT) {
+        int team = actor->iwork[12];
+        if (team >= TEAM_ID_FALCO && team <= TEAM_ID_PEPPY) {
+            face = FACE_FOX + team;
+        } else if (actor->eventType == EVID_ME_SLIPPY) {
+            face = FACE_SLIPPY;
+        }
+    }
+    return CrewRoster_FaceSlot(face);
+}
+
 void ActorTeamArwing_Draw(ActorTeamArwing* this) {
     Vec3f src = { 0.0f, 0.0f, 0.0f };
     Vec3f dest;
 
+    int slot = CrewRoster_ActorShipSlot(this);
+    if (CrewRoster_DrawShip(slot)) {
+        Actor_DrawEngineAndContrails(this);
+        return;
+    }
     Matrix_MultVec3f(gGfxMatrix, &src, &dest);
 
     if (((/*(fabsf(dest.z) < 3000.0f) && (fabsf(dest.x) < 3000.0f) &&*/ !gBossActive) ||
@@ -614,15 +653,17 @@ void ActorTeamArwing_Draw(ActorTeamArwing* this) {
             gActorTeamArwing.upperRightFlapYrot = gActorTeamArwing.bottomRightFlapYrot =
                 gActorTeamArwing.upperLeftFlapYrot = gActorTeamArwing.bottomLeftFlapYrot = 0.0f;
         }
-        Display_ArwingWings(&gActorTeamArwing);
-    } else if (Player_IsVitzy(0) && (this->iwork[TEAM_FACE] == 1)) {
+        Display_ArwingWingsForSlot(&gActorTeamArwing, slot);
+    } else if (slot == 0 && Player_IsVitzy(0)) {
         gSPDisplayList(gMasterDisp++, gVitzyHullDL);
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 140);
+        gSPDisplayList(gMasterDisp++, gVitzyCanopyFullDL);
     } else if (gLevelType == LEVELTYPE_PLANET) {
-        gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_ENMY_PLANET_40018A0));
     } else if (gPlayer[0].wingPosition == 2) {
-        gSPDisplayList(gMasterDisp++, D_ENMY_SPACE_4003BD0);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_ENMY_SPACE_4003BD0));
     } else {
-        gSPDisplayList(gMasterDisp++, D_ENMY_SPACE_4007870);
+        gSPDisplayList(gMasterDisp++, CrewRoster_VehicleDL(slot, D_ENMY_SPACE_4007870));
     }
     Actor_DrawEngineAndContrails(this);
 }
@@ -1218,6 +1259,10 @@ void Actor_DrawAllRange(Actor* this) {
             var_fv1 = -25000.0f;
         }
 
+        if (Player_Uses6DOF(&gPlayer[gPlayerNum]) && this->info.targetOffset != 0.0f) {
+            var_fv1 = fminf(var_fv1,-LOCK_ON_6DOF_VIEW_RANGE);
+        }
+
         // @port draw no matter what
         // goto render;
 
@@ -1254,6 +1299,10 @@ void Actor_DrawAllRange(Actor* this) {
             var_fv0 = 0.0f;
             var_fv1 = -20000.0f;
             var_fa1 = 0.5f;
+        }
+
+        if (Player_Uses6DOF(&gPlayer[gPlayerNum]) && this->info.targetOffset != 0.0f) {
+            var_fv1 = fminf(var_fv1,-LOCK_ON_6DOF_VIEW_RANGE);
         }
 
         // @port draw no matter what

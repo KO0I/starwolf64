@@ -4,7 +4,11 @@
  * Description: Starfox Cutscene Handler
  */
 
+#include "campaign.h"
 #include "global.h"
+#include "finale.h"
+#include "venom_mission.h"
+#include "reverse_titania.h"
 #include "assets/vitzy_fighter.h"
 #include "medusa.h"
 #include "assets/ast_aquas.h"
@@ -105,10 +109,7 @@ void func_demo_80048CC4(ActorCutscene* this, s32 index) {
     } else {
         this->iwork[11] = 1;
 
-        if (CVarGetInteger("gTeamFaces", 1) == 1) {
-            // @port: Setup team faces
-            this->iwork[14] = index + 2;
-        }
+        Actor_SetOptionalTeamFace(this, index + 2);
 
         AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
     }
@@ -357,6 +358,9 @@ void func_demo_80049968(ActorCutscene* this, s32 index) {
     this->fwork[1] = D_demo_800CA010[index];
 
     this->animFrame = D_demo_800CA030[index];
+    if (this->animFrame == ACTOR_CS_TEAM_ARWING) {
+        this->crewFace = FACE_FALCO + index;
+    }
     this->state = D_demo_800CA040[index];
     this->obj.rot.z = D_demo_800CA020[index];
     this->obj.rot.y = 180.0f;
@@ -602,7 +606,11 @@ void Cutscene_LevelStart(Player* player) {
     if (gLevelMode == LEVELMODE_ON_RAILS) {
         switch (gCurrentLevel) {
             case LEVEL_CORNERIA:
-                Corneria_LevelStart(player);
+                if (Finale_IsActive()) {
+                    Finale_Intro(player);
+                } else {
+                    Corneria_LevelStart(player);
+                }
                 Player_FloorCheck(player);
                 break;
 
@@ -925,7 +933,7 @@ void Cutscene_AllRangeMode(Player* player) {
     Player_FloorCheck(player);
 }
 
-void Cutscene_CoComplete2(Player* player) {
+void Cutscene_CoComplete2(Player* player, bool finale) {
     s32 pad[5];
     Vec3f sp78;
     Vec3f sp6C;
@@ -1078,7 +1086,7 @@ void Cutscene_CoComplete2(Player* player) {
                 Math_SmoothStepToF(&player->rot.z, player->unk_004 * 180.0f, 0.1f, 2.5f, 0.0f);
             }
 
-            if ((180.0f - fabsf(player->rot.z)) <= 3.0f) {
+            if (!finale && (180.0f - fabsf(player->rot.z)) <= 3.0f) {
                 gGroundSurface = SURFACE_ROCK;
             }
 
@@ -1149,7 +1157,7 @@ void Cutscene_CoComplete2(Player* player) {
                 if (gTeamShields[TEAM_ID_PEPPY] > 0) {
                     func_demo_8004A840(2);
                 }
-                gGroundSurface = SURFACE_GRASS;
+                gGroundSurface = finale ? SURFACE_WATER : SURFACE_GRASS;
             }
 
             Matrix_RotateY(gCalcMatrix, (player->rot.y + 180.0f) * M_DTOR, MTXF_NEW);
@@ -1266,11 +1274,15 @@ void Cutscene_CoComplete2(Player* player) {
             gCsCamAtZ += D_ctx_80177A48[9];
             player->draw = false;
             if (player->csTimer == 0) {
-                player->state = PLAYERSTATE_NEXT;
-                player->csTimer = 0;
-                gFadeoutType = 4;
                 Audio_FadeOutAll(10);
-                gLeveLClearStatus[gCurrentLevel] = Play_CheckMedalStatus(150) + 1;
+                if (finale) {
+                    Finale_Finish();
+                } else {
+                    player->state = PLAYERSTATE_NEXT;
+                    player->csTimer = 0;
+                    gFadeoutType = 4;
+                    gLeveLClearStatus[gCurrentLevel] = Play_CheckMedalStatus(150) + 1;
+                }
             }
             break;
     }
@@ -1385,7 +1397,10 @@ void Cutscene_LevelComplete(Player* player) {
                 if (gCsFrameCount == 170) {
                     AUDIO_PLAY_BGM(NA_BGM_COURSE_CLEAR);
                 }
-                Cutscene_CoComplete2(player);
+                if (Finale_IsActive()) {
+                    Finale_Complete(player);
+                }
+                Cutscene_CoComplete2(player, Finale_IsActive());
                 Player_FloorCheck(player);
             }
             Player_UpdateArwingRoll(player);
@@ -2327,6 +2342,10 @@ void func_demo_8004F798(ActorCutscene* this) {
 }
 
 void ActorCutscene_Update(ActorCutscene* this) {
+    if (Campaign_IsReverse()) {
+        if (VenomMission_UpdateActor(this)) return;
+        if (ReverseTitania_ActorUpdate(this)) return;
+    }
     if (gCurrentLevel == LEVEL_AQUAS) {
         Aquas_CsIntroActors_Update(this);
         return;
@@ -2534,6 +2553,9 @@ void ActorCutscene_SyShip_Setup(ActorCutscene* this, s32 idx) {
 }
 
 void ActorCutscene_Draw(ActorCutscene* this) {
+    if (Campaign_IsReverse()) {
+        if (ReverseTitania_ActorDraw(this)) return;
+    }
     static f32 D_800CA210 = 0.0f;
     static f32 D_800CA214 = 0.0f;
     static f32 D_800CA218 = 0.0f;
@@ -2558,6 +2580,8 @@ void ActorCutscene_Draw(ActorCutscene* this) {
             RCP_SetupDL(&gMasterDisp, SETUPDL_45);
             gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, this->work_046);
             gSPDisplayList(gMasterDisp++, gVitzyHullDL);
+            gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, this->work_046 * 140 / 255);
+            gSPDisplayList(gMasterDisp++, gVitzyCanopyFullDL);
 
             if (this->work_046 > 50) {
                 Actor_DrawEngineAndContrails(this);

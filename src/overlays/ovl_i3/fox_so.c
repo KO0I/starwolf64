@@ -1018,8 +1018,10 @@ void Solar_801A0DF8(f32 xPos, f32 zPos, f32 yRot, s32 index, f32 yPos) {
 }
 
 void Solar_801A0FD4(ActorCutscene* this, s32 index) {
-    if (gTeamShields[3 - index] > 0) {
+    int team = TEAM_ID_PEPPY - index;
+    if (gTeamShields[team] > 0) {
         Actor_Initialize(this);
+        this->crewFace = FACE_FOX + team;
         this->obj.status = OBJ_ACTIVE;
         this->obj.id = OBJ_ACTOR_CUTSCENE;
 
@@ -3112,13 +3114,8 @@ void Solar_801A7750(void) {
     Rand_SetSeed(1, 29100, 9786);
 
     for (i = 0; i < 3; i++, actor++) {
-        if ((i == 0) && (gTeamShields[TEAM_ID_PEPPY] <= 0.0f)) {
-            continue;
-        }
-        if ((i == 1) && (gTeamShields[TEAM_ID_SLIPPY] <= 0.0f)) {
-            continue;
-        }
-        if ((i == 2) && (gTeamShields[TEAM_ID_FALCO] <= 0.0f)) {
+        int team = TEAM_ID_PEPPY - i;
+        if (gTeamShields[team] <= 0) {
             continue;
         }
 
@@ -3133,10 +3130,7 @@ void Solar_801A7750(void) {
         Object_SetInfo(&actor->info, actor->obj.id);
         actor->iwork[11] = 1;
 
-        if (CVarGetInteger("gTeamFaces", 1) == 1) {
-            // @port: Setup team faces
-            actor->iwork[14] = i + 2;
-        }
+        Actor_SetOptionalTeamFace(actor, FACE_FOX + team);
 
         AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, actor->sfxSource, 4);
     }

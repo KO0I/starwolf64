@@ -10,10 +10,10 @@ static inline float Flight6DOF_Wrap(float degrees) {
  * Compose rotations in the craft's frame, then recover the engine angles.
  * Keeping the full basis avoids a world-up pitch axis and singular pitch rates. */
 static inline void Flight6DOF_Rotate(float* pitch, float* yaw, float* roll,
-                                    float pitchStep, float rollStep) {
+                                    float pitchStep, float yawStep, float rollStep) {
     const float radians = 0.01745329251994329577f;
     const float degrees = 57.29577951308232088f;
-    if (pitchStep == 0.0f && rollStep == 0.0f) {
+    if (pitchStep == 0.0f && yawStep == 0.0f && rollStep == 0.0f) {
         return;
     }
     float cp = cosf(*pitch * radians), sp = sinf(*pitch * radians);
@@ -23,17 +23,20 @@ static inline void Flight6DOF_Rotate(float* pitch, float* yaw, float* roll,
     float up[3] = { cy * sr - sy * sp * cr, cp * cr, -sy * sr - cy * sp * cr };
     float forward[3] = { sy * cp, sp, cy * cp };
 
-    /* Roll first, so simultaneous pitch uses the new bank angle. */
+    /* Roll first, so simultaneous pitch and yaw use the new bank angle. */
     cr = cosf(rollStep * radians);
     sr = sinf(rollStep * radians);
     cp = cosf(pitchStep * radians);
     sp = sinf(pitchStep * radians);
+    float yawCos = cosf(yawStep * radians);
+    float yawSin = sinf(yawStep * radians);
     for (int i = 0; i < 3; i++) {
         float bankedRight = right[i] * cr - up[i] * sr;
         float bankedUp = right[i] * sr + up[i] * cr;
-        right[i] = bankedRight;
+        float pitchedForward = bankedUp * sp + forward[i] * cp;
         up[i] = bankedUp * cp - forward[i] * sp;
-        forward[i] = bankedUp * sp + forward[i] * cp;
+        right[i] = bankedRight * yawCos - pitchedForward * yawSin;
+        forward[i] = pitchedForward * yawCos + bankedRight * yawSin;
     }
     float horizontal = hypotf(forward[0], forward[2]);
     *pitch = atan2f(forward[1], horizontal) * degrees;

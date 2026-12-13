@@ -4,9 +4,15 @@
  * Description: Starfox Radio Handler
  */
 
+#include "campaign.h"
 #include "prevent_bss_reordering.h"
 #include "global.h"
 #include "sf64net.h"
+#include "finale.h"
+#include "crew_roster.h"
+#include "bolse_station.h"
+#include "venom_mission.h"
+#include "reverse_titania.h"
 #include "assets/ast_allies.h"
 #include "assets/ast_corneria.h"
 #include "assets/ast_meteo.h"
@@ -57,9 +63,14 @@ s32 func_radio_800BA7BC(u16* msg, s32 priority) {
 }
 
 void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
+    s32 voiceId = -1;
+    VenomMission_RouteRadio(&msg, character, &voiceId);
     TeamId teamId;
     s32 pad;
     s32 priority;
+    if (Campaign_IsReverse()) {
+        if (gGameState == GSTATE_PLAY && gCurrentLevel == LEVEL_TITANIA) return;
+    }
     msg = SEGMENTED_TO_VIRTUAL(msg);
 
     switch (msg[0]) {
@@ -126,7 +137,7 @@ void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
     gRadioMsg = msg;
     gRadioState = 100;
 
-    gRadioMsgId = Message_IdFromPtr(msg);
+    gRadioMsgId = voiceId >= 0 ? voiceId : Message_IdFromPtr(msg);
     Audio_PlayVoice(gRadioMsgId);
 }
 
@@ -453,6 +464,36 @@ void func_radio_800BAAE8(void) {
             }
             break;
     }
+    u16* crewPortrait = CrewRoster_Portrait(gCurrentRadioPortrait);
+    if (crewPortrait != NULL) radioPortraitTex = crewPortrait;
+    /* The playable crew flies Wolfens; radio static keeps the same allegiance. */
+    switch ((s32) gRadioMsgRadioId) {
+        case RCID_FOX: case RCID_FOX_RED: case RCID_FOX_EXPERT:
+        case RCID_FALCO: case RCID_FALCO_RED:
+        case RCID_SLIPPY: case RCID_SLIPPY_RED:
+        case RCID_PEPPY: case RCID_PEPPY_RED:
+        case RCID_KATT: case RCID_ROB64: case RCID_ROB64_RED: case RCID_ROB64_2:
+        case RCID_ROB64_TITLE:
+        case RCID_GEN_PEPPER: case RCID_GEN_PEPPER_TITLE: /* Allied Andross in this campaign. */
+            sRadioUseRedBox = true;
+            break;
+        case RCID_WOLF: case RCID_WOLF_2:
+        case RCID_LEON: case RCID_LEON_2:
+        case RCID_PIGMA: case RCID_PIGMA_2:
+        case RCID_ANDREW: case RCID_ANDREW_2:
+            sRadioUseRedBox = true;
+            break;
+        case RCID_JAMES: case RCID_BILL:
+        case RCID_ANDROSS: case RCID_ANDROSS_RED: /* Enemy Pepper in this campaign. */
+        case RCID_BOSS_CORNERIA: case RCID_BOSS_CORNERIA2: case RCID_BOSS_METEO:
+        case RCID_BOSS_AREA6: case RCID_CAIMAN_AREA6: case RCID_BOSS_ZONESS:
+        case RCID_BOSS_SECTORX: case RCID_BOSS_SECTORY: case RCID_BOSS_MACBETH:
+            sRadioUseRedBox = false;
+            break;
+    }
+    u16* rival = VenomMission_RadioPortrait(gCurrentRadioPortrait);
+    if (rival) radioPortraitTex = rival;
+    if (VenomMission_RadioName(gRadioMsgRadioId)) sRadioUseRedBox = false;
     if ((radioPortraitTex != NULL) && (gRadioPortraitScaleY != 0.0f)) {
         temp_fa0 = (2.0f * gRadioPortraitScaleY) + gRadioPortraitPosY;
         if ((gRadioPortraitPosY + 20.0f) <= temp_fa0) {
@@ -477,6 +518,31 @@ void func_radio_800BAAE8(void) {
     }
 }
 
+static void Radio_DrawTextBox(u8* texture, u16* palette, f32 y, f32 scaleY, bool red) {
+    RCP_SetupDL(&gMasterDisp, SETUPDL_85_OPTIONAL);
+    if (red) {
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 25, 25, 170);
+    } else {
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 60, 60, 255, 170);
+    }
+    Lib_TextureRect_CI8(&gMasterDisp, texture, palette, 32, 32, gRadioTextBoxPosX, y,
+                       gRadioTextBoxScaleX, scaleY);
+}
+
+void Radio_DrawCustomDialogue(const RadioCustomMessage* dialogue, s32 visibleChars) {
+    Radio_CalculatePositions();
+    Radio_DrawTextBox((u8*) aMsgWindowBgTex, (u16*) aMsgWindowBgTLUT, gRadioTextBoxPosY + 1.0f, 1.3f, false);
+    dialogue->drawPortrait(dialogue->portraitId, gRadioPortraitPosX, gRadioPortraitPosY + 1.0f);
+
+    RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);
+    gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 0, 255);
+    Graphics_DisplaySmallText(gRadioTextBoxPosX - 1.0f, gRadioPrintPosY - 7, 1.0f, 1.0f, (char*) dialogue->name);
+    if (visibleChars > 0) {
+        RCP_SetupDL(&gMasterDisp, SETUPDL_85_OPTIONAL);
+        Message_DisplayText(&gMasterDisp, dialogue->message, gRadioPrintPosX, gRadioPrintPosY, visibleChars);
+    }
+}
+
 void func_radio_800BB388(void) {
     static f32 D_800D4A78 = -1.0f;
     f32 temp_fa0;
@@ -497,8 +563,6 @@ void func_radio_800BB388(void) {
 
         sp30 = temp_fa0 * D_800D4A78;
 
-        RCP_SetupDL(&gMasterDisp, SETUPDL_85_OPTIONAL);
-
         switch (gGameState) {
             case GSTATE_TITLE:
             case GSTATE_ENDING:
@@ -512,14 +576,8 @@ void func_radio_800BB388(void) {
                 break;
         }
 
-        if (sRadioUseRedBox == true) {
-            gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 25, 25, 170);
-        } else {
-            gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 60, 60, 255, 170);
-        }
-
-        Lib_TextureRect_CI8(&gMasterDisp, texture, palette, 32, 32, gRadioTextBoxPosX, gRadioTextBoxPosY + 16.0f + sp30,
-                            gRadioTextBoxScaleX, gRadioTextBoxScaleY);
+        Radio_DrawTextBox(texture, palette, gRadioTextBoxPosY + 16.0f + sp30, gRadioTextBoxScaleY,
+                          sRadioUseRedBox);
     }
 
     if (gRadioTextBoxScaleY == 1.3f) {
@@ -533,6 +591,9 @@ s32 D_radio_80178748; // set to 1, never used
 s32 sRadioCheckMouthFlag;
 
 void Radio_Draw(void) {
+    if (Campaign_IsReverse()) {
+        if (ReverseTitania_DrawRadio()) return;
+    }
     s32 idx;
     RadioCharacterId radioCharId;
     u32 ret;
@@ -724,6 +785,13 @@ void Radio_Draw(void) {
                 break;
         }
 
+    }
+
+    if (gGameState == GSTATE_PLAY && Finale_DrawRadio()) {
+        return;
+    }
+    if ((gGameState == GSTATE_PLAY) && Bolse_StationIsActive() && Bolse_StationDrawRadio()) {
+        return;
     }
 
     if (((gRadioState > 0) && (gRadioState != 100)) && !gHideRadio) {

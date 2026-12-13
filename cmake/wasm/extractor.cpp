@@ -49,6 +49,8 @@ static std::string readArchive(zip_t* archive, const std::string& path) {
     return data;
 }
 
+#include "reverse_assets.inc"
+
 static void applyMod() {
     const auto recipe = json::parse(readFile("/mod/recipe.json"));
     if (recipe.at("format") != "starwolf64-native-mod-v2")
@@ -141,6 +143,7 @@ int main() {
         Companion::Pack("/source/port", "/output/starship.o2r", ArchiveType::O2R);
         std::cout << "STARWOLF_STAGE:Applying the Starwolf mod" << std::endl;
         applyMod();
+        preserveReverseAssets();
         std::cout << "STARWOLF_STAGE:Game prepared" << std::endl;
         return 0;
     } catch (const std::exception& error) {

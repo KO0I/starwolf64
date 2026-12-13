@@ -1,0 +1,39 @@
+{
+  "canvas_px": [
+    1429,
+    1618
+  ],
+  "resolution": [
+    true,
+    600.0,
+    600.0
+  ],
+  "trim_mm": [
+    54.5,
+    62.5
+  ],
+  "bleed_mm": 3,
+  "corner_radii_mm": [
+    4,
+    3
+  ],
+  "top_circle_radius_mm": 162.5,
+  "top_fillet_center_mm": [
+    4.0,
+    5.714517572576256
+  ],
+  "top_tangent_mm": [
+    3.413249211356465,
+    1.7577861548494695
+  ],
+  "reopened_xcf": true,
+  "artwork_layers": [
+    "Editable prototype footer",
+    "Editable 64 title",
+    "Editable platform heading",
+    "Footer band",
+    "STAR WOLF \u2014 existing transparent project logo",
+    "Crew artwork \u2014 existing project prototype",
+    "Full-bleed navy / violet background"
+  ]
+}

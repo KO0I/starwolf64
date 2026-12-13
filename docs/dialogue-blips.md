@@ -1,6 +1,8 @@
 # Dialogue blips
 
-This optional mod replaces recorded dialogue with short character clips in both native Starship and a standalone US 1.1 ROM. It supports the original Star Fox cast and Starwolf64. Each voice bank has sixteen distinct clips. Starwolf64 keeps the approved Wolf, Panther, Kami, Krystal, and Expert Vitzy clips, including Krystal’s lower-fidelity processing.
+This optional mod replaces recorded dialogue with short character clips in both native Starship and a standalone US 1.1 ROM. It supports the original Star Fox cast and Starwolf64. Each voice bank has sixteen distinct clips. Starwolf64 keeps the approved Wolf, Panther, Kami, Krystal, and Vitzy clips, including Krystal’s lower-fidelity processing.
+
+In Starwolf64, each crew role uses the pilot selected for that slot, including the lead in Expert mode. Wolf uses the source recording’s base pitch. Personalized Original and Reverse cartridge downloads bake the chosen voices into the ROM.
 
 The builder covers 725 recorded dialogue events. Of these, 724 have ordinary dialogue text and one is an unused recording, ID 20256. Another 54 text entries have no recorded voice. Their existing silent or training-beep behavior remains intact. Thirty-two recordings have no reliable speaker attribution. Each receives clips derived from its own source recording, labelled by source ID. The coverage report preserves the evidence and every assignment.
 

@@ -1,0 +1,18 @@
+{
+  "character": "Andross",
+  "segment": "ast_title",
+  "skeleton": "aAndrossSkel",
+  "limbs": 61,
+  "mesh_limbs": 12,
+  "triangles": 508,
+  "textures": 13,
+  "materials": 13,
+  "animations": {
+    "D_ANDROSS_C017050": 20,
+    "D_ANDROSS_C00208C": 12
+  },
+  "animation_fps": 30,
+  "units": "original N64 model units",
+  "root_motion": "fixed",
+  "notes": "Rigid animated limb hierarchy. Source root translation matches mode 0; fixed translation matches modes 1/5. Game runtime pose overrides and N64 lighting/combiners are not baked."
+}

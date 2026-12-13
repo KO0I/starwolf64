@@ -76,10 +76,10 @@
       ],
       "gapSeconds": 0.0575,
       "playback": "syllables",
-      "pitchSemitones": -3,
+      "pitchSemitones": 0,
       "bassShelfDb": 5,
       "tempo": 1,
-      "sha256": "3da43ac1137cda220e7d300d0953a66676e10402846e3c80f17ec2134fa8ce6e"
+      "sha256": "ab682f7dc6f8fb7f5d119638a85abb2e0359e69d44cc72849041cfeeba4fbe6c"
     },
     {
       "name": "panther",
@@ -492,7 +492,7 @@
       "tuning": 0.21875,
       "source_wav": "audio_data/samples/voice/ast_audio_v1_sample_126B0.wav",
       "source_wav_sha256": "8aff133fa24b212d5b0e3d591e0bb7b3b6c98cae3c583a003c59a57a5ba511e6",
-      "pitch_shift_semitones": -3,
+      "pitch_shift_semitones": 0,
       "bass_shelf_db": 5,
       "bass_shelf_hz": 200
     },

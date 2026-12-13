@@ -785,19 +785,9 @@ void SectorZ_CsTeamInit(ActorCutscene* this, s32 index) {
 
     Object_SetInfo(&this->info, this->obj.id);
 
-    if (CVarGetInteger("gTeamFaces", 1) == 1) {
-        // @port: Setup team faces
-        switch (index) {
-            case 0: // Slippy
-                this->iwork[14] = index + 3;
-                break;
-            case 1: // Falco
-                this->iwork[14] = index + 1;
-                break;
-            case 2: // Peppy
-                this->iwork[14] = index + 2;
-                break;
-        }
+    static const s32 teamFaces[] = { FACE_SLIPPY, FACE_FALCO, FACE_PEPPY };
+    if (index >= 0 && index < ARRAY_COUNT(teamFaces)) {
+        Actor_SetOptionalTeamFace(this, teamFaces[index]);
     }
 
     AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);

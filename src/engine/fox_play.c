@@ -1,9 +1,17 @@
+#include "campaign.h"
 #include "prevent_bss_reordering.h"
 #include "global.h"
 #include "campaign_vehicle.h"
 #include "campaign_arena.h"
 #include "bolse_interior.h"
 #include "sf64net.h"
+#include "crew_pilots.h"
+#include "campaign_coop.h"
+#include "crew_roster.h"
+#include "finale.h"
+#include "lock_on.h"
+#include "venom_mission.h"
+#include "reverse_titania.h"
 #include "fox_map.h"
 #include "assets/ast_corneria.h"
 #include "assets/ast_training.h"
@@ -27,6 +35,7 @@
 #include "assets/ast_zoness.h"
 #include "port/hooks/Events.h"
 #include "port/Flight6DOF.h"
+#include "bolse_station.h"
 
 extern float gCurrentScreenWidth;
 extern float gCurrentScreenHeight;
@@ -42,12 +51,6 @@ f32 sMusicVolume = 0.0f;
 f32 sVoiceVolume = 0.0f;
 f32 sSfxVolume = 0.0f;
 u8 gVenomHardClear = 0;
-u8 sSaveSlotFromLevel[20] = {
-    PLANET_CORNERIA, PLANET_METEO,      PLANET_SECTOR_X, PLANET_AREA_6,   PLANET_AREA_6,
-    PLANET_SECTOR_Y, SAVE_SLOT_VENOM_1, SAVE_SLOT_SOLAR, PLANET_ZONESS,   SAVE_SLOT_VENOM_1,
-    PLANET_CORNERIA, PLANET_MACBETH,    PLANET_TITANIA,  PLANET_AQUAS,    PLANET_FORTUNA,
-    PLANET_METEO,    PLANET_KATINA,     PLANET_BOLSE,    PLANET_SECTOR_Z, SAVE_SLOT_VENOM_2,
-};
 
 u8 gSavedZoSearchlightStatus;
 f32 gArwingSpeed;
@@ -549,7 +552,7 @@ void Play_Setup(void) {
     gSavedHitCount = gCsFrameCount = gLevelStartStatusScreenTimer = gLevelClearScreenTimer = gRadioState = 0;
     D_ctx_8017782C = true;
 
-    if (((gCurrentLevel == LEVEL_VENOM_2) && (gNextLevelPhase == 2)) || (gCurrentLevel == LEVEL_VENOM_ANDROSS)) {
+    if (Finale_IsQueued() || ((gCurrentLevel == LEVEL_VENOM_2) && (gNextLevelPhase == 2)) || (gCurrentLevel == LEVEL_VENOM_ANDROSS)) {
         return;
     }
 
@@ -2641,6 +2644,8 @@ void Player_InitializeAll(void) {
     }
 }
 
+extern s32 D_ending_80196D00;
+
 void Player_Initialize(Player* player) {
     u8* ptr = (u8*) player;
     u32 i;
@@ -2979,7 +2984,8 @@ void Play_Init(void) {
         gTeamShields[3] = 0;
     }
 
-    MEM_ARRAY_ALLOCATE(gPlayer, Play_PlayerSlotCount());
+    MEM_ARRAY_ALLOCATE(gPlayer, 4);
+    Coop_Init();
     Player_InitializeAll();
     for (i = 0; i < Play_PlayerSlotCount(); i++) {
         gPlayer[i].num = i;
@@ -3016,7 +3022,9 @@ void Play_Init(void) {
                 break;
 
             case LEVEL_BOLSE:
-                if (!D_ctx_8017782C) {
+                if (Bolse_StationIsActive()) {
+                    Bolse_LoadLevelObjects();
+                } else if (!D_ctx_8017782C) {
                     Bolse_LoadLevelObjects();
                     ActorAllRange_SpawnTeam();
                 }
@@ -3049,7 +3057,10 @@ void Play_Init(void) {
 }
 
 bool Player_IsVitzy(s32 playerNum) {
-    return !gVersusMode && gExpertMode && (playerNum == 0);
+    if (playerNum < 0 || playerNum >= CREW_ROSTER_SLOTS) {
+        return false;
+    }
+    return CrewRoster_IsVitzyShip(CrewRoster_PlayerSlot(playerNum));
 }
 
 void Player_SetupArwingShot(Player* player, PlayerShot* shot, f32 arg2, f32 arg3, PlayerShotId shotId, f32 speed) {
@@ -3058,6 +3069,9 @@ void Player_SetupArwingShot(Player* player, PlayerShot* shot, f32 arg2, f32 arg3
     Vec3f sp2C;
 
     PlayerShot_Initialize(shot);
+    if (shotId == PLAYERSHOT_LOCK_SEARCH && Player_Uses6DOF(player)) {
+        speed = LOCK_ON_6DOF_SEARCH_SPEED;
+    }
 
     Matrix_RotateY(gCalcMatrix, (player->yRot_114 + player->rot.y + 180.0f) * M_DTOR, MTXF_NEW);
     Matrix_RotateX(gCalcMatrix, -((player->xRot_120 + player->rot.x + player->aerobaticPitch) * M_DTOR), MTXF_APPLY);
@@ -3095,7 +3109,7 @@ void Player_SetupArwingShot(Player* player, PlayerShot* shot, f32 arg2, f32 arg3
         shot->obj.pos.x = player->pos.x + sp2C.x;
         shot->obj.pos.y = player->pos.y + sp2C.y;
         shot->obj.pos.z = player->trueZpos + sp2C.z;
-        shot->timer = 38;
+        shot->timer = Player_Uses6DOF(player) ? LOCK_ON_6DOF_SEARCH_TICKS : 38;
     } else {
         shot->obj.pos.x = player->pos.x + sp2C.x + (sp38.x * 1.2);
         shot->obj.pos.y = player->pos.y + sp2C.y + (sp38.y * 1.2);
@@ -3247,9 +3261,18 @@ void Player_ArwingLaser(Player* player) {
     CALL_EVENT(PlayerActionPostShootEvent, player, &gPlayerShots[i]);
 }
 
-void Player_SmartBomb(Player* player) {
+bool Player_UsesSmartBombs(const Player* player) {
+    return CrewRoster_UsesSmartBombs(CrewRoster_PlayerSlot(player->num));
+}
 
-    if ((gBombCount[player->num] != 0) && (gBombButton[player->num] & gInputPress->button) &&
+void Player_SmartBomb(Player* player) {
+    u16 bombButtons = gBombButton[player->num];
+
+    if (Player_UsesSmartBombs(player)) {
+        bombButtons |= gShootButton[player->num];
+    }
+
+    if ((gBombCount[player->num] != 0) && (bombButtons & gInputPress->button) &&
         (gPlayerShots[ARRAY_COUNT(gPlayerShots) - 1].obj.status == SHOT_FREE)) {
         CALL_CANCELLABLE_RETURN_EVENT(PlayerActionPreBombEvent, player);
 
@@ -3259,7 +3282,10 @@ void Player_SmartBomb(Player* player) {
             gBombCount[player->num]--;
         }
 
-        if (player->form == FORM_ARWING) {
+        if (gLevelMode == LEVELMODE_TURRET) {
+            Turret_SetupShot(player, &gPlayerShots[ARRAY_COUNT(gPlayerShots) - 1], 0.0f, -100.0f, 200.0f,
+                             PLAYERSHOT_BOMB, 180.0f);
+        } else if (player->form == FORM_ARWING || player->form == FORM_BLUE_MARINE) {
             Player_SetupArwingShot(player, &gPlayerShots[ARRAY_COUNT(gPlayerShots) - 1], 0.0f, 0.0f, PLAYERSHOT_BOMB,
                                    180.0f);
         } else if (player->form == FORM_LANDMASTER) {
@@ -3527,6 +3553,11 @@ bool Player_UpdateLockOn(Player* player) {
 void Player_Shoot(Player* player) {
     bool rapidFire = CVarGetInteger("gRapidFire", 0) == 1;
 
+    if (Player_UsesSmartBombs(player)) {
+        Player_SmartBomb(player);
+        return;
+    }
+
     switch (player->form) {
         case FORM_ARWING:
             if ((player->arwing.rightWingState <= WINGSTATE_BROKEN) ||
@@ -3600,6 +3631,7 @@ void Player_Shoot(Player* player) {
 void Player_ArwingBank(Player* player) {
     f32 sp3C;
     f32 sp38;
+    bool shoulderBank = !Player_Uses6DOF(player);
 
     sp3C = 0.0f;
     if ((player->arwing.rightWingState <= WINGSTATE_BROKEN) && (player->arwing.leftWingState == WINGSTATE_INTACT)) {
@@ -3610,7 +3642,7 @@ void Player_ArwingBank(Player* player) {
     }
 
     sp38 = 0.1f;
-    if ((gInputHold->button & Z_TRIG) && !(gInputHold->button & R_TRIG)) {
+    if (shoulderBank && (gInputHold->button & Z_TRIG) && !(gInputHold->button & R_TRIG)) {
         sp3C = 90.0f;
         sp38 = 0.2f;
         if (player->zRotBank < 70.0f) {
@@ -3624,7 +3656,7 @@ void Player_ArwingBank(Player* player) {
         }
     }
 
-    if ((gInputHold->button & R_TRIG) && !(gInputHold->button & Z_TRIG)) {
+    if (shoulderBank && (gInputHold->button & R_TRIG) && !(gInputHold->button & Z_TRIG)) {
         sp3C = -90.0f;
         sp38 = 0.2f;
         if (player->zRotBank > -70.0f) {
@@ -3639,6 +3671,10 @@ void Player_ArwingBank(Player* player) {
     }
 
     Math_SmoothStepToF(&player->zRotBank, sp3C, sp38, 10.0f, 0.f);
+
+    if (!shoulderBank) {
+        return;
+    }
 
     if (gInputPress->button & Z_TRIG) {
         player->sfx.bank = 1;
@@ -3717,7 +3753,7 @@ void Player_UpdatePath(Player* player) {
         gPathGroundScroll = player->zPathVel;
     }
 
-    if (!gBossActive && (player->zPath > 500000.0f)) {
+    if (!VenomMission_IsEscape() && !gBossActive && (player->zPath > 500000.0f)) {
         player->zPath = 0.0f;
         player->pos.z = 0.0f;
         gObjectLoadIndex = 0;
@@ -3762,6 +3798,10 @@ void Player_UpdatePath(Player* player) {
 
 void Player_CheckBounds360(Player* player) {
     if(BolseInterior_Active()){BolseInterior_Constrain(player);return;}
+    if (Bolse_StationIsActive()) {
+        Bolse_StationConstrain(player);
+        return;
+    }
     f32 var_fv1;
     bool var_v0 = false;
 
@@ -3816,29 +3856,35 @@ void Player_CheckBounds360(Player* player) {
     }
 }
 
-static bool Player_Uses6DOF(Player* player) {
-    return (player->form == FORM_ARWING) && (BolseInterior_Active() || CVarGetInteger("gSixDofFlight", 0));
+bool Player_Uses6DOF(const Player* player) {
+    return player && (player->form == FORM_ARWING) &&
+           (BolseInterior_Active() || (Bolse_StationIsActive() ? Bolse_StationUses6DOF() : CVarGetInteger("gSixDofFlight", 0)));
+}
+
+bool Player_CanToggle6DOF(const Player* player) {
+    return !BolseInterior_Active() && (gGameState == GSTATE_PLAY) &&
+           (player->num == 0) && (player->form == FORM_ARWING) &&
+           (player->state == PLAYERSTATE_ACTIVE) && (gPlayState == PLAY_UPDATE) &&
+           (gLevelMode != LEVELMODE_TURRET) && !player->somersault &&
+           (gRadioState == 0) && (gCallTimer == 0) && (Audio_GetCurrentVoice() == 0);
 }
 
 static void Player_Update6DOFToggle(Player* player) {
-    if(BolseInterior_Active())return;
-    if ((player->num != 0) || (player->form != FORM_ARWING) ||
-        (player->state != PLAYERSTATE_ACTIVE) || (gPlayState != PLAY_UPDATE) ||
-        (gLevelMode == LEVELMODE_TURRET) || player->somersault ||
-        !(gInputPress->button & R_CBUTTONS) || (gRadioState != 0) ||
-        (gCallTimer != 0) || (Audio_GetCurrentVoice() != 0)) {
+    if (!(gInputPress->button & R_CBUTTONS) || !Player_CanToggle6DOF(player)) {
         return;
     }
 
-    bool enabled = !CVarGetInteger("gSixDofFlight", 0);
-    CVarSetInteger("gSixDofFlight", enabled);
+    bool enabled = !Player_Uses6DOF(player);
+    if (Bolse_StationIsActive()) Bolse_StationSet6DOF(enabled);
+    else { CVarSetInteger("gSixDofFlight", enabled); CVarSave(); }
     AUDIO_PLAY_SFX(enabled ? NA_SE_MAP_WINDOW_OPEN : NA_SE_MAP_WINDOW_CLOSE, gDefaultSfxSource, 4);
-    CVarSave();
     gInputPress->button &= ~R_CBUTTONS;
 }
 
 static void Player_Steer6DOF(Player* player, bool allRange) {
     f32 pitchInput = gInputPress->stick_y * (CVarGetInteger("gInvertYAxis", 0) ? 1.0f : -1.0f);
+    f32 yawInput = ((gInputHold->button & Z_TRIG) != 0) - ((gInputHold->button & R_TRIG) != 0);
+    yawInput *= 85.0f;
     f32 rollStep = -gInputPress->stick_x * (3.0f / 85.0f);
     f32 extraRoll = player->zRotBank + player->zRotBarrelRoll;
     f32 roll = Flight6DOF_Wrap(player->rot.z + extraRoll);
@@ -3854,7 +3900,7 @@ static void Player_Steer6DOF(Player* player, bool allRange) {
     if (allRange) {
         f32 pitch = player->xRot_120 + player->rot.x + player->aerobaticPitch;
         f32 yaw = player->yRot_114 + player->rot.y;
-        Flight6DOF_Rotate(&pitch, &yaw, &roll, pitchInput * (1.8f / 85.0f), rollStep);
+        Flight6DOF_Rotate(&pitch, &yaw, &roll, pitchInput * (1.8f / 85.0f), yawInput * (1.8f / 85.0f), rollStep);
         player->rot.x = pitch - player->xRot_120;
         player->yRot_114 = yaw;
         player->rot.y = player->yRotVel_11C = player->aerobaticPitch = 0.0f;
@@ -3862,10 +3908,40 @@ static void Player_Steer6DOF(Player* player, bool allRange) {
         /* On rails, keep the nose within the stage's forward flight corridor. */
         roll = Flight6DOF_Wrap(roll + rollStep);
         Math_SmoothStepToAngle(&player->aerobaticPitch, 0.0f, 0.1f, 5.0f, 0.01f);
-        Math_SmoothStepToF(&player->rot.x, COS_DEG(roll) * pitchInput * 0.68f, 0.1f, 2.3f, 0.03f);
-        Math_SmoothStepToF(&player->rot.y, SIN_DEG(roll) * pitchInput * 0.68f, 0.1f, 2.3f, 0.03f);
+        f32 sinRoll = SIN_DEG(roll);
+        f32 cosRoll = COS_DEG(roll);
+        Math_SmoothStepToF(&player->rot.x, (cosRoll * pitchInput - sinRoll * yawInput) * 0.68f, 0.1f, 2.3f, 0.03f);
+        Math_SmoothStepToF(&player->rot.y, (sinRoll * pitchInput + cosRoll * yawInput) * 0.68f, 0.1f, 2.3f, 0.03f);
     }
     player->rot.z = Flight6DOF_Wrap(roll - extraRoll);
+}
+
+/* Change the steering reference frame without moving the ship or its hitbox. */
+static void Player_RotateFlightFrame(Player* player, f32 angle) {
+    Vec3f right = {1,0,0}, up = {0,1,0}, forward = {0,0,1};
+    Vec3f r, u, f;
+    f32 yaw = player->yRot_114 + player->rot.y + 180;
+    Matrix_RotateZ(gCalcMatrix, angle*M_DTOR, MTXF_NEW);
+    Matrix_RotateY(gCalcMatrix, yaw*M_DTOR, MTXF_APPLY);
+    Matrix_RotateX(gCalcMatrix, -(player->xRot_120+player->rot.x+player->aerobaticPitch)*M_DTOR, MTXF_APPLY);
+    Matrix_RotateZ(gCalcMatrix, -(player->rot.z+player->zRotBank+player->zRotBarrelRoll)*M_DTOR, MTXF_APPLY);
+    Matrix_MultVec3fNoTranslate(gCalcMatrix, &right, &r);
+    Matrix_MultVec3fNoTranslate(gCalcMatrix, &up, &u);
+    Matrix_MultVec3fNoTranslate(gCalcMatrix, &forward, &f);
+    f32 horizontal = sqrtf(SQ(f.x)+SQ(f.z));
+    f32 pitch = atan2f(f.y,horizontal)*M_RTOD;
+    f32 roll;
+    if (horizontal > 0.00001f) {
+        yaw = atan2f(f.x,f.z)*M_RTOD;
+        roll = atan2f(-r.y,u.y)*M_RTOD;
+    } else {
+        f32 cy = COS_DEG(yaw), sy = SIN_DEG(yaw);
+        roll = atan2f(cy*u.x-sy*u.z,cy*r.x-sy*r.z)*M_RTOD;
+    }
+    player->yRot_114 = Flight6DOF_Wrap(yaw-180-player->rot.y);
+    player->rot.x = pitch-player->xRot_120-player->aerobaticPitch;
+    player->rot.z = Flight6DOF_Wrap(roll-player->zRotBank-player->zRotBarrelRoll);
+    player->bankAngle = roll;
 }
 
 void Player_MoveArwing360(Player* player) {
@@ -3882,6 +3958,12 @@ void Player_MoveArwing360(Player* player) {
     Vec3f sp4C;
     Vec3f sp40;
 
+    bool panelFlight = Bolse_StationIsActive() && !Player_Uses6DOF(player);
+    f32 panelAngle = panelFlight ? Bolse_StationFloorAngle(player) : 0;
+    f32 altitude = panelFlight ?
+        -player->pos.x*SIN_DEG(panelAngle)+player->pos.y*COS_DEG(panelAngle)+
+        BOLSE_STATION_RADIUS*COS_DEG(180.0f/BOLSE_STATION_SIDES) : player->pos.y-gGroundHeight;
+    if (panelFlight) Player_RotateFlightFrame(player, -panelAngle);
     if (Player_Uses6DOF(player)) {
         Player_Steer6DOF(player, true);
     } else {
@@ -3951,7 +4033,7 @@ void Player_MoveArwing360(Player* player) {
         var_fa1 = 0.1f;
         temp = -sp78 * gPlayerTurnStickMod;
 
-        if ((temp <= 0.0f) && (player->pos.y < (gGroundHeight + 50.0f))) {
+        if ((temp <= 0.0f) && (altitude < 50.0f)) {
             gPlayerTurnRate *= 2.0f;
             temp = 0.0f;
             var_fa1 = 0.2f;
@@ -3960,7 +4042,7 @@ void Player_MoveArwing360(Player* player) {
         Math_SmoothStepToF(&player->rot.x, temp, var_fa1, gPlayerTurnRate, 0.03f);
 
         var_fv1 = 1.5f;
-        if (player->pos.y < (gGroundHeight + 70.0f)) {
+        if (altitude < 70.0f) {
             var_fv1 = 0.8f;
         }
 
@@ -3971,12 +4053,13 @@ void Player_MoveArwing360(Player* player) {
 
         var_fv0 = 4.0f;
         if (sp7C == 0) {
-            var_fv0 = 1.0f;
+            var_fv0 = panelFlight ? 6.0f : 1.0f;
         }
 
         Math_SmoothStepToF(&player->rot.z, sp7C * 0.6f * var_fv1, 0.1f, var_fv0, 0.03f);
     }
 
+    if (panelFlight) Player_RotateFlightFrame(player, panelAngle);
     player->bankAngle = player->rot.z + player->zRotBank + player->zRotBarrelRoll;
 
     Matrix_RotateY(gCalcMatrix, (player->yRot_114 + player->rot.y + 180.0f) * M_DTOR, MTXF_NEW);
@@ -4821,7 +4904,7 @@ void Player_Setup(Player* playerx) {
     }
 
     gHitCount = gSavedHitCount;
-    if ((gCurrentLevel == LEVEL_VENOM_ANDROSS) || ((gCurrentLevel == LEVEL_VENOM_2) && (gLevelPhase == 2))) {
+    if (VenomMission_IsEscape() || Finale_IsActive() || (gCurrentLevel == LEVEL_VENOM_ANDROSS) || ((gCurrentLevel == LEVEL_VENOM_2) && (gLevelPhase == 2))) {
         if (D_ctx_80177C9C != 0) {
             player->shields = D_ctx_80177C9C - 1;
             gGoldRingCount[0] = D_ctx_80177C94;
@@ -4829,7 +4912,7 @@ void Player_Setup(Player* playerx) {
             player->arwing.leftWingState = D_ctx_80177CB4;
             gRightWingHealth[0] = D_ctx_80177CBC;
             gLeftWingHealth[0] = D_ctx_80177CC4;
-            if (gCurrentLevel == LEVEL_VENOM_ANDROSS) {
+            if (Finale_IsActive() || gCurrentLevel == LEVEL_VENOM_ANDROSS) {
                 D_ctx_80177C94 = D_ctx_80177CAC = D_ctx_80177CB4 = D_ctx_80177CBC = D_ctx_80177CC4 = D_ctx_80177C9C = 0;
             }
         }
@@ -4845,13 +4928,19 @@ void Player_Setup(Player* playerx) {
 
     char buffer[48] = { "\0" };
     sprintf(buffer, "gCheckpoint.%d.Set", gCurrentLevel);
-    if (CVarGetInteger(buffer, 0)) {
+    if (!Finale_IsActive() && CVarGetInteger(buffer, 0)) {
         sprintf(buffer, "gCheckpoint.%d.gSavedGroundSurface", gCurrentLevel);
         gSavedGroundSurface = CVarGetInteger(buffer, gSavedGroundSurface);
         sprintf(buffer, "gCheckpoint.%d.gSavedPathProgress", gCurrentLevel);
         gSavedPathProgress = CVarGetFloat(buffer, gSavedPathProgress);
         sprintf(buffer, "gCheckpoint.%d.gSavedObjectLoadIndex", gCurrentLevel);
         gSavedObjectLoadIndex = CVarGetInteger(buffer, gSavedObjectLoadIndex);
+    }
+
+    if (Finale_IsActive()) {
+        gSavedObjectLoadIndex = 0;
+        gSavedPathProgress = 0.0f;
+        gSavedGroundSurface = SURFACE_WATER;
     }
 
     gMissedZoSearchlight = gSavedZoSearchlightStatus;
@@ -5057,6 +5146,7 @@ void Player_Setup(Player* playerx) {
         gClearPlayerInfo = true;
     }
 
+    if (VenomMission_IsEscape()) gClearPlayerInfo = false;
     if (gClearPlayerInfo && !gVersusMode) {
         for (j = TEAM_ID_FALCO; j < TEAM_ID_MAX; j++) {
             gTeamShields[j] = gSavedTeamShields[j] = gPrevPlanetTeamShields[j] = gPrevPlanetSavedTeamShields[j] = 255;
@@ -5084,6 +5174,14 @@ void Player_Setup(Player* playerx) {
     }
 
     CampaignVehicle_Setup(player);
+    if (Bolse_StationIsActive()) {
+        Bolse_StationStart(player);
+    }
+    if (Finale_IsActive()) {
+        Finale_Start(player);
+    }
+
+    if (Campaign_IsReverse() && gCurrentLevel == LEVEL_TITANIA && player->num == 0) ReverseTitania_Setup(player);
     player->sfx.levelType = gLevelType;
     player->sfx.form = player->form;
 
@@ -5112,6 +5210,7 @@ void Player_Setup(Player* playerx) {
         player->arwing.laserGunsYpos = -10.0f;
     }
     gPauseEnabled = false;
+    if (VenomMission_IsEscape()) VenomMission_InitEscape(player);
 }
 
 void Player_UpdateArwingRoll(Player* player) {
@@ -5287,7 +5386,7 @@ void Player_ArwingBoost(Player* player) {
     if (gLoopBoostTimers[gPlayerNum] != 0) {
         gLoopBoostTimers[gPlayerNum]--;
     }
-    if (!Player_Uses6DOF(player) && !player->somersault && (gDrawBackdrop < 5)) {
+    if (!Bolse_StationIsActive() && !Player_Uses6DOF(player) && !player->somersault && (gDrawBackdrop < 5)) {
         if (stickY >= -50) {
             gLoopDownTimers[gPlayerNum] = 5;
         }
@@ -5407,6 +5506,10 @@ void Player_ArwingBrake(Player* player) {
         sp30 = 1.5f;
         sp34 = 0.35f;
     }
+    if (Player_Uses6DOF(player)) {
+        /* The preceding boost pass also drains the shared meter while braking. */
+        sp30 = sp34 + (sp30 - sp34) * 0.25f;
+    }
 
     player->sfx.brake = false;
 
@@ -5422,7 +5525,7 @@ void Player_ArwingBrake(Player* player) {
         gUturnDownTimers[gPlayerNum] = 5;
     }
 
-    if (!Player_Uses6DOF(player) && (gUturnDownTimers[gPlayerNum] > 0) &&
+    if (!Bolse_StationIsActive() && !Player_Uses6DOF(player) && (gUturnDownTimers[gPlayerNum] > 0) &&
         (gUturnDownTimers[gPlayerNum] < 5) && (gDrawBackdrop < 5) &&
         (gUturnBrakeTimers[gPlayerNum] != 0)) {
         gUturnDownTimers[gPlayerNum] = 0;
@@ -5818,6 +5921,7 @@ void Play_dummy_800B41E0(Player* player) {
 
 void Player_Down(Player* player) {
     if (Player_IsCampaignCompanion(player)) { Player_DownCompanion(player); return; }
+    if (Coop_Down(player)) return;
     if (player->num == 0) {
         Multilock_Reset();
     }
@@ -5892,7 +5996,11 @@ void Player_UpdateOnRails(Player* player) {
             Play_dummy_800B41E0(player);
             Aquas_BlueMarineMove(player);
             Player_UpdatePath(player);
-            Aquas_BlueMarineShoot(player);
+            if (Player_UsesSmartBombs(player)) {
+                Player_SmartBomb(player);
+            } else {
+                Aquas_BlueMarineShoot(player);
+            }
             Player_CollisionCheck(player);
             Player_FloorCheck(player);
             Player_LowHealthAlarm(player);
@@ -6315,7 +6423,13 @@ void Player_Update(Player* player) {
                             }
                             break;
                         case 4:
-                            gNextGameState = GSTATE_MAP;
+                            if (Campaign_IsReverse() && gCurrentLevel == LEVEL_CORNERIA) {
+                                gNextGameState = GSTATE_ENDING;
+                                D_ending_80196D00 = 0;
+                                AUDIO_SET_SPEC(SFXCHAN_0, AUDIOSPEC_27);
+                            } else {
+                                gNextGameState = GSTATE_MAP;
+                            }
                             gLastGameState = GSTATE_PLAY;
                             gDrawMode = DRAW_NONE;
                             break;
@@ -6564,6 +6678,14 @@ static void Camera_Update6DOF(Player* player, bool snap) {
     Matrix_RotateZ(gCalcMatrix, -player->bankAngle * M_DTOR, MTXF_APPLY);
     Matrix_MultVec3fNoTranslate(gCalcMatrix, &offset, &behind);
     Matrix_MultVec3fNoTranslate(gCalcMatrix, &forward, &ahead);
+    bool panelFlight = Bolse_StationIsActive() && !Player_Uses6DOF(player);
+    f32 panelAngle = panelFlight ? Bolse_StationFloorAngle(player) : 0;
+    Vec3f normal = {-SIN_DEG(panelAngle), COS_DEG(panelAngle), 0};
+    if (panelFlight) {
+        f32 distance = (player->alternateView ? 1000 : 300)-player->camDist;
+        behind = (Vec3f){-ahead.x/150*distance+normal.x*50,
+                         -ahead.y/150*distance+normal.y*50,-ahead.z/150*distance};
+    }
     if (snap) {
         player->cam.eye.x = player->pos.x + behind.x;
         player->cam.eye.y = player->pos.y + behind.y;
@@ -6576,7 +6698,19 @@ static void Camera_Update6DOF(Player* player, bool snap) {
     player->cam.at.x = player->pos.x + ahead.x;
     player->cam.at.y = player->pos.y + ahead.y;
     player->cam.at.z = player->pos.z + ahead.z;
-    player->camRoll = Flight6DOF_Wrap(-player->bankAngle);
+    if (panelFlight) {
+        Vec3f view = {player->cam.eye.x-player->cam.at.x,player->cam.eye.y-player->cam.at.y,
+                      player->cam.eye.z-player->cam.at.z};
+        f32 horizontal = sqrtf(SQ(view.x)+SQ(view.z));
+        f32 length = sqrtf(SQ(horizontal)+SQ(view.y));
+        if (horizontal > 0.001f && length > 0.001f) {
+            f32 right = normal.x*view.z/horizontal;
+            f32 up = -normal.x*view.x*view.y/(horizontal*length)+normal.y*horizontal/length;
+            f32 roll = Math_RadToDeg(Math_Atan2F(right,up));
+            if (snap) player->camRoll = roll;
+            else Math_SmoothStepToAngle(&player->camRoll,roll,0.15f,4,0.001f);
+        }
+    } else player->camRoll = Flight6DOF_Wrap(-player->bankAngle);
 }
 
 void Camera_UpdateArwing360(Player* player, bool arg1) {
@@ -6593,7 +6727,7 @@ void Camera_UpdateArwing360(Player* player, bool arg1) {
     f32 atY;
     f32 atZ;
 
-    if (Player_Uses6DOF(player) && (player->state == PLAYERSTATE_ACTIVE) && !player->somersault) {
+    if ((Player_Uses6DOF(player) || Bolse_StationIsActive()) && (player->state == PLAYERSTATE_ACTIVE) && !player->somersault) {
         Camera_Update6DOF(player, arg1);
         return;
     }
@@ -7223,8 +7357,9 @@ void Play_Update(void) {
 
     for (i = 0; i < gCamCount; i++) {
         gPlayer[i].num = gPlayerNum = i;
-        Player_Update(&gPlayer[i]);
+        Coop_PlayerUpdate(&gPlayer[i]);
     }
+    if (Coop_Enabled()) gPlayerNum = 0;
 
     if (Net_IsCampaign()) {
         for (i = 1; i < NET_SLOTS; i++) { gPlayer[i].num = i; Player_UpdateCompanion(&gPlayer[i]); }
@@ -7233,14 +7368,16 @@ void Play_Update(void) {
         gControllerRumble = &gControllerRumbleFlags[0];
     }
 
+    VenomMission_UpdateEscape();
     Object_Update();
     PlayerShot_UpdateAll();
     BonusText_Update();
 
     for (i = 0; i < gCamCount; i++) {
         gPlayer[i].num = gPlayerNum = i;
-        Camera_Update(&gPlayer[i]);
+        Coop_CameraUpdate(&gPlayer[i]);
     }
+    if (Coop_Enabled()) gPlayerNum = 0;
 
     if (Net_IsCampaign()) {
         for (i = 1; i < NET_SLOTS; i++)
@@ -7383,8 +7520,7 @@ void Play_Main(void) {
             }
 
             if ((gControllerPress[gMainController].button & START_BUTTON) &&
-                (gPlayer[0].state == PLAYERSTATE_LEVEL_INTRO) &&
-                gSaveFile.save.data.planet[sSaveSlotFromLevel[gCurrentLevel]].normalClear) {
+                (gPlayer[0].state == PLAYERSTATE_LEVEL_INTRO) && !VenomMission_IsArena()) {
                 Audio_ClearVoice();
                 Audio_SetEnvSfxReverb(0);
                 Play_ClearObjectData();
@@ -7399,6 +7535,7 @@ void Play_Main(void) {
                 gBgColor = 0;
                 gCsFrameCount = gLevelClearScreenTimer = gLevelStartStatusScreenTimer = gRadioState = 0;
                 D_ctx_8017782C = false;
+                break;
             }
 
             if (gVersusMode) {

@@ -29,6 +29,7 @@ void ActorAllRange_UpdateStarWolfEvents(Actor*);
 void ActorAllRange_UpdateEnemyEvents(Actor*);
 void ActorAllRange_ApplyDamage(Actor*);
 bool func_360_80031900(Actor*);
+bool ActorAllRange_UsesAdvancedRivalAI(void);
 void ActorAllRange_Update(Actor* this);
 void ActorAllRange_Draw(Actor* this);
 
@@ -40,6 +41,8 @@ void PlayerShot_Initialize(PlayerShot*);
 void PlayerShot_SpawnEffect344(f32, f32, f32, f32, f32, f32, f32, f32, f32, s32, s32);
 void PlayerShot_UpdateAll(void);
 void PlayerShot_DrawAll(void);
+void Landmaster_DrawLaser(PlayerShot* shot);
+void Landmaster_LoadCourseItem(Item* item, ObjectInit* init);
 
 // fox_bg
 void Background_DrawStarfield(void);
@@ -90,6 +93,7 @@ void Game_OpenMultiplayer(void);
 
 // fox_display
 void Display_ArwingWings(ArwingInfo*);
+void Display_ArwingWingsForSlot(ArwingInfo*, int slot);
 void Display_DrawEngineGlow(EngineGlowColor);
 void Display_SetupPlayerSfxPos(Player*);
 void Display_Update(void);
@@ -101,6 +105,7 @@ void Object_ApplyWaterDistortion(void);
 void AndJamesTrigger_Draw(Actor*);
 
 // fox_edisplay
+void Actor_SetOptionalTeamFace(Actor* actor, s32 face);
 void Graphics_SetScaleMtx(f32);
 void Sprite168_Draw(Sprite*);
 void MeteoBall_Draw(Actor*);
@@ -227,7 +232,7 @@ void CoMoleMissile_Update(CoMoleMissile*);
 void ActorDebris_Update(Actor*);
 void MeteoTunnel_Update(Scenery*);
 void Actor_SetupPlayerShot(PlayerShotId, PlayerShot*, s32, f32, f32, f32, f32, f32, f32, f32, f32, f32);
-void Actor_SpawnPlayerLaser(s32 actorId, f32 xPos, f32 yPos, f32 zPos, f32 xVel, f32 yVel, f32 zVel, f32 xRot, f32 yRot,
+void Actor_FirePilotShot(const Actor* actor, s32 actorId, f32 xPos, f32 yPos, f32 zPos, f32 xVel, f32 yVel, f32 zVel, f32 xRot, f32 yRot,
                             f32 zRot);
 void Actor_SpawnGreatFoxLaser(s32 actorId, f32 xPos, f32 yPos, f32 zPos, f32 xVel, f32 yVel, f32 zVel, f32 xRot, f32 yRot,
                    f32 zRot);
@@ -447,6 +452,9 @@ void Play_dummy_MuteSfx(void);
 s32 Play_GetMaxShields(void);
 void Play_PlaySfxFirstPlayer(f32*, u32);
 bool Player_IsVitzy(s32 playerNum);
+bool Player_UsesSmartBombs(const Player* player);
+bool Player_Uses6DOF(const Player* player);
+bool Player_CanToggle6DOF(const Player* player);
 void Player_SetupArwingShot(Player* player, PlayerShot* shot, f32 arg2, f32 arg3, PlayerShotId shotId, f32 speed);
 void Player_SetupTankShot(Player* player, PlayerShot* shot, PlayerShotId shotId, f32 speed);
 void Play_Setup(void);

@@ -1,0 +1,46 @@
+{
+  "source_archive_sha256": "141bce52b13994844c7089f8e711bcdb2d16bf0e59cdf2cf59aa511033d546dd",
+  "technique": "Exact GLBs captured from production Compiler.emit; native idle pose captured from Bodies.animation.",
+  "models": {
+    "wolf_body": {
+      "sha256": "3dc23c216ee7134faf8917eafea1aae3399889c1f85ba99eb3a42a3c1406db91",
+      "production_path": "characters/wolf/title",
+      "pose": "production standing idle frame0"
+    },
+    "panther_body": {
+      "sha256": "6b4a26d369679aa43398308072284102aec3ad1827560ca6caee209a954842d5",
+      "production_path": "characters/panther/title",
+      "pose": "production standing idle frame0"
+    },
+    "krystal_body": {
+      "sha256": "b1bca927d77fcb77a0e4fde6ff7c6c8df6b0ae606d90405b36031cf18e315b4c",
+      "production_path": "characters/krystal/title",
+      "pose": "production standing idle frame0"
+    },
+    "kami_body": {
+      "sha256": "cbb392937f81332d52d6edddb43178b1dd1ebcbafab104fa80256cf8bfadd4b0",
+      "production_path": "characters/kami/title",
+      "pose": "production standing idle frame0"
+    },
+    "wolf_head": {
+      "sha256": "ddfa2c098d6285036131c7d9df9a8518f72f4f13c1b3104045b22ede34ea5f14",
+      "production_path": "ast_arwing/aAwFoxHeadDL",
+      "pose": "production rest geometry"
+    },
+    "krystal_head": {
+      "sha256": "26786fbf4e6d9d097e2e96166f709d3fe3034acd8adfdc8f21c7910c1f23a4a6",
+      "production_path": "ast_arwing/aAwPeppyHeadDL",
+      "pose": "production rest geometry"
+    },
+    "kami_head": {
+      "sha256": "49c4d6885ba38ce518437e4dde27d1f085808a44fc577a4efe72546566d9f8a7",
+      "production_path": "ast_arwing/aAwSlippyHeadDL",
+      "pose": "production rest geometry"
+    },
+    "panther_head": {
+      "sha256": "657d9e04f7b937a8f30c5f13440dcd9ade493008ebfd21cc9290de63f9eeffe0",
+      "production_path": "ast_arwing/aAwFalcoHeadDL",
+      "pose": "production rest geometry"
+    }
+  }
+}

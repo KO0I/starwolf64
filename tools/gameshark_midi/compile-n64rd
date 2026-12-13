@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+    echo "Usage: sh compile-n64rd /path/to/n64rd-source" >&2
+    exit 2
+fi
+
+source_dir=$(cd "$1" && pwd)
+mapper_dir=$(cd "$(dirname "$0")" && pwd)
+work=$(mktemp -d "$mapper_dir/.n64rd-build.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+for file in n64rd.c gspro.c gspro.h except.c except.h; do
+    cp "$source_dir/$file" "$work/"
+done
+cd "$work"
+patch --batch --fuzz=0 -p1 < "$mapper_dir/n64rd-midi.patch"
+"${CC:-cc}" -std=gnu99 -O2 -Wall n64rd.c gspro.c except.c -o n64rd-midi
+mv n64rd-midi "$mapper_dir/n64rd-midi"
+echo "Built $mapper_dir/n64rd-midi"

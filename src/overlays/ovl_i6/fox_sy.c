@@ -34,6 +34,7 @@ f32 D_i6_801A8440[3];
 
 void SectorY_80197B30(ActorCutscene* this, s32 timer) {
     Actor_Initialize(this);
+    this->crewFace = FACE_FOX;
     this->obj.status = OBJ_ACTIVE;
     this->obj.id = OBJ_ACTOR_CUTSCENE;
 
@@ -2087,9 +2088,8 @@ void SectorY_8019EB80(void) {
     Rand_SetSeed(1, 29100, 9786);
 
     for (i = 0; i <= actorCount; i++, actor++) {
-        if (((i == 0) && (gTeamShields[TEAM_ID_PEPPY] <= 0.0f)) ||
-            ((i == 1) && (gTeamShields[TEAM_ID_SLIPPY] <= 0.0f)) ||
-            ((i == 2) && (gTeamShields[TEAM_ID_FALCO] <= 0.0f))) {
+        int team = TEAM_ID_PEPPY - i;
+        if (i < 3 && gTeamShields[team] <= 0) {
             continue;
         }
         Actor_Initialize(actor);
@@ -2119,11 +2119,8 @@ void SectorY_8019EB80(void) {
         }
         actor->iwork[11] = 1;
 
-        if (CVarGetInteger("gTeamFaces", 1) == 1) {
-            // @port: Setup team faces
-            if ((i >= 0) && (i <= 2)) {
-                actor->iwork[14] = i + 2;
-            }
+        if (i < 3) {
+            Actor_SetOptionalTeamFace(actor, FACE_FOX + team);
         }
 
         AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, actor->sfxSource, 4);
@@ -2657,10 +2654,7 @@ void SectorY_801A06A4(ActorCutscene* this, s32 teamIdx) {
         this->iwork[11] = 1;
         Object_SetInfo(&this->info, this->obj.id);
 
-        if (CVarGetInteger("gTeamFaces", 1) == 1) {
-            // @port: Setup team faces
-            this->iwork[14] = teamIdx + 2;
-        }
+        Actor_SetOptionalTeamFace(this, teamIdx + 2);
 
         AUDIO_PLAY_SFX(NA_SE_ARWING_ENGINE_FG, this->sfxSource, 4);
         AUDIO_PLAY_SFX(NA_SE_ARWING_BOOST, this->sfxSource, 0);

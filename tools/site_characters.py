@@ -7,10 +7,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from build_wolfen import ROOT, END, HEAD_LIFT, COCKPIT_DROP, cartridge_crc, crc64, manifest, inverse
+from allied_roster import VITZY, VITZY_HEAD_SCALE
+from build_wolfen import ROOT, END, cartridge_crc, commands, crc64, manifest, inverse
 from package_site_characters import DEFAULT, verify as verify_package
 from site_character_krystal import focus_eyes as focus_krystal_eyes
-from site_character_gfx import GLB, Compiler
+from site_character_forehead import flatten_jewelry
+from site_character_gfx import GLB, Compiler, roster_head_fit
+from vitzy_cockpit import MOUNT, add_interior, canopy_display, glass_fit
 from site_character_bodies import Bodies
 from site_character_edits import apply_budget, triangle_count
 from site_character_storage import Storage
@@ -53,6 +56,13 @@ KAMI_HEAD_SCALE = 1.155
 KAMI_HEAD_EXTRA_DROP_RATIO = .2
 
 
+def head_fit(low, high, center, multiplier=1.0):
+    scale = min(5.0, *(np.array([554., 623., 636.]) / (high - low))) * multiplier
+    fit = np.diag([scale, scale, scale, 1.])
+    fit[:3, 3] = center - (low + high) * .5 * scale
+    return fit
+
+
 def replace_word(data, offset, old, new):
     if struct.unpack_from('>I', data, offset)[0] != old:
         raise ValueError(f'Unexpected character patch source at {offset:#x}')
@@ -76,6 +86,7 @@ class SiteCharacters:
         self.rom_patches = dict(AIM_PATCHES)
         self.head_patches = []
         self.head_compiler = Compiler(builder, 'ast_arwing', 'characters/pilots')
+        self.cockpit_mesh_reduction = None
 
     def read(self, path):
         with zipfile.ZipFile(DEFAULT) as archive:
@@ -103,11 +114,17 @@ class SiteCharacters:
         wolf_fit_bounds = (low.copy(), high.copy())
         for name, offset in HEAD_SLOTS.items():
             source = f'heads/{name}/head.glb'
+            forehead = None
             if name == 'kami':
                 derived = self.bodies.pilot_heads[name]
                 glb, details = derived['glb'], derived['generated_details']
                 source = 'characters/kami/title/body.glb'
                 reduction = None
+            elif name == 'vitzy':
+                authored = VITZY / 'head.glb'
+                source = authored.relative_to(ROOT).as_posix()
+                glb = GLB(authored.read_bytes())
+                details = reduction = None
             else:
                 glb = wolf if name == 'wolf' else self.read(source)
                 details = None
@@ -116,24 +133,23 @@ class SiteCharacters:
                     details = install_wolf_head(glb, 'pilot')
                 if name == 'krystal':
                     focus_krystal_eyes(glb)
+                    forehead = flatten_jewelry(glb, 'pilot')
                 if name == 'panther':
                     details = install_panther_head(glb, 'pilot')
-            glb.doc.setdefault('asset', {}).setdefault('extras', {})['runtime_smooth_head_normals'] = True
+            if name != 'vitzy':
+                glb.doc.setdefault('asset', {}).setdefault('extras', {})['runtime_smooth_head_normals'] = True
             trim = glb.doc.get('asset', {}).get('extras', {}).get('runtime_hair_trim')
             bounds = self.bounds(glb, referenced_only=True)
             low, high = np.asarray(trim['fit_bounds']) if trim else self.bounds(glb)
             if name == 'wolf':
                 bounds = wolf_fit_bounds
                 low, high = wolf_fit_bounds
-            scale = min(5.0, * (np.array([554., 623., 636.]) / (high - low)))
-            if name == 'panther':
-                scale *= 1.1
+            fit = (roster_head_fit(low, high, multiplier=VITZY_HEAD_SCALE) if name == 'vitzy' else
+                   head_fit(low, high, center, multiplier=1.1 if name == 'panther' else 1.0))
+            scale = fit[0, 0]
             crew_head = name in ('wolf', 'panther', 'krystal', 'kami')
             head_height = (bounds[1][1] - bounds[0][1]) * scale
             seat_drop = head_height * CREW_HEAD_DROP_RATIO if crew_head else 0.
-            fit = np.eye(4)
-            fit[:3, :3] *= scale
-            fit[:3, 3] = center - (low + high) * .5 * scale
             fit[1, 3] -= seat_drop
             if name == 'kami':
                 head_center = (bounds[0] + bounds[1]) * .5
@@ -146,6 +162,13 @@ class SiteCharacters:
             meshes = [(index, fit @ world[index]) for index, node in enumerate(glb.doc['nodes']) if 'mesh' in node]
             path = 'ast_arwing/' + self.builder.assets['ast_arwing', offset][0]
             address, native, triangles = self.head_compiler.emit(glb, meshes, path)
+            if forehead:
+                forehead['native_textures'] = []
+                for material in glb.doc['materials']:
+                    if material.get('name') in forehead['materials']:
+                        texture = self.head_compiler.texture(glb, material)
+                        forehead['native_textures'].append({'path': texture[1],
+                                                            'palette': texture[6][1] if texture[6] else None})
             before = bytes(self.builder.segments['ast_arwing'][offset:offset + 8])
             struct.pack_into('>II', self.builder.segments['ast_arwing'], offset, 0x06010000, address)
             self.head_patches.append((offset, before, address))
@@ -154,41 +177,58 @@ class SiteCharacters:
                 raise ValueError(f'{name} cockpit head exceeds {head_budget} triangles')
             self.heads[name] = {'source': source, 'triangles': triangles,
                                 'fit': fit.tolist(), 'path': path, 'address': address, 'seat_drop': seat_drop,
-                                'generated_details': details, 'triangle_reduction': reduction, 'hair_trim': trim}
+                                'generated_details': details, 'triangle_reduction': reduction, 'hair_trim': trim,
+                                'forehead_jewelry': forehead}
             if name == 'vitzy':
                 if triangles > 216:
                     raise ValueError('Vitzy exceeds the supplied 216-triangle budget')
                 self.builder.gfx('ships/vitzy_fighter/HeadDL', native)
-                self.install_cockpit(fit)
+                # The Bill cockpit is authored in the original pilot mount's coordinates.
+                mount_bounds = self.bounds(self.read('heads/vitzy/head.glb'))
+                self.install_cockpit(head_fit(*mount_bounds, center))
 
     def install_cockpit(self, fit):
         """Use the supplied module inside the existing Bill fighter exterior."""
         b = self.builder
         fighter = b.vitzy_fighter
         glb = self.read('cockpits/vitzy/bill.glb')
+        self.cockpit_mesh_reduction = apply_budget(glb, 'vitzy', 'cockpit')
         world = glb.world_matrices()
-        # The game draws pilot heads in 1/70.925 ship units at this mount.
-        mount = np.eye(4)
-        mount[:3, :3] /= 70.925
-        mount[:3, 3] = [0, 6.4 - COCKPIT_DROP + HEAD_LIFT, -16.5]
+        # Recess the frame and shorten its posts to clear the closed glass.
+        mount = np.diag([1/70.925, .6/70.925, 1/70.925, 1.])
+        mount[:3, 3] = [0., MOUNT['SEAT_Y'] - 3.25, MOUNT['SEAT_Z']]
+        glass = glass_fit()
+        interior = add_interior(glb, fighter, glass)
         body_inverse = np.array(inverse(fighter.matrices[0x9B60]))
         module = [(i, body_inverse @ mount @ fit @ world[i]) for i, n in enumerate(glb.doc['nodes'])
                   if n.get('name') == 'Bill_Wolfen_cockpit_module']
         if len(module) != 1:
             raise ValueError('Missing reviewed Bill cockpit module')
+        module.append((interior, body_inverse))
         private = SimpleNamespace(base=b.base, resources=b.resources, gfx=b.gfx, segments={'ast_arwing': bytearray()})
         self.cockpit_compiler = Compiler(private, 'ast_arwing', 'characters/vitzy/cockpit')
-        _, cockpit, triangles = self.cockpit_compiler.emit(glb, module, 'characters/vitzy/CockpitDL')
-        _, hull = fighter.emit([fighter.hull(body_inverse.tolist(), 'body')], 'reviewed_hull')
-        # Both component streams restore their own material state.
+        _, cockpit, triangles = self.cockpit_compiler.emit(glb, module, 'characters/vitzy/CockpitDL', vertex_limit=fighter.wing_roots.start)
+        _, hull = fighter.emit([fighter.hull(body_inverse.tolist(), 'body')], 'reviewed_hull', preload=fighter.wing_roots)
+        # The cockpit keeps the upper vertex slots reserved for body-space wing roots.
         b.gfx('ships/vitzy_fighter/BodyDL', hull[:-1] + cockpit)
-        b.gfx('ships/vitzy_fighter/CanopyDL', [END])
         full_module = [(i, mount @ fit @ world[i]) for i, n in enumerate(glb.doc['nodes'])
                        if n.get('name') == 'Bill_Wolfen_cockpit_module']
+        full_module.append((interior, np.eye(4)))
         _, full_cockpit, _ = self.cockpit_compiler.emit(glb, full_module, 'characters/vitzy/CockpitFullDL')
         full_sources = [fighter.hull(np.eye(4).tolist(), side) for side in ('body', 'left', 'right')]
         _, full_hull = fighter.emit(full_sources, 'reviewed_full_hull')
         b.gfx('ships/vitzy_fighter/HullDL', full_hull[:-1] + full_cockpit)
+        for name, source in (('CanopyDL', 0x194E0), ('ReflectionDL', 0x183D0), ('CanopyFullDL', 0x194E0)):
+            display = canopy_display(fighter, source, glass, hinged=name != 'CanopyFullDL')
+            if name == 'CanopyFullDL':
+                # The animated hinge receives its material from Display_ArwingWings.
+                # The standalone hull and cartridge draw this after the opaque pilot.
+                setup = commands(b.rom, 0xD4AA0)  # US 1.1 gRcpSetupDLs[SETUPDL_46]
+                if len(setup) != 9 or setup[6] != (0xB900031D, 0x0C1849D8):
+                    raise ValueError('Unexpected Arwing translucent canopy material')
+                display = (setup[:-1] + [(0xB6000000, 0x2000)] +
+                           display[:-1] + [(0xB7000000, 0x2000), END])
+            b.gfx('ships/vitzy_fighter/' + name, display)
         for path, resource in fighter.resources.items():
             b.resources.setdefault(path, resource)
         self.cockpit_triangles = triangles
@@ -242,6 +282,8 @@ class SiteCharacters:
         with zipfile.ZipFile(DEFAULT) as archive:
             for name in ['CREDITS.md', 'README_TheRegressor.txt', 'Vitzy_README.md']:
                 self.builder.resources['characters/' + name] = archive.read(name)
+        from starfox_rivals import install as install_rivals
+        install_rivals(self.builder)
         for stem in self.storage.original:
             data = self.builder.segments[stem]
             data.extend(b'\0' * (-len(data) % 16))
@@ -265,6 +307,8 @@ class SiteCharacters:
         b = self.builder
         self.storage.verify()
         self.bodies.verify(rom)
+        from starfox_rivals import verify as verify_rivals
+        verify_rivals(b, rom)
         for stem, source in self.final_segments.items():
             table = 0xDE480 + b.table_indices[stem] * 16
             _, start, end, compressed = struct.unpack_from('>IIII', rom, table)
@@ -283,10 +327,13 @@ class SiteCharacters:
         for name, head in self.heads.items():
             if name == 'kami':
                 expected = triangle_count(self.bodies.pilot_heads[name]['glb'])
+            elif name == 'vitzy':
+                expected = triangle_count(GLB((ROOT / head['source']).read_bytes()))
             else:
                 removed = (head['triangle_reduction'] or {}).get('removed_triangles', 0)
                 expected = manifest_doc['pilot_heads'][name]['triangles'] - removed
                 expected += (head['generated_details'] or {}).get('added_triangles', 0)
+            expected -= (head.get('forehead_jewelry') or {}).get('removed_triangles', 0)
             if head['triangles'] != expected:
                 raise ValueError(f'Reviewed head lost triangles: {name}')
         for offset, raw, path, native, header in self.head_compiler.blocks:
@@ -307,6 +354,7 @@ class SiteCharacters:
                 'active_crew': ['wolf', 'panther', 'krystal', 'kami'],
                 'expert_pilot': 'vitzy', 'pilot_heads': self.heads,
                 'vitzy_cockpit_triangles': self.cockpit_triangles,
+                'vitzy_cockpit_mesh_reduction': self.cockpit_mesh_reduction,
                 'scene_memory': self.scene_memory,
                 'storage': self.storage.stats(),
                 'bodies': self.bodies.rigs,
@@ -316,8 +364,11 @@ class SiteCharacters:
                           'Pilot meshes use the game head steering; facial animation clips remain in the source pack.',
                           'Large atlases are reduced to the N64 texture memory budget.',
                           'Verified runtime selections limit Krystal/Kami title bodies to 768 and the Kami cockpit head to 512 triangles.',
+                          'Complete on-foot models, including heads and weapons, are limited to 128 triangles for Krystal and 148 for Kami.',
                           'Krystal cockpit uses the eye-preserving 360-triangle reduction of its 520-triangle source head.',
-                          'Kami cockpit geometry is taken directly from her prepared title body head.']}
+                          'Kami cockpit geometry is taken directly from her prepared title body head.',
+                          'Krystal forehead jewelry is painted into existing head textures.',
+                          'Tail meshes bend rearward while source attachment vertices remain fixed.']}
 
     def summary(self):
         return 'Wolf, Panther, Krystal, Kami; five reviewed pilot heads; Vitzy Bill cockpit'

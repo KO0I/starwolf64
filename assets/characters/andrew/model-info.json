@@ -1,0 +1,56 @@
+{
+  "name": "Andrew",
+  "body_source": "characters/fox/title/body.glb",
+  "source_sha256": "4942f00311d9d87822d70b8fd26f3528073505803c1dda0d093b9cd6968f8097",
+  "body_triangles": 246,
+  "head_triangles": 160,
+  "head_triangle_budget": 160,
+  "face_reveal_verified": true,
+  "face_reveal": {
+    "reference": "Andross exposed forehead, eye sockets and cheek ridges",
+    "front_hairline_before_y": 1.53,
+    "front_hairline_after_y": 1.59,
+    "temple_inner_half_width_before": 0.192,
+    "temple_inner_half_width_after": 0.21,
+    "brow_vertical_ratio": 0.74,
+    "exposed_face_triangles": 12,
+    "head_triangles": 160,
+    "changes": [
+      "raised and widened hairline",
+      "lighter slate and warm cream exposed skin",
+      "thinner less projecting brows",
+      "sculpted cheek ridge",
+      "wider mouth crease"
+    ]
+  },
+  "head_height_factor": 1.2,
+  "head_width_and_depth_unchanged": true,
+  "head_base_fixed": true,
+  "protected_face_topology_preserved": true,
+  "closed_simplified_parts": true,
+  "triangles": 406,
+  "height_m": 1.8290125950772007,
+  "fox_body_positions_normals_uvs_unchanged": true,
+  "fox_body_triangles_unchanged": true,
+  "fox_body_transforms_unchanged": true,
+  "fox_idle_and_run_animation_samples_unchanged": true,
+  "andrew_head_matches_reviewed_source": true,
+  "family_resemblance_checks": {
+    "jaw_width_ratio": 1.1799999475479126,
+    "nasal_projection_reduced_m": 0.03960001468658447,
+    "paired_nostrils": true,
+    "pointed_ear_outlines_preserved": true,
+    "original_fur_palette_preserved": true
+  },
+  "head_sha256": "bc2254110a8a0f817092b39f365961c410762b22042f644d7a65b61b293cf4e0",
+  "animations": [
+    "Idle",
+    "Run",
+    "Talk"
+  ],
+  "self_contained_glb": true,
+  "valid_geometry": true,
+  "rig": "Original Fox rigid limb hierarchy",
+  "sha256": "efd6023f1fff2a1a183cd8c880a4beb26dc1b7f327002656d3644f0e51ce0488",
+  "mesh_objects": 33
+}

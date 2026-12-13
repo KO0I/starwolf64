@@ -1,8 +1,11 @@
 #include "global.h"
 #include "bolse_interior.h"
 #include "sf64net.h"
+#include "campaign_coop.h"
+#include "venom_mission.h"
+#include "lock_on.h"
+#include "bolse_station.h"
 #include "assets/vitzy_fighter.h"
-#include "assets/ast_landmaster.h"
 #include "assets/ast_aquas.h"
 #include "assets/ast_great_fox.h"
 #include "assets/ast_versus.h"
@@ -77,7 +80,12 @@ void PlayerShot_ExplodeBomb(PlayerShot* shot) {
         shot->unk_5C = 1;
         shot->timer = 30;
         shot->unk_58 = 150;
-        Audio_PlayBombExplodeSfx(shot->sourceId, shot->sfxSource);
+        if (shot->sourceId >= NPC_SHOT_ID) {
+            Audio_KillSfxBySourceAndId(shot->sfxSource, NA_SE_SMART_BOMB_SHOT);
+            AUDIO_PLAY_SFX(NA_SE_BOMB_EXPLODE1, shot->sfxSource, 4);
+        } else {
+            Audio_PlayBombExplodeSfx(shot->sourceId, shot->sfxSource);
+        }
         gScreenFlashTimer = 4;
         if (shot->obj.pos.y < (gGroundHeight + 450.0f)) {
             gCameraShake = 15;
@@ -95,7 +103,7 @@ void PlayerShot_ExplodeBomb(PlayerShot* shot) {
                 func_enmy_80062B60(shot->obj.pos.x, shot->obj.pos.z, 0, shot->unk_48 * 3.0f);
             }
         }
-        if (gCurrentLevel == LEVEL_BOLSE) {
+        if (gCurrentLevel == LEVEL_BOLSE && (!Bolse_StationIsActive() || !gBolseDynamicGround)) {
             var_fv0 = 180.0f - (shot->obj.pos.y / 20.0f);
             if (var_fv0 < 50.0f) {
                 var_fv0 = 50.0f;
@@ -108,7 +116,7 @@ void PlayerShot_ExplodeBomb(PlayerShot* shot) {
                                    shot->unk_48 * (1.5f + var_fv1), var_fv0);
         }
 
-        if (gVersusMode) {
+        if (gVersusMode && shot->sourceId < NPC_SHOT_ID) {
             var_v0 = shot->sourceId + 10;
         } else {
             var_v0 = 0;
@@ -690,7 +698,7 @@ void PlayerShot_ApplyDamageToActor(PlayerShot* shot, Actor* actor, s32 hitIndex)
     actor->dmgPart = hitIndex - 1;
     actor->timer_0C2 = 2;
     actor->damage = 10;
-    if ((shot->sourceId < 4) && (gPlayer[shot->sourceId].form != FORM_LANDMASTER)) {
+    if ((u32) shot->sourceId < ARRAY_COUNT(gLaserStrength)) {
         switch (gLaserStrength[shot->sourceId]) {
             case LASERS_TWIN:
                 actor->damage = 12;
@@ -718,7 +726,7 @@ void PlayerShot_ApplyDamageToActor(PlayerShot* shot, Actor* actor, s32 hitIndex)
             }
         }
     }
-    actor->dmgSource = shot->sourceId + 1;
+    actor->dmgSource = Coop_Enabled() && (u32)shot->sourceId < 4 ? 1 : shot->sourceId + 1;
     actor->hitPos.x = shot->obj.pos.x;
     actor->hitPos.y = shot->obj.pos.y;
     actor->hitPos.z = shot->obj.pos.z;
@@ -829,14 +837,14 @@ void PlayerShot_CollisionCheck(PlayerShot* shot) {
                         if (actor->info.unk_16 != 0) {
                             if (actor->obj.id == OBJ_ACTOR_ALLRANGE) {
                                 if ((actor->aiType >= AI360_WOLF) && (actor->aiType < AI360_ENEMY) &&
-                                    (((gCurrentLevel == LEVEL_VENOM_2) &&
+                                    (((ActorAllRange_UsesAdvancedRivalAI()) &&
                                       (shot->sourceId <= NPC_SHOT_ID + AI360_PEPPY)) ||
-                                     ((gCurrentLevel != LEVEL_VENOM_2) && (shot->sourceId == AI360_FOX))) &&
+                                     ((!ActorAllRange_UsesAdvancedRivalAI()) && (shot->sourceId == AI360_FOX))) &&
                                     (shot->obj.id != PLAYERSHOT_LOCK_ON) &&
                                     (fabsf(actor->obj.pos.x - shot->obj.pos.x) < 500.0f) &&
                                     (fabsf(actor->obj.pos.y - shot->obj.pos.y) < 300.0f) &&
                                     (fabsf(actor->obj.pos.z - shot->obj.pos.z) < 500.0f)) {
-                                    if (gCurrentLevel == LEVEL_VENOM_2) {
+                                    if (ActorAllRange_UsesAdvancedRivalAI()) {
                                         actor->iwork[17] = 1;
                                     } else if (Rand_ZeroOne() < 0.1f) {
                                         actor->iwork[17] = 1;
@@ -880,7 +888,8 @@ void PlayerShot_CollisionCheck(PlayerShot* shot) {
                     test.y = test.x;
                 }
                 test.z = test.x;
-                if ((i != shot->sourceId) &&
+                if (!(Coop_Enabled() && (u32)shot->sourceId < 4) && (i != shot->sourceId) &&
+                    !Bolse_StationIsFriendlyShot(shot) &&
                     ((player->state == PLAYERSTATE_ACTIVE) ||
                      (player->state == (Net_IsCampaign() ? PLAYERSTATE_U_TURN : PLAYERSTATE_DOWN))) &&
                     (fabsf(player->trueZpos - shot->obj.pos.z) < test.z) &&
@@ -1125,7 +1134,40 @@ void PlayerShot_DrawHitmark(PlayerShot* shot) {
     }
 }
 
+static Vtx sStrikerLaserVertices[] = {
+    VTX(-6,0,-150,0,0,255,255,255,255), VTX(6,0,-150,0,0,255,255,255,255),
+    VTX(6,0,150,0,0,255,255,255,255), VTX(-6,0,150,0,0,255,255,255,255),
+    VTX(0,-6,-150,0,0,255,255,255,255), VTX(0,6,-150,0,0,255,255,255,255),
+    VTX(0,6,150,0,0,255,255,255,255), VTX(0,-6,150,0,0,255,255,255,255),
+};
+static Gfx sStrikerLaserMesh[] = {
+    gsSPVertex(sStrikerLaserVertices,8,0),
+    gsSP2Triangles(0,1,2,0,0,2,3,0), gsSP2Triangles(4,5,6,0,4,6,7,0),
+    gsSPEndDisplayList(),
+};
+
+static void PlayerShot_DrawStrikerLaser(void) {
+    RCP_SetupDL(&gMasterDisp, SETUPDL_29);
+    gSPClearGeometryMode(gMasterDisp++, G_LIGHTING | G_CULL_BACK | G_FOG);
+    gSPTexture(gMasterDisp++,0,0,0,G_TX_RENDERTILE,G_OFF);
+    gDPSetCycleType(gMasterDisp++,G_CYC_1CYCLE);
+    gDPSetRenderMode(gMasterDisp++,G_RM_AA_ZB_OPA_SURF,G_RM_AA_ZB_OPA_SURF2);
+    gDPSetCombineMode(gMasterDisp++,G_CC_PRIMITIVE,G_CC_PRIMITIVE);
+    gDPSetPrimColor(gMasterDisp++,0,0,35,130,255,255);
+    Matrix_SetGfxMtx(&gMasterDisp);
+    gSPDisplayList(gMasterDisp++,sStrikerLaserMesh);
+    Matrix_Scale(gGfxMatrix,0.3f,0.3f,1,MTXF_APPLY);
+    gDPSetPrimColor(gMasterDisp++,0,0,150,225,255,255);
+    Matrix_SetGfxMtx(&gMasterDisp);
+    gSPDisplayList(gMasterDisp++,sStrikerLaserMesh);
+}
+
 void PlayerShot_DrawLaser(PlayerShot* shot) {
+    if (VenomMission_DrawEnemyLaser(shot)) return;
+    if (Bolse_StationIsFriendlyShot(shot)) {
+        PlayerShot_DrawStrikerLaser();
+        return;
+    }
     f32 width;
     f32 length;
     u8 var_a1;
@@ -1133,7 +1175,7 @@ void PlayerShot_DrawLaser(PlayerShot* shot) {
     Gfx* dList;
 
     dList = (Player_IsVitzy(shot->sourceId) && (shot->unk_58 == 0)) ? (Gfx*) gVitzyLaserDL : D_101AED0;
-    if (gCamCount < 4 && (!Net_Enabled() || shot->sourceId >= NET_SLOTS)) {
+    if ((gCamCount < 4 && (!Net_Enabled() || shot->sourceId >= NET_SLOTS)) || (Coop_Enabled() && (u32)shot->sourceId >= 4)) {
         RCP_SetupDL_21();
         twinLaserSeparation = 9.0f;
         if ((shot->unk_58 == 0) || ((gCurrentLevel == LEVEL_METEO) && (gPlayer[0].state == PLAYERSTATE_LEVEL_INTRO))) {
@@ -1231,7 +1273,10 @@ void PlayerShot_DrawLaser(PlayerShot* shot) {
         RCP_SetupDL_64();
         if(Net_LoadoutColor(shot->sourceId,&rgb)){
             gDPSetPrimColor(gMasterDisp++,0,0,(rgb>>16)&255,(rgb>>8)&255,rgb&255,255);
-        }else switch (shot->sourceId) {
+        } else if (Coop_Enabled()) {
+            const u8* color = Coop_Color(shot->sourceId);
+            gDPSetPrimColor(gMasterDisp++, 0, 0, color[0], color[1], color[2], 255);
+        } else switch (shot->sourceId) {
             case 0:
                 gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 32, 255);
                 break;
@@ -1391,55 +1436,7 @@ void PlayerShot_DrawShot(PlayerShot* shot) {
                 }
                 break;
             case PLAYERSHOT_TANK:
-                gSPClearGeometryMode(gMasterDisp++, G_CULL_BACK);
-                RCP_SetupDL_40();
-                if (gVersusMode) {
-                    gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 255);
-                    gDPSetEnvColor(gMasterDisp++, D_800C9C00[shot->sourceId], D_800C9C04[shot->sourceId],
-                                   D_800C9C08[shot->sourceId], 255);
-                    RCP_SetupDL(&gMasterDisp, SETUPDL_49);
-                    if (gLaserStrength[shot->sourceId] != LASERS_SINGLE) {
-                        Matrix_RotateZ(gGfxMatrix, gGameFrameCount * 48.0f * M_DTOR, MTXF_APPLY);
-                        Matrix_Push(&gGfxMatrix);
-                        Matrix_Translate(gGfxMatrix, 0.f, 50.0f, 0.0f, MTXF_APPLY);
-                        Matrix_RotateZ(gGfxMatrix, gGameFrameCount * 70.0f * M_DTOR, MTXF_APPLY);
-                        Matrix_Scale(gGfxMatrix, 2.0f, 2.0f, 2.0f, MTXF_APPLY);
-                        Matrix_SetGfxMtx(&gMasterDisp);
-                        gSPDisplayList(gMasterDisp++, D_versus_301AD60);
-                        Matrix_Pop(&gGfxMatrix);
-                        Matrix_Translate(gGfxMatrix, 0.0f, -50.0f, 0.0f, MTXF_APPLY);
-                        Matrix_RotateZ(gGfxMatrix, gGameFrameCount * 70.0f * M_DTOR, MTXF_APPLY);
-                        Matrix_Scale(gGfxMatrix, 2.0f, 2.0f, 2.0f, MTXF_APPLY);
-                        Matrix_SetGfxMtx(&gMasterDisp);
-                        gSPDisplayList(gMasterDisp++, D_versus_301AD60);
-                    } else {
-                        if (((gGameFrameCount % 2) == 0)) {
-                            var_fv1 = M_PI;
-                        } else {
-                            var_fv1 = 0.0f;
-                        }
-                        Matrix_RotateY(gGfxMatrix, var_fv1, MTXF_APPLY);
-                        Matrix_RotateZ(gGfxMatrix, 30.0f * M_DTOR, MTXF_APPLY);
-                        Matrix_Scale(gGfxMatrix, 2.0f, 2.0f, 2.0f, MTXF_APPLY);
-                        Matrix_SetGfxMtx(&gMasterDisp);
-                        gSPDisplayList(gMasterDisp++, D_versus_301AD60);
-                    }
-                } else {
-                    if (((gGameFrameCount % 2) == 0)) {
-                        var_fv1 = M_PI;
-                    } else {
-                        var_fv1 = 0.0f;
-                    }
-                    Matrix_RotateY(gGfxMatrix, var_fv1, MTXF_APPLY);
-                    Matrix_RotateZ(gGfxMatrix, 30.0f * M_DTOR, MTXF_APPLY);
-                    Matrix_Scale(gGfxMatrix, 1.0f, 0.65f, 1.0f, MTXF_APPLY);
-                    Matrix_SetGfxMtx(&gMasterDisp);
-                    RCP_SetupDL_68();
-                    gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 255);
-                    gDPSetEnvColor(gMasterDisp++, 0, 255, 0, 0);
-                    gSPClearGeometryMode(gMasterDisp++, G_CULL_BACK);
-                    gSPDisplayList(gMasterDisp++, D_landmaster_3006940);
-                }
+                Landmaster_DrawLaser(shot);
                 break;
             case PLAYERSHOT_ON_FOOT:
             case PLAYERSHOT_7:
@@ -1770,12 +1767,39 @@ void PlayerShot_UpdateShot7(PlayerShot* shot) {
     shot->unk_58 = 0;
 }
 
+static bool PlayerShot_LockTargetWithinRange(PlayerShot* shot, Vec3f target, f32 range, bool swept) {
+    if (!swept) {
+        return fabsf(shot->obj.pos.x-target.x) <= range && fabsf(shot->obj.pos.y-target.y) <= range &&
+               fabsf(shot->obj.pos.z-target.z) <= range;
+    }
+    /* The search moves up to 800 units per tick; intersect the complete segment with the capture box. */
+    f32 end[3] = {shot->obj.pos.x,shot->obj.pos.y,shot->obj.pos.z};
+    f32 velocity[3] = {shot->vel.x,shot->vel.y,shot->vel.z};
+    f32 center[3] = {target.x,target.y,target.z};
+    f32 first = 0, last = 1;
+    for (s32 axis = 0; axis < 3; axis++) {
+        f32 start = end[axis]-velocity[axis];
+        if (fabsf(velocity[axis]) < 0.00001f) {
+            if (fabsf(start-center[axis]) > range) return false;
+        } else {
+            f32 enter = (center[axis]-range-start)/velocity[axis];
+            f32 leave = (center[axis]+range-start)/velocity[axis];
+            if (enter > leave) { f32 swap = enter; enter = leave; leave = swap; }
+            first = fmaxf(first,enter);
+            last = fminf(last,leave);
+            if (first > last) return false;
+        }
+    }
+    return true;
+}
+
 bool PlayerShot_FindLockTarget(PlayerShot* shot) {
     s32 i;
     s32 j;
     f32 lockRange;
     Actor* actor;
     Player* player;
+    bool sixDof = Player_Uses6DOF(&gPlayer[shot->sourceId]);
 
     if (Multilock_IsEnabled(shot->sourceId) && !Multilock_CanLockOn()) {
         return false;
@@ -1785,12 +1809,13 @@ bool PlayerShot_FindLockTarget(PlayerShot* shot) {
     } else {
         lockRange = 200.0f;
     }
+    if (sixDof) lockRange *= LOCK_ON_6DOF_CAPTURE_SCALE;
     for (i = 0, actor = &gActors[0]; i < ARRAY_COUNT(gActors); i++, actor++) {
         if (PlayerShot_CampaignFriendlyHit(shot, actor)) continue;
         if ((actor->obj.status == OBJ_ACTIVE) && (actor->info.targetOffset != 0.0f) &&
-            ((actor->lockOnTimers[shot->sourceId] == 0) && (fabsf(shot->obj.pos.x - actor->obj.pos.x) <= lockRange) &&
-             (fabsf(shot->obj.pos.y - (actor->obj.pos.y + actor->info.targetOffset)) <= lockRange) &&
-             (fabsf(shot->obj.pos.z - actor->obj.pos.z) <= lockRange))) {
+            actor->lockOnTimers[shot->sourceId] == 0 &&
+            PlayerShot_LockTargetWithinRange(shot,(Vec3f){actor->obj.pos.x,
+                actor->obj.pos.y+actor->info.targetOffset,actor->obj.pos.z},lockRange,sixDof)) {
             if (Multilock_IsEnabled(shot->sourceId) && !Multilock_TryLock(actor)) {
                 continue;
             }
@@ -1815,9 +1840,8 @@ bool PlayerShot_FindLockTarget(PlayerShot* shot) {
         for (i = 0, player = gPlayer; i < gCamCount; i++, player++) {
             if ((player->state == PLAYERSTATE_ACTIVE) && !player->somersault && (player->form != FORM_ON_FOOT) &&
                 (i != shot->sourceId) && (gVsLockOnTimers[i][shot->sourceId] == 0) &&
-                (fabsf(shot->obj.pos.x - player->pos.x) <= lockRange) &&
-                (fabsf(shot->obj.pos.y - player->pos.y) <= lockRange) &&
-                (fabsf(shot->obj.pos.z - player->trueZpos) <= lockRange)) {
+                PlayerShot_LockTargetWithinRange(shot,(Vec3f){player->pos.x,player->pos.y,player->trueZpos},
+                                                lockRange,sixDof)) {
                 gVsLockOnTimers[0][shot->sourceId] = gVsLockOnTimers[1][shot->sourceId] =
                     gVsLockOnTimers[2][shot->sourceId] = gVsLockOnTimers[3][shot->sourceId] = 0;
                 gVsLockOnTimers[i][shot->sourceId] = 20;
@@ -1845,7 +1869,7 @@ void PlayerShot_SearchLockOnTarget(PlayerShot* shot) {
         }
     } else {
         bool rapidFire = CVarGetInteger("gRapidFire", 0) == 1;
-        s32 controller = Net_IsCampaign() ? shot->sourceId : gMainController;
+        s32 controller = (Net_IsCampaign() || Coop_Enabled()) && (u32)shot->sourceId < 4 ? shot->sourceId : gMainController;
         if ((shot->obj.pos.y < gGroundHeight) || PlayerShot_FindLockTarget(shot) ||
             (!(gControllerHold[controller].button & A_BUTTON) ^ rapidFire) || (shot->timer == 0)) {
             Object_Kill(&shot->obj, shot->sfxSource);
@@ -1925,7 +1949,7 @@ void PlayerShot_SetBombLight(PlayerShot* shot) {
     gLight3x = shot->obj.pos.x;
     gLight3y = shot->obj.pos.y;
     gLight3z = shot->obj.pos.z;
-    if (gVersusMode) {
+    if (gVersusMode && shot->sourceId < NPC_SHOT_ID) {
         gLight3R = sPlayerReds[shot->sourceId];
         gLight3G = sPlayerGreens[shot->sourceId];
         gLight3B = sPlayerBlues[shot->sourceId];
@@ -2009,14 +2033,14 @@ void PlayerShot_ApplyExplosionDamage(PlayerShot* shot, s32 damage) {
                     (actor->obj.id == OBJ_ACTOR_CO_MOLE_MISSILE)) {
                     actor->dmgType = DMG_EXPLOSION;
                     actor->dmgPart = 0;
-                    actor->dmgSource = shot->sourceId + 1;
+                    actor->dmgSource = Coop_Enabled() && (u32)shot->sourceId < 4 ? 1 : shot->sourceId + 1;
                     actor->damage = damage;
 
                     if (actor->info.bonus != 0) {
                         shot->bonus++;
                     }
                 } else if ((actor->obj.id == OBJ_ACTOR_EVENT) && (actor->scale >= 0.5f) && (damage > 30)) {
-                    actor->dmgSource = shot->sourceId + 1;
+                    actor->dmgSource = Coop_Enabled() && (u32)shot->sourceId < 4 ? 1 : shot->sourceId + 1;
                     actor->vel.x = dx * 0.03f;
                     actor->vel.y = dy * 0.03f;
                     actor->vel.z = dz * 0.03f;
@@ -2031,7 +2055,7 @@ void PlayerShot_ApplyExplosionDamage(PlayerShot* shot, s32 damage) {
                 } else {
                     actor->dmgType = DMG_EXPLOSION;
                     actor->dmgPart = 0;
-                    actor->dmgSource = shot->sourceId + 1;
+                    actor->dmgSource = Coop_Enabled() && (u32)shot->sourceId < 4 ? 1 : shot->sourceId + 1;
                     actor->damage = damage;
                     if (actor->info.bonus != 0) {
                         shot->bonus++;
@@ -2119,19 +2143,20 @@ void PlayerShot_UpdateBomb(PlayerShot* shot) {
                 break;
             }
 
-            if ((gPlayer[shot->sourceId].form == FORM_LANDMASTER) || (gPlayer[shot->sourceId].form == FORM_ON_FOOT)) {
+            if (shot->sourceId < NPC_SHOT_ID &&
+                (gPlayer[shot->sourceId].form == FORM_LANDMASTER || gPlayer[shot->sourceId].form == FORM_ON_FOOT)) {
                 shot->vel.y -= 1.0f;
                 Math_SmoothStepToF(&shot->obj.rot.x, -90.0f, 0.05f, 1.0f, 0.0f);
             }
 
-            if (shot->timer < 25) {
+            if (shot->sourceId < NPC_SHOT_ID && shot->timer < 25) {
                 if (gVersusMode || Net_IsCampaign()) {
                     if (gControllerPress[shot->sourceId].button & gBombButton[shot->sourceId]) {
                         PlayerShot_ExplodeBomb(shot);
                         break;
                     }
                 } else {
-                    if (gControllerPress[gMainController].button & gBombButton[shot->sourceId]) {
+                    if (gControllerPress[Coop_Enabled() ? shot->sourceId : gMainController].button & gBombButton[shot->sourceId]) {
                         PlayerShot_ExplodeBomb(shot);
                         break;
                     }
@@ -2310,6 +2335,14 @@ void PlayerShot_UpdateShot(PlayerShot* shot, s32 index) {
     shot->obj.pos.y += shot->vel.y;
     shot->obj.pos.z += shot->vel.z;
 
+    if (Bolse_StationIsActive() &&
+        ((shot->obj.id == PLAYERSHOT_BOMB && shot->unk_5C == 0) ||
+         (shot->obj.id == PLAYERSHOT_LOCK_ON && shot->unk_5C != 0)) && Bolse_StationBombImpact(shot)) {
+        shot->obj.id = PLAYERSHOT_BOMB;
+        shot->unk_5C = 0;
+        PlayerShot_ExplodeBomb(shot);
+        return;
+    }
     switch (shot->obj.id) {
         case PLAYERSHOT_SINGLE_LASER:
             PlayerShot_UpdateBeam(shot, index);

@@ -37,7 +37,7 @@ SPECS = {35:22,34:23,36:23,60:280,37:0,44:1,45:1,50:1,51:8,
 def run(command, **kwargs):
     return subprocess.run([str(x) for x in command], check=True, **kwargs)
 
-def build(output, build_dir):
+def build(output, build_dir, renderer=ROOT/'tools/render_ost.cpp', executable_name='Starship-ost'):
     commands = subprocess.check_output(['ninja','-C',str(build_dir),'-t','commands','Starship'],text=True).splitlines()
     original = 'CMakeFiles/Starship.dir/src/port/Game.cpp.o'
     compile_command = shlex.split(next(c for c in commands if ' -c '+str(ROOT/'src/port/Game.cpp') in c))
@@ -48,12 +48,12 @@ def build(output, build_dir):
         if part in ('-MD','-c',str(ROOT/'src/port/Game.cpp')): continue
         args.append(part)
     obj = output/'render_ost.o'
-    run(args+['-c',ROOT/'tools/render_ost.cpp','-o',obj],cwd=build_dir)
+    run(args+['-c',renderer,'-o',obj],cwd=build_dir)
     renamed = output/'game_without_main.o'
     run(['objcopy','--redefine-sym','main=ost_original_main',build_dir/original,renamed])
     link = shlex.split(commands[-1].split('&&')[1].strip())
     link = [str(renamed) if a==original else a for a in link if not a.startswith('-Wl,--dependency-file=')]
-    executable = output/'Starship-ost'
+    executable = output/executable_name
     link[link.index('-o')+1] = str(executable)
     link.append(str(obj))
     run(link,cwd=build_dir)
