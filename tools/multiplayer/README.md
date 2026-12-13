@@ -44,6 +44,8 @@ tailscale serve --bg --https=8670 http://127.0.0.1:8670
 
 HTTPS or localhost is required for shared WASM memory. Restart after exporting: the server pins the audited snapshot at startup. It rejects prepared sites, missing receipts, changed files, and paths outside the manifest. Legacy archive, portrait, and geometry routes stay blocked. The old --game-dir and --game-assets options are removed.
 
+Neb serves HTTPS and TURN over the same TLS-terminated Funnel listener on port 443. Set `LOUNGE_INGRESS_PORT=8671` to enable the loopback listener that routes HTTP to the Lounge and TURN to coturn on port 3478 (`LOUNGE_LOCAL_TURN_PORT`). Forward public port 443 with `tailscale funnel --bg --tls-terminated-tcp=443 tcp://127.0.0.1:8671`. Set `LOUNGE_TURN_URL` to the public `turns:` URL on port 443 and `LOUNGE_TURN_FALLBACK_URL` to the existing port 8443 URL. Both URLs use credentials signed with `LOUNGE_TURN_SECRET_FILE`.
+
 Signaling carries membership, offers, answers, and ICE candidates. WebRTC carries status, confirmed choices, controls, and native world images. Neither carries ROMs or archives. Compatibility covers runtime, schema, ROM revision, and all three semantic resource sets. ZIP compression and timestamps do not change resource identity. Optional STUN/TURN uses --ice-config /path/to/ice-servers.json; local tests do not prove connectivity through every remote network.
 
 ## Verify

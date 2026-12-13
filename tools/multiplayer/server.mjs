@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { connect, createServer as createTCPServer } from "node:net";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -20,6 +21,28 @@ const files = new Map([
 const MAX_BODY = 64 * 1024;
 const MAX_PENDING = 64;
 const MAX_PENDING_BYTES = 256 * 1024;
+
+// Funnel terminates TLS. The first TURN request has a STUN header.
+export function createLoungeIngress(httpPort, turnPort) {
+  return createTCPServer(client => {
+    const timer = setTimeout(() => client.destroy(), 5000);
+    client.once("close", () => clearTimeout(timer));
+    client.on("error", () => client.destroy());
+    function route() {
+      const header = client.read(8);
+      if (!header || header.length < 8) return;
+      clearTimeout(timer);
+      client.removeListener("readable", route);
+      const isTurn = (header[0] & 0xc0) === 0 && header.readUInt32BE(4) === 0x2112a442;
+      const upstream = connect({host:"127.0.0.1", port:isTurn ? turnPort : httpPort});
+      upstream.on("error", () => client.destroy());
+      client.once("close", () => upstream.destroy());
+      upstream.write(header);
+      client.pipe(upstream).pipe(client);
+    }
+    client.on("readable", route);
+  });
+}
 
 const diagnosticStates = {
   connection: ["new", "connecting", "connected", "disconnected", "failed", "closed"],
@@ -433,16 +456,27 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     let turn = null;
     const secretFile = process.env.LOUNGE_TURN_SECRET_FILE;
     const turnUrl = process.env.LOUNGE_TURN_URL;
-    if (secretFile || turnUrl) {
-      if (!secretFile || !turnUrl || !/^turns?:[^\s]+$/.test(turnUrl)) throw Error("Invalid Lounge TURN configuration");
+    const fallbackTurnUrl = process.env.LOUNGE_TURN_FALLBACK_URL;
+    if (secretFile || turnUrl || fallbackTurnUrl) {
+      const urls = [turnUrl, fallbackTurnUrl].filter(Boolean);
+      if (!secretFile || !turnUrl || urls.some(url => !/^turns?:[^\s]+$/.test(url))) throw Error("Invalid Lounge TURN configuration");
       const secret = (await readFile(secretFile, "utf8")).trim();
       if (!secret) throw Error("Empty Lounge TURN secret");
-      turn = {secret, urls: [turnUrl]};
+      turn = {secret, urls};
     }
+    const ingressPort = Number(process.env.LOUNGE_INGRESS_PORT ?? 0);
+    const localTurnPort = Number(process.env.LOUNGE_LOCAL_TURN_PORT ?? 3478);
+    if (!Number.isInteger(ingressPort) || ingressPort < 0 || ingressPort > 65535 ||
+        !Number.isInteger(localTurnPort) || localTurnPort < 1 || localTurnPort > 65535)
+      throw Error("Invalid Lounge ingress ports");
     const onPeerDiagnostic = process.env.LOUNGE_WEBRTC_LOGS === "1"
       ? entry => console.log(JSON.stringify(entry)) : null;
     const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn, onPeerDiagnostic });
     await prepare();
+    if (ingressPort) {
+      server.once("listening", () =>
+        createLoungeIngress(server.address().port, localTurnPort).listen(ingressPort, "127.0.0.1"));
+    }
     server.listen(port, host, () => console.log(`READY http://${host.includes(":") ? `[${host}]` : host}:${server.address().port}/`));
   } catch (err) { console.error(err.message); process.exitCode = 1; }
 }

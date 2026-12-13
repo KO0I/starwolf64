@@ -1,11 +1,45 @@
 import {createHash} from "node:crypto";
+import {once} from "node:events";
+import {connect, createServer} from "node:net";
 import test from "node:test";
 import {mkdtemp,writeFile,rm,symlink,mkdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { createSignalingServer } from "./server.mjs";
+import { createLoungeIngress, createSignalingServer } from "./server.mjs";
+
+test("a shared ingress routes HTTP and fragmented TURN requests", {timeout:10000}, async t => {
+  const lounge = await fixture(t);
+  const relay = createServer(socket => socket.pipe(socket));
+  relay.listen(0, "127.0.0.1");
+  await once(relay, "listening");
+  t.after(() => relay.close());
+  const ingress = createLoungeIngress(lounge.server.address().port, relay.address().port);
+  ingress.listen(0, "127.0.0.1");
+  await once(ingress, "listening");
+  t.after(() => ingress.close());
+  const port = ingress.address().port;
+
+  const response = await fetch(`http://127.0.0.1:${port}/api/config`, {headers:{connection:"close"}});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), (await lounge.request("/api/config")).body);
+
+  const socket = connect(port, "127.0.0.1");
+  t.after(() => socket.destroy());
+  await once(socket, "connect");
+  const request = Buffer.from("000300002112a44265666768696a6b6c6d6e6f70", "hex");
+  socket.write(request.subarray(0, 2));
+  await delay(20);
+  socket.write(request.subarray(2));
+  const echoed = Buffer.alloc(request.length);
+  let received = 0;
+  for await (const bytes of socket) {
+    received += bytes.copy(echoed, received);
+    if (received >= request.length) break;
+  }
+  assert.deepEqual(echoed, request);
+});
 
 async function fixture(t, options = {}) {
   const instance = createSignalingServer({ graceMs: 30000, ...options });
