@@ -7,6 +7,7 @@
 #include "campaign.h"
 #include "mods.h"
 #include "global.h"
+#include "sf64net.h"
 #include "finale.h"
 #include "fox_map.h"
 #include "crew_roster.h"
@@ -4449,6 +4450,7 @@ void Map_SetState_ZoomPlanet(void) {
 }
 
 void Map_PlayLevel(void) {
+    Net_OnStoryStageSelected();
     gGameState = GSTATE_PLAY;
     gNextGameStateTimer = 2;
     gPlayState = PLAY_STANDBY;

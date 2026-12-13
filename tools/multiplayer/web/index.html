@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#10102f">
+  <title>Starwolf 64 :: Sargasso Lounge</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body id="top">
+  <div class="banner"><span>SARGASSO LOUNGE // MULTIPLAYER</span></div>
+  <nav class="topnav" aria-label="Site navigation">
+    <a href="/">A Wolf In Space</a>
+    <a href="#setup">Host / Join</a>
+    <a href="#pilot-panel">Pilot select</a>
+    <a href="#room">Squadron</a>
+    <a href="#proof">Link test</a>
+  </nav>
+  <div class="news-strip">*** TRANSMISSION: HOST A ROOM. SHARE THE CODE. CALL YOUR WINGMATES. ***</div>
+  <main>
+    <header>
+      <h1 class="logo">SARGASSO LOUNGE</h1>
+      <span class="badge">A WOLF IN SPACE // MULTIPLAYER</span>
+    </header>
+    <p class="intro">Host a game with your ROM, or join a friend with their room code.</p>
+    <hr class="star-rule">
+    <section id="setup" class="setup" aria-labelledby="setup-title">
+      <h2 id="setup-title" class="panel-title">Host or join</h2>
+      <div class="name-field">
+        <label for="name">Pilot name</label>
+        <input id="name" maxlength="32" value="Wolf" autocomplete="nickname">
+      </div>
+      <div class="actions">
+        <button id="host" class="primary">Host a room</button>
+        <span id="join-or" class="or">or</span>
+        <label class="sr-only" for="code">Room code</label>
+        <input id="code" placeholder="Room code" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <button id="join">Join room</button>
+      </div>
+      <p class="connection-steps">Anyone with your room code can receive your prepared game files. Guests enter the code and choose a pilot once the transfer finishes.</p>
+    </section>
+    <p id="notice"  role="alert" hidden></p>
+    <section id="room" hidden class="room" aria-labelledby="room-title">
+      <h2 id="room-title" class="panel-title">Your room</h2>
+      <div class="room-heading">
+        <div><span class="eyebrow">YOUR ROOM CODE</span><strong id="room-code">No room yet</strong></div>
+        <button id="leave" disabled>Leave room</button>
+      </div>
+      <p id="status" role="status" aria-live="polite">Create a room, or enter a friend's code.</p>
+      <ul id="peers" aria-label="Players"></ul>
+    </section>
+    <section id="preparation-panel" hidden><h2 class="panel-title">Prepare the host game</h2><div id="local-preparation"></div></section>
+    <div id="selection-screen">
+    <section id="match-panel" aria-labelledby="match-title" hidden>
+      <h2 id="match-title" class="panel-title">MISSION SELECT</h2>
+      <p id="match-summary" role="status" aria-live="polite"></p>
+      <form id="match-form">
+        <div class="mode-choices" role="group" aria-label="Multiplayer mode">
+          <button id="choose-versus" type="button" aria-pressed="true"><strong>Classic VS</strong><small>Fight your wingmates on the battle maps.</small></button>
+          <button id="choose-campaign" type="button" aria-pressed="false"><strong>Main game co-op</strong><small>Four total pilots. The host chooses the story mission. Corneria is the first networked mission.</small></button>
+        </div>
+        <select id="mode" hidden aria-label="Mode"><option value="versus">Classic VS</option><option value="campaign">Main game co-op / host-led story</option></select>
+        <div id="vs-fields" class="match-fields">
+          <div><label for="map">Map</label><select id="map"></select></div>
+          <div><label for="rules">Match type</label><select id="rules"></select></div>
+        </div>
+        <div id="campaign-fields" class="match-fields" hidden>
+          <div><label for="crew">One crew for co-op</label><select id="crew"><option value="star_fox">Star Fox / Arwing + signature ships</option><option value="star_wolf">Star Wolf / Wolfen + signature ships</option></select></div>
+        </div>
+        <button id="save-match" type="submit">Save match settings</button>
+      </form>
+      <p class="game-readiness">Choose a Points arena for up to four pilots, or fly Corneria together in host-led story co-op. Other story missions keep guests waiting.</p>
+    </section>
+    <section id="pilot-panel" aria-labelledby="pilot-title" hidden>
+      <h2 id="pilot-title" class="panel-title">Select your pilot</h2>
+      <button id="enter-selection" type="button">Full-screen pilot select</button>
+      <p class="connection-steps"><em>Arrow keys choose a pilot. On a standard controller, use the D-pad to select, A to confirm, shoulder buttons to move between pilot, ship and hue, and B to exit full-screen selection.</em></p>
+      <p id="crew-rule"></p>
+      <form id="loadout-form">
+        <fieldset><legend>Crew roster</legend><div id="pilot-cards" class="pilot-grid"></div></fieldset>
+        <div class="loadout-editor">
+          <div class="pilot-preview-frame">
+            <img id="pilot-preview" width="132" height="132" alt="">
+            <strong id="pilot-preview-name"></strong>
+            <small id="pilot-preview-detail"></small>
+          </div>
+          <div class="loadout-controls">
+            <figure class="ship-preview-frame"><canvas id="ship-preview" role="img" aria-label="Selected ship wireframe"></canvas><figcaption id="ship-preview-caption">Prepare your game to view your ship.</figcaption></figure>
+            <label for="vehicle">Starting vehicle</label><select id="vehicle"></select>
+            <p class="selection-note">Your confirmed aircraft appears in flight. Arwing, Wolfen, Katt’s fighter and Vitzy’s fighter have distinct models. Tank and on-foot play come later.</p>
+            <fieldset><legend>Preferred hue</legend><div id="hue-options" class="hue-options"></div></fieldset>
+            <button id="save-pilot" type="submit" class="primary">Confirm pilot</button>
+          </div>
+        </div>
+      </form>
+      <p id="selection-status" role="status" aria-live="polite"></p>
+    </section>
+    </div>
+    <section id="game-panel" hidden aria-labelledby="game-title">
+      <h2 id="game-title" class="panel-title">Launch</h2>
+      <p>Arrow keys or WASD steer. Z or Space fires. X drops a bomb. Shift boosts, Ctrl brakes, Q and E roll.</p>
+      <button id="launch-game" disabled>Start game</button>
+      <p id="launch-availability" role="status"></p>
+      <p id="game-status" role="status"></p>
+      <div id="game-container"></div>
+    </section>
+    <details id="proof" class="proof"><summary>Connection diagnostics</summary>
+      <h2 id="proof-title" class="panel-title">Test connection</h2>
+      <p>A guest sends a control sample to the host. The host sends a world snapshot back to every connected guest.</p>
+      <div class="actions">
+        <button id="send-input" disabled>Send control sample</button>
+        <button id="send-state" disabled>Send world snapshot</button>
+      </div>
+      <ol id="events" aria-label="Received messages" aria-live="polite"><li class="empty">Messages will appear here after a connection opens.</li></ol>
+    </details>
+    <footer>
+      <div class="site-ring">
+        <strong>THE LYLAT FLIGHT CLUB</strong>
+        <a href="#top">Back to top</a> |
+        <a href="/">A Wolf In Space</a>
+    <a href="#setup">Host / Join</a> |
+        <a href="#room">Squadron</a> |
+        <a href="#proof">Link test</a>
+      </div>
+      <div class="web-badges" aria-label="Site badges">
+        <span>BEST VIEWED<br>FROM A COCKPIT</span>
+        <span>8 PILOTS<br>ONE ROOM</span>
+        <span>TAILNET<br>FLIGHT CLUB</span>
+        <a class="multiplayer-badge" data-multiplayer-link href="#setup">MULTIPLAYER<br>HOST / JOIN</a>
+        <a class="sound-effects-badge" data-sound-effects-link href="https://nepthys.tail1396a4.ts.net:8672/" target="_blank" rel="noopener">SOUND EFFECTS<br>BRING YOUR ROM</a>
+      </div>
+      <p>Up to eight people per room. Four pilots can fly in each Points match.</p>
+    </footer>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

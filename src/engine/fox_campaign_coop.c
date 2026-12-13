@@ -1,6 +1,7 @@
 // Native adaptation of rom/reverse-story's local co-op. The mission owns one
 // scroll position, route and cutscene timeline. Pilots own their motion and input.
 #include "campaign_coop.h"
+#include "sf64net.h"
 #include "crew_roster.h"
 #include "venom_mission.h"
 #include <string.h>
@@ -21,7 +22,7 @@ bool Coop_Enabled(void) {
 
 void Coop_Init(void) {
     s32 requested = CVarGetInteger("gCampaignPlayers", 1);
-    gCoopPlayers = !gVersusMode && gCurrentLevel != LEVEL_TRAINING && requested >= 2 && requested <= 4 ? requested : 1;
+    gCoopPlayers = !Net_Enabled() && !gVersusMode && gCurrentLevel != LEVEL_TRAINING && requested >= 2 && requested <= 4 ? requested : 1;
     if (!Coop_Enabled()) return;
     memset(gPlayer, 0, 4 * sizeof(*gPlayer));
     memset(initialized, 0, sizeof(initialized));

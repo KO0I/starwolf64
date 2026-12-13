@@ -1,5 +1,6 @@
 #include "campaign.h"
 #include "global.h"
+#include "campaign_vehicle.h"
 #include "reverse_titania.h"
 
 Vec3f D_i5_801B72A0[] = { 500.0f, -700.0f, 200.0f, -500.0f, -700.0f, 200.0f };
@@ -42,6 +43,7 @@ void Titania_801875D0(ActorCutscene* this, s32 arg1) {
 }
 
 void Titania_LevelStart(Player* player) {
+    if (CampaignVehicle_Intro(player)) return;
     if (Campaign_IsReverse()) {
         if (ReverseTitania_Start(player)) return;
     }

@@ -1,4 +1,8 @@
+#include "sf64net.h"
+#include "vs_aircraft.h"
 #include "global.h"
+#include "bolse_interior.h"
+#include "campaign_arena.h"
 #include "campaign_coop.h"
 #include "lock_on.h"
 #include "crew_roster.h"
@@ -813,6 +817,25 @@ void Display_CockpitGlass(void) {
     FrameInterpolation_RecordCloseChild();
 }
 
+
+static const ALIGN_ASSET(2) char sNetArwingIntact[] = "__OTR__net/original/ast_versus/D_versus_300EE80";
+static const ALIGN_ASSET(2) char sNetArwingRightBroken[] = "__OTR__net/original/ast_versus/D_versus_3010A90";
+static const ALIGN_ASSET(2) char sNetArwingLeftBroken[] = "__OTR__net/original/ast_versus/D_versus_3011470";
+static const ALIGN_ASSET(2) char sNetArwingBothBroken[] = "__OTR__net/original/ast_versus/D_versus_300D550";
+static void Display_VersusFighter(Player* player, uint32_t ship) {
+    const char* model;
+    if (ship == 2) { gSPDisplayList(gMasterDisp++, aKattShipDL); return; }
+    if (ship == 3) { gSPDisplayList(gMasterDisp++, gVitzyHullDL); return; }
+    if (player->arwing.rightWingState == WINGSTATE_INTACT && player->arwing.leftWingState == WINGSTATE_INTACT)
+        model = ship == 0 ? sNetArwingIntact : D_versus_300EE80;
+    else if (player->arwing.rightWingState <= WINGSTATE_BROKEN && player->arwing.leftWingState == WINGSTATE_INTACT)
+        model = ship == 0 ? sNetArwingRightBroken : D_versus_3010A90;
+    else if (player->arwing.rightWingState == WINGSTATE_INTACT && player->arwing.leftWingState <= WINGSTATE_BROKEN)
+        model = ship == 0 ? sNetArwingLeftBroken : D_versus_3011470;
+    else model = ship == 0 ? sNetArwingBothBroken : D_versus_300D550;
+    gSPDisplayList(gMasterDisp++, model);
+}
+
 void Display_Arwing(Player* player, s32 reflectY) {
     Vec3f sp4C;
     f32 sp48;
@@ -843,7 +866,10 @@ void Display_Arwing(Player* player, s32 reflectY) {
             Matrix_Pop(&gGfxMatrix);
         }
     } else {
-        if (gVersusMode) {
+        if (Net_Enabled()) {
+            uint32_t rgb;
+            Display_VersusFighter(player, Net_LoadoutColor(player->num, &rgb) ? Net_LoadoutPart(player->num, 1) : 1);
+        } else if (gVersusMode) {
             if (CrewRoster_DrawShip(slot)) {
                 return;
             }
@@ -1046,13 +1072,25 @@ void Display_LandmasterEngineGlow_Draw(Player* player) {
         Matrix_Scale(gGfxMatrix, 0.9f * 0.9f, 0.9f * 0.63f, 1.0f, MTXF_APPLY);
     }
     Matrix_SetGfxMtx(&gMasterDisp);
-    EngineGlowColor color = EG_GREEN;
-    if (player->form == FORM_ARWING && Player_IsVitzy(player->num)) {
-        color = EG_BLUE;
-    } else if (player->form == FORM_LANDMASTER || (player->form == FORM_ARWING && gLevelType == LEVELTYPE_SPACE)) {
-        color = EG_PINK;
+    uint32_t rgb;
+    bool hasLoadout = Net_LoadoutColor(player->num, &rgb);
+    if (hasLoadout && player->form == FORM_ARWING && Net_LoadoutPart(player->num, 1) == 0) {
+        Display_DrawEngineGlow(gLevelType);
+    } else if (hasLoadout) {
+        RCP_SetupDL(&gMasterDisp, SETUPDL_67);
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
+        gDPSetEnvColor(gMasterDisp++, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+        gSPDisplayList(gMasterDisp++, aOrbDL);
+    } else {
+        EngineGlowColor color = EG_GREEN;
+        if (player->form == FORM_ARWING && Player_IsVitzy(player->num)) {
+            color = EG_BLUE;
+        } else if (player->form == FORM_LANDMASTER ||
+                   (player->form == FORM_ARWING && gLevelType == LEVELTYPE_SPACE)) {
+            color = EG_PINK;
+        }
+        Display_DrawEngineGlow(color);
     }
-    Display_DrawEngineGlow(color);
     Matrix_Pop(&gGfxMatrix);
 
     FrameInterpolation_RecordCloseChild();
@@ -1181,7 +1219,10 @@ void Display_ArwingLaserCharge(Player* player) {
         RCP_SetupDL(&gMasterDisp, SETUPDL_49);
         gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 128);
 
-        if (gVersusMode) {
+        uint32_t rgb;
+        if(Net_LoadoutColor(player->num,&rgb)){
+            gDPSetEnvColor(gMasterDisp++,(rgb>>16)&255,(rgb>>8)&255,rgb&255,128);
+        }else if (gVersusMode) {
             switch (player->num) {
                 case 0:
                     gDPSetEnvColor(gMasterDisp++, 255, 255, 32, 128);
@@ -1345,7 +1386,10 @@ void Display_LandmasterLaserCharge(Player* player) {
         RCP_SetupDL(&gMasterDisp, SETUPDL_49);
         gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 128);
 
-        if (gVersusMode) {
+        uint32_t rgb;
+        if(Net_LoadoutColor(player->num,&rgb)){
+            gDPSetEnvColor(gMasterDisp++,(rgb>>16)&255,(rgb>>8)&255,rgb&255,128);
+        }else if (gVersusMode) {
             switch (player->num) {
                 case 0:
                     gDPSetEnvColor(gMasterDisp++, 255, 255, 32, 128);
@@ -1575,7 +1619,7 @@ void Display_Player_Update(Player* player, s32 reflectY) {
             Matrix_Translate(gGfxMatrix, player->pos.x, player->pos.y + player->unk_18C + 30.0f,
                              player->trueZpos + player->zPath, MTXF_APPLY);
             if (gVersusMode) {
-                for (i = 0; i < gCamCount; i++) {
+                for (i = 0; i < Play_PlayerSlotCount(); i++) {
                     if (gVsLockOnTimers[player->num][i] != 0) {
                         Matrix_MultVec3f(gGfxMatrix, &sp50, &gLockOnTargetViewPos[i]);
                         if ((i == gPlayerNum) &&
@@ -1628,7 +1672,7 @@ void Display_Player_Update(Player* player, s32 reflectY) {
         } else {
             Matrix_Translate(gGfxMatrix, player->pos.x, player->pos.y, player->trueZpos + player->zPath, MTXF_APPLY);
             if (gVersusMode) {
-                for (i = 0; i < gCamCount; i++) {
+                for (i = 0; i < Play_PlayerSlotCount(); i++) {
                     if (gVsLockOnTimers[player->num][i] != 0) {
                         Matrix_MultVec3f(gGfxMatrix, &sp50, &gLockOnTargetViewPos[i]);
                         if ((i == gPlayerNum) &&
@@ -1825,7 +1869,7 @@ void Display_LockOnIndicator(void) {
         return;
     }
 
-    for (i = 0; i < gCamCount; i++) {
+    for (i = 0; i < Play_PlayerSlotCount(); i++) {
         if (gLockOnTargetViewPos[i].z < 0.0f) {
             var_fs0 = VEC3F_MAG(&gLockOnTargetViewPos[i]);
             if (var_fs0 < (Player_Uses6DOF(&gPlayer[i]) ? LOCK_ON_6DOF_VIEW_RANGE : 20000.0f)) {
@@ -2067,7 +2111,7 @@ void Display_Update(void) {
     Matrix_LookAt(gGfxMatrix, gPlayCamEye.x, gPlayCamEye.y, gPlayCamEye.z, gPlayCamAt.x, gPlayCamAt.y, gPlayCamAt.z,
                   playerCamUp.x, playerCamUp.y, playerCamUp.z, MTXF_APPLY);
 
-    if ((gLevelType == LEVELTYPE_PLANET) || (gCurrentLevel == LEVEL_BOLSE)) {
+    if ((gLevelType == LEVELTYPE_PLANET) || (CampaignArena_VisualLevel() == LEVEL_BOLSE) || BolseInterior_Active()) {
         if ((gCurrentLevel == LEVEL_TITANIA) &&
             ((gPlayer[0].state != PLAYERSTATE_LEVEL_INTRO) || (gPlayer[0].unk_19C != 0))) {
             Matrix_Push(&gGfxMatrix);
@@ -2085,7 +2129,7 @@ void Display_Update(void) {
     Lights_SetOneLight(&gMasterDisp, gLight2x, gLight2y, gLight2z, gLight2R, gLight2G, gLight2B, gAmbientR, gAmbientG,
                        gAmbientB);
 
-    for (i = 0, player = &gPlayer[0]; i < gCamCount; i++, player++) {
+    for (i = 0, player = &gPlayer[0]; i < Play_PlayerSlotCount(); i++, player++) {
         playerPos.x = player->pos.x;
         playerPos.y = player->pos.y;
         playerPos.z = player->trueZpos;
@@ -2101,7 +2145,7 @@ void Display_Update(void) {
                            gAmbientG, gAmbientB);
         Matrix_Push(&gGfxMatrix);
         Matrix_Scale(gGfxMatrix, 1.0f, -1.0f, 1.0f, MTXF_APPLY);
-        for (i = 0, player = &gPlayer[0]; i < gCamCount; i++, player++) {
+        for (i = 0, player = &gPlayer[0]; i < Play_PlayerSlotCount(); i++, player++) {
             playerPos.x = player->pos.x;
             playerPos.y = player->pos.y;
             playerPos.z = player->trueZpos;
@@ -2132,13 +2176,13 @@ void Display_Update(void) {
     if ((gGroundSurface == SURFACE_WATER) && (gPlayer[0].state != PLAYERSTATE_LEVEL_INTRO)) {
         Matrix_Push(&gGfxMatrix);
         Matrix_Scale(gGfxMatrix, 1.0f, -1.0f, 1.0f, MTXF_APPLY);
-        for (i = 0, player = &gPlayer[0]; i < gCamCount; i++, player++) {
+        for (i = 0, player = &gPlayer[0]; i < Play_PlayerSlotCount(); i++, player++) {
             if (sPlayersVisible[i]) {
                 Display_PlayerFeatures(player);
                 Display_ArwingWingTrail_Update(player);
             }
-            Matrix_Pop(&gGfxMatrix);
         }
+        Matrix_Pop(&gGfxMatrix);
     }
 
     if (gCurrentLevel == LEVEL_AQUAS) {
@@ -2158,7 +2202,7 @@ void Display_Update(void) {
 
     gReflectY = 1;
 
-    for (i = 0, player = &gPlayer[0]; i < gCamCount; i++, player++) {
+    for (i = 0, player = &gPlayer[0]; i < Play_PlayerSlotCount(); i++, player++) {
         if (sPlayersVisible[i]) {
             Display_PlayerShadow_Update(player);
             Display_PlayerFeatures(player);
@@ -2196,7 +2240,7 @@ void Display_Update(void) {
         Display_CockpitGlass();
     }
 
-    for (i = 0, player = &gPlayer[0]; i < gCamCount; i++, player++) {
+    for (i = 0, player = &gPlayer[0]; i < Play_PlayerSlotCount(); i++, player++) {
         if (sPlayersVisible[i]) {
             if (gShowReticles[i]) {
                 Display_Reticle(player);
@@ -2215,7 +2259,7 @@ void Display_Update(void) {
 
     Background_DrawLensFlare();
 
-    if (!Coop_Enabled() && (gCamCount != 1) && ((camPlayer->state == PLAYERSTATE_ACTIVE) || (camPlayer->state == PLAYERSTATE_U_TURN))) {
+    if (!Net_Enabled() && !Coop_Enabled() && (gCamCount != 1) && ((camPlayer->state == PLAYERSTATE_ACTIVE) || (camPlayer->state == PLAYERSTATE_U_TURN))) {
         HUD_Draw();
         HUD_EdgeArrows_Update();
     }

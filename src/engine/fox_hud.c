@@ -1,3 +1,4 @@
+#include "sf64net.h"
 #include "campaign.h"
 #include "sf64math.h"
 #include "fox_hud.h"
@@ -58,6 +59,7 @@ f32 sGoldRingsFwork[20];
 s32 D_80161900[20];
 
 #include "global.h"
+#include "bolse_interior.h"
 #include "finale.h"
 #include "venom_mission.h"
 
@@ -1981,8 +1983,11 @@ void HUD_RadarWindow_Draw(f32 x, f32 y) {
     f32 yScale;
     f32 xScale1;
     f32 yScale1;
+    uint32_t rgb;
+    bool purple = gLevelMode == LEVELMODE_ALL_RANGE &&
+                  !(Net_LoadoutColor(gPlayerNum, &rgb) && Net_LoadoutPart(gPlayerNum, 1) == 0);
 
-    if (gCamCount != 1) { // Versus mode
+    if (gCamCount != 1 && !Net_Enabled()) { // Versus mode
         xPos = sVsRadarWindowXpos[gPlayerNum];
         yPos = sVsRadarWindowYpos[gPlayerNum];
         xScale = 1.21f;
@@ -1999,9 +2004,17 @@ void HUD_RadarWindow_Draw(f32 x, f32 y) {
     }
 
     RCP_SetupDL(&gMasterDisp, SETUPDL_78);
-    gDPSetPrimColor(gMasterDisp++, 0, 0, 60, 60, 255, 170);
+    if (purple) {
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 138, 28, 118, 190);
+    } else {
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 60, 60, 255, 170);
+    }
     HUD_MsgWindowBg_Draw(xPos + 1.0f, yPos + 1.0f, xScale, yScale);
-    gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
+    if (purple) {
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 238, 112, 196, 255);
+    } else {
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
+    }
     HUD_RadarWindowFrame_Draw(xPos, yPos, xScale1, yScale1);
 }
 
@@ -2023,7 +2036,7 @@ void HUD_RadarMarks_Setup(void) {
             continue;
         }
 
-        if (gVersusMode && (gVersusStage == VS_STAGE_SECTOR_Z)) {
+        if (gVersusMode && ((gVersusStage == VS_STAGE_SECTOR_Z) || BolseInterior_Active())) {
             continue;
         }
 
@@ -2091,7 +2104,7 @@ s32 HUD_RadarMarks_Update(void) {
             break;
     }
 
-    if (!gVersusMode) {
+    if (!gVersusMode || Net_Enabled()) {
         if (gLevelMode != LEVELMODE_ALL_RANGE) {
             return 0;
         }
@@ -2225,8 +2238,9 @@ s32 HUD_RadarMarks_Update(void) {
     }
 
     for (i = ARRAY_COUNT(gRadarMarks) - 1; i >= 0; i--) {
+        f32 radarZ=gRadarMarks[i].pos.z-(BolseInterior_Active()?(BOLSE_INTERIOR_FRONT+BOLSE_INTERIOR_BACK)*0.5f:0);
         if ((gRadarMarks[i].enabled == 0) || (fabsf(gRadarMarks[i].pos.x) >= (temp2 + 1000.0f)) ||
-            (fabsf(gRadarMarks[i].pos.z) >= (temp2 + 1000.0f))) {
+            (fabsf(radarZ) >= (temp2 + 1000.0f))) {
             continue;
         }
 
@@ -2235,7 +2249,7 @@ s32 HUD_RadarMarks_Update(void) {
         // @port: Tag the transform.
         FrameInterpolation_RecordOpenChild(&gRadarMarks[i], i);
 
-        Matrix_Translate(gGfxMatrix, gRadarMarks[i].pos.x * 0.008f, -gRadarMarks[i].pos.z * 0.008f, 0.0f, MTXF_APPLY);
+        Matrix_Translate(gGfxMatrix, gRadarMarks[i].pos.x * 0.008f, -radarZ * 0.008f, 0.0f, MTXF_APPLY);
 
         if (gRadarMarks[i].type == 103) {
             gRadarMarks[i].yRot = 45.0f;
@@ -3077,7 +3091,7 @@ void HUD_BoostGauge_Draw(f32 xPos, f32 yPos) {
     s32 temp_t9;
     s32 playerNum;
 
-    if (gVersusMode) {
+    if (gVersusMode && !Net_Enabled()) {
         temp = 2.0f;
         sp60 = 1.0f;
         playerNum = gPlayerNum;
@@ -3364,7 +3378,7 @@ void HUD_DrawCountdown(s32* countdown, f32 scale) {
 
 // LTODO: Align these
 void HUD_Radar(void) {
-    if (gVersusMode) {
+    if (gVersusMode && !Net_Enabled()) {
         HUD_VS_DrawHUD();
     }
     HUD_RadarMarks_Update();
@@ -3471,6 +3485,14 @@ void HUD_Score_Update(f32 xPos, f32 yPos) {
 }
 
 void HUD_Shield_GoldRings_Score(f32 xPos, f32 yPos) {
+    if (Net_Enabled()) {
+        D_801617A8 = 1.0f;
+        D_801617AC = gPlayer[Net_LocalSlot()].shields / 255.0f;
+        D_800D1EB4 = D_800D1EB8 = D_800D1EBC = 255;
+        HUD_PlayerShieldGauge_Draw(20.0f,18.0f);
+        Graphics_DisplayHUDNumber(xPos,yPos,gVsPoints[Net_LocalSlot()]);
+        return;
+    }
     HUD_Score_Update(xPos, yPos);
     HUD_PlayerShield_GoldRings();
 }
@@ -3688,6 +3710,7 @@ void HUD_VS_Radar(void) {
 #include "charge_shot_hud.inc"
 
 void HUD_SinglePlayer(void) {
+    if(Net_Enabled()) D_hud_80161708=255;
     CALL_CANCELLABLE_EVENT(DrawRadarHUDEvent) {
         if (gPlayState != PLAY_PAUSE) {
             HUD_Radar();
@@ -3718,7 +3741,7 @@ void HUD_SinglePlayer(void) {
             HUD_Shield_GoldRings_Score(24.0f, 30.0f);
         }
         CALL_CANCELLABLE_EVENT(DrawLivesCounterHUDEvent) {
-            if (gCurrentLevel != LEVEL_TRAINING) {
+            if (gCurrentLevel != LEVEL_TRAINING && !Net_Enabled()) {
                 HUD_LivesCount2_Draw(248.0f, 11.0f, gLifeCount[gPlayerNum]);
             }
         }
@@ -3907,7 +3930,7 @@ void HUD_Draw(void) {
         }
     }
 
-    if (gCamCount != 1) {
+    if (gCamCount != 1 && !Net_Enabled()) {
         HUD_VS_Radar();
     } else {
         HUD_SinglePlayer();

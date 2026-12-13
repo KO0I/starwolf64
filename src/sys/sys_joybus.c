@@ -1,3 +1,4 @@
+#include "sf64net.h"
 #include "sys.h"
 
 #ifdef __EMSCRIPTEN__
@@ -71,11 +72,16 @@ void Controller_UpdateInput(void) {
     s32 i;
 
     for (i = 0; i < 4; i++) {
+        if (Net_Enabled()) {
+            Net_ReadController(i, &sNextController[i]);
+            gControllerPlugged[i] = (Net_ActiveMask() >> i) & 1;
+        } else {
 #ifdef __EMSCRIPTEN__
-        gControllerPlugged[i] = !sNextController[i].err_no;
+            gControllerPlugged[i] = !sNextController[i].err_no;
 #else
-        gControllerPlugged[i] = osContGetStatus(i);
+            gControllerPlugged[i] = osContGetStatus(i);
 #endif
+        }
         if ((gControllerPlugged[i] == 1) && (sNextController[i].err_no == 0)) {
             sPrevController[i] = gControllerHold[i];
             gControllerHold[i] = sNextController[i];

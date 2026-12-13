@@ -26,6 +26,8 @@ PAINT = {
     'ships/vitzy_fighter/textures/ast_arwing_D_arwing_3010448': PINK,
 }
 
+PAINT.update({'wolfen_player/detail/' + path: colors for path, colors in list(PAINT.items())})
+
 # Draw lists are ordered with children before parents. The intact Wolfen
 # wings share vertices preloaded by the body while their hinges animate.
 DRAW_LISTS = (
@@ -102,6 +104,8 @@ def install(builder):
         replacements = {}
         for paths, header, tint in ((PAINT, 80, tint_texture), (vertices, 68, tint_vertices)):
             for path in paths:
+                if path.startswith('wolfen_player/detail/') and path not in builder.resources:
+                    continue
                 source = read(path)
                 payload = tint(path, source[header:], hue)
                 if payload != source[header:]:

@@ -1,6 +1,10 @@
 #include "campaign.h"
 #include "prevent_bss_reordering.h"
 #include "global.h"
+#include "campaign_vehicle.h"
+#include "campaign_arena.h"
+#include "bolse_interior.h"
+#include "sf64net.h"
 #include "crew_pilots.h"
 #include "campaign_coop.h"
 #include "crew_roster.h"
@@ -359,7 +363,14 @@ void Play_InitVsStage(void) {
     s32 j;
     s32 var_s4_2;
 
+    if (CampaignArena_Level(gVersusStage) != LEVEL_VERSUS) {
+        CampaignArena_Load();
+        return;
+    }
     switch (gVersusStage) {
+        case VS_STAGE_BOLSE_INTERIOR:
+            BolseInterior_Load();
+            return;
         case VS_STAGE_CORNERIA:
             gLevelObjects = SEGMENTED_TO_VIRTUAL(D_versus_302DE3C);
             break;
@@ -563,7 +574,8 @@ Environment* D_800D2F98[21] = {
 };
 
 void Play_InitEnvironment(void) {
-    if (gVersusMode) {
+    LevelId environmentLevel = gVersusMode ? CampaignArena_Level(gVersusStage) : gCurrentLevel;
+    if (gVersusMode && environmentLevel == LEVEL_VERSUS) {
         switch (gVersusStage) {
             case 0:
                 sEnvironment = SEGMENTED_TO_VIRTUAL(&D_versus_302DD70);
@@ -571,12 +583,13 @@ void Play_InitEnvironment(void) {
             case 1:
                 sEnvironment = SEGMENTED_TO_VIRTUAL(&D_versus_302DDB4);
                 break;
+            case VS_STAGE_BOLSE_INTERIOR:
             case 2:
                 sEnvironment = SEGMENTED_TO_VIRTUAL(&D_versus_302DDF8);
                 break;
         }
     } else {
-        sEnvironment = SEGMENTED_TO_VIRTUAL(D_800D2F98[gCurrentLevel]);
+        sEnvironment = SEGMENTED_TO_VIRTUAL(D_800D2F98[environmentLevel]);
     }
 
     if (!D_ctx_8017782C) {
@@ -590,6 +603,10 @@ void Play_InitEnvironment(void) {
     }
 
     gBgmSeqId = sEnvironment->seqId;
+    if (gVersusMode && gBgmSeqId == SEQ_ID_NONE) {
+        // Venom's story script starts its own music. A Points match starts directly in flight.
+        gBgmSeqId = NA_BGM_BATTLE;
+    }
     gLevelType = sEnvironment->type;
     gGroundType = sEnvironment->unk04;
     gBgColor = sEnvironment->bgColor;
@@ -701,10 +718,10 @@ void Play_SetupStarfield(void) {
             gStarCount = 1000;
         }
     }
-    if (gVersusMode) {
+    if (gVersusMode && CampaignArena_Level(gVersusStage) == LEVEL_VERSUS) {
         gStarCount = 0; // No stars in versus mode
     }
-    if (gCurrentLevel == LEVEL_BOLSE) {
+    if (gCurrentLevel == LEVEL_BOLSE || (gVersusMode && gVersusStage == VS_STAGE_BOLSE_EXTERIOR)) {
         gStarCount = (s32) (300 * areaRatio);
         if (gStarCount > 1000) {
             gStarCount = 1000;
@@ -1665,6 +1682,13 @@ void Player_CheckItemCollect(Player* player) {
     s32 sp6C;
 
     for (i = 0, item = gItems; i < ARRAY_COUNT(gItems); i++, item++) {
+        if (Net_IsCampaign() && item->collected) continue;
+        if (Player_IsCampaignCompanion(player)) {
+            if (item->obj.id != OBJ_ITEM_LASERS && item->obj.id != OBJ_ITEM_SILVER_RING &&
+                item->obj.id != OBJ_ITEM_SILVER_STAR &&
+                !(item->obj.id == OBJ_ITEM_BOMB && !item->isMultilock)) continue;
+        }
+
         if ((item->obj.status == OBJ_ACTIVE) &&
             ((player->state == PLAYERSTATE_ACTIVE) || (player->state == PLAYERSTATE_U_TURN)) && (item->timer_4A == 0) &&
             Player_CheckHitboxCollision(player, item->info.hitbox, &sp6C, item->obj.pos.x, item->obj.pos.y,
@@ -2001,10 +2025,12 @@ void Player_CollisionCheck(Player* player) {
                         if (temp_v0 != 0) {
                             if (temp_v0 < 0) {
                                 if (temp_v0 == -1) {
-                                    gLight2colorStep = 40;
-                                    gLight2RTarget = 20;
-                                    gLight2GTarget = 20;
-                                    gLight2BTarget = 20;
+                                    if (!Player_IsCampaignCompanion(player)) {
+                                        gLight2colorStep = 40;
+                                        gLight2RTarget = 20;
+                                        gLight2GTarget = 20;
+                                        gLight2BTarget = 20;
+                                    }
                                     player->shadowing = 80;
                                 }
                                 if (player->whooshTimer == 0) {
@@ -2609,10 +2635,11 @@ void Player_FloorCheck(Player* player) {
 }
 
 void Player_InitializeAll(void) {
+    Net_OnPlayerPoolReset();
     u8* ptr = (u8*) gPlayer;
     u32 i;
 
-    for (i = 0; i < gCamCount * sizeof(Player); i++, ptr++) {
+    for (i = 0; i < Play_PlayerSlotCount() * sizeof(Player); i++, ptr++) {
         *ptr = 0;
     }
 }
@@ -2826,6 +2853,10 @@ void Player_InitVersus(void) {
         Camera_Update360(&gPlayer[i], true);
     }
     Play_ClearObjectData();
+    if (CampaignArena_Level(gVersusStage) != LEVEL_VERSUS) {
+        // Starting or replaying a match clears the boss and sprite pools that hold these landmarks.
+        CampaignArena_Load();
+    }
 }
 
 void Play_Init(void) {
@@ -2956,8 +2987,9 @@ void Play_Init(void) {
     MEM_ARRAY_ALLOCATE(gPlayer, 4);
     Coop_Init();
     Player_InitializeAll();
-    for (i = 0; i < gCamCount; i++) {
-        gPlayer[i].state = PLAYERSTATE_INIT;
+    for (i = 0; i < Play_PlayerSlotCount(); i++) {
+        gPlayer[i].num = i;
+        gPlayer[i].state = Net_IsCampaign() && i > 0 ? PLAYERSTATE_STANDBY : PLAYERSTATE_INIT;
         gPlayerGlareAlphas[i] = D_ctx_801783C0[i] = 0;
         gControllerRumbleTimers[i] = 0;
         gPlayerScores[i] = 0;
@@ -3702,6 +3734,14 @@ void Player_UpdatePath(Player* player) {
     f32 temp_fv0_2;
     s32 temp_v0;
 
+    if (Player_IsCampaignCompanion(player)) {
+        player->zPath = gPlayer[0].zPath;
+        player->zPathVel = gPlayer[0].zPathVel;
+        player->pos.z = CLAMP(player->pos.z, gPlayer[0].pos.z - 600.0f, gPlayer[0].pos.z + 600.0f);
+        player->trueZpos = player->pos.z + player->camDist;
+        player->bankAngle = player->rot.z + player->zRotBank + player->zRotBarrelRoll;
+        return;
+    }
     player->zPathVel = -player->vel.z;
     player->zPath += -player->vel.z;
 
@@ -3757,6 +3797,7 @@ void Player_UpdatePath(Player* player) {
 }
 
 void Player_CheckBounds360(Player* player) {
+    if(BolseInterior_Active()){BolseInterior_Constrain(player);return;}
     if (Bolse_StationIsActive()) {
         Bolse_StationConstrain(player);
         return;
@@ -3817,15 +3858,15 @@ void Player_CheckBounds360(Player* player) {
 
 bool Player_Uses6DOF(const Player* player) {
     return player && (player->form == FORM_ARWING) &&
-           (Bolse_StationIsActive() ? Bolse_StationUses6DOF() : CVarGetInteger("gSixDofFlight", 0));
+           (BolseInterior_Active() || (Bolse_StationIsActive() ? Bolse_StationUses6DOF() : CVarGetInteger("gSixDofFlight", 0)));
 }
 
 bool Player_CanToggle6DOF(const Player* player) {
-    return (gGameState == GSTATE_PLAY) &&
+    return !BolseInterior_Active() && (gGameState == GSTATE_PLAY) &&
            (player->num == 0) && (player->form == FORM_ARWING) &&
            (player->state == PLAYERSTATE_ACTIVE) && (gPlayState == PLAY_UPDATE) &&
            (gLevelMode != LEVELMODE_TURRET) && !player->somersault &&
-           (gCallTimer == 0);
+           (gRadioState == 0) && (gCallTimer == 0) && (Audio_GetCurrentVoice() == 0);
 }
 
 static void Player_Update6DOFToggle(Player* player) {
@@ -4931,6 +4972,9 @@ void Player_Setup(Player* playerx) {
         player->pos.x = D_800D3114[gPlayerNum];
         player->pos.z = D_800D3124[gPlayerNum];
         player->yRot_114 = D_800D3154[gPlayerNum];
+        if (CampaignArena_Level(gVersusStage) != LEVEL_VERSUS) {
+            CampaignArena_SetupPlayer(player);
+        }
         player->form = gPlayerForms[gPlayerNum];
         switch (player->form) {
             case FORM_ARWING:
@@ -4966,6 +5010,7 @@ void Player_Setup(Player* playerx) {
                 }
                 break;
         }
+        if(BolseInterior_Active())BolseInterior_SetupPlayer(player);
         Camera_Update360(player, true);
     }
 
@@ -5128,6 +5173,7 @@ void Player_Setup(Player* playerx) {
         gClearPlayerInfo = true;
     }
 
+    CampaignVehicle_Setup(player);
     if (Bolse_StationIsActive()) {
         Bolse_StationStart(player);
     }
@@ -5491,7 +5537,7 @@ void Player_ArwingBrake(Player* player) {
         player->unk_004 = 0.0f;
         player->unk_194 = 5.0f;
         player->unk_190 = 5.0f;
-        if (gCurrentLevel == LEVEL_CORNERIA) {
+        if (gCurrentLevel == LEVEL_CORNERIA && !Player_IsCampaignCompanion(player)) {
             gCoUturnCount++;
         }
     }
@@ -5753,10 +5799,10 @@ void Player_UpdateEffects(Player* player) {
 
     player->dmgEffect = player->dmgEffectTimer & 1;
 
-    if (player->dmgEffectTimer != 0) {
+    if (player->dmgEffectTimer != 0 && !Player_IsCampaignCompanion(player)) {
         gFillScreenAlphaStep = 8;
     }
-    if (player->dmgEffectTimer == 19) {
+    if (player->dmgEffectTimer == 19 && !Player_IsCampaignCompanion(player)) {
         gFillScreenAlpha = 128;
         gFillScreenRed = 255;
         gFillScreenGreen = gFillScreenBlue = 0;
@@ -5874,6 +5920,7 @@ void Play_dummy_800B41E0(Player* player) {
 }
 
 void Player_Down(Player* player) {
+    if (Player_IsCampaignCompanion(player)) { Player_DownCompanion(player); return; }
     if (Coop_Down(player)) return;
     if (player->num == 0) {
         Multilock_Reset();
@@ -6087,7 +6134,7 @@ void Player_Update(Player* player) {
     Vec3f sp58[30];
     s32 pad;
     CALL_EVENT(PlayerPreUpdateEvent, player);
-    if (gVersusMode) {
+    if (gVersusMode || Net_Enabled()) {
         gInputHold = &gControllerHold[player->num];
         gInputPress = &gControllerPress[player->num];
         gControllerRumble = &gControllerRumbleFlags[player->num];
@@ -6475,6 +6522,7 @@ void Camera_UpdateArwingOnRails(Player* player) {
     gCsCamEyeY += player->yPath + sOverheadCamDist;
     gCsCamAtZ = player->trueZpos + gPathProgress - 1.0f;
     gCsCamEyeZ = 400.0f + sOverheadCamDist;
+    if (Player_IsCampaignCompanion(player)) gCsCamEyeZ += player->trueZpos + gPathProgress;
     if (gFovYMode == 2) {
         gCsCamEyeZ -= 50.0f;
     }
@@ -6717,6 +6765,10 @@ void Camera_UpdateArwing360(Player* player, bool arg1) {
     var_fv0 = (player->somersault) ? 1.0f : 0.79f;
     atY = (player->pos.y * (var_fv0)) + player->damageShake + (player->xRock * 5.0f);
     atY += (player->unk_02C * 0.5f);
+    if (Net_Enabled()) {
+        eyeY = player->pos.y + 50.0f - player->unk_02C * 1.5f;
+        atY = player->pos.y + 40.0f + player->damageShake + player->xRock * 5.0f + player->unk_02C * 0.5f;
+    }
     if (player->state == PLAYERSTATE_U_TURN) {
         atY = player->pos.y;
     }
@@ -7309,6 +7361,13 @@ void Play_Update(void) {
     }
     if (Coop_Enabled()) gPlayerNum = 0;
 
+    if (Net_IsCampaign()) {
+        for (i = 1; i < NET_SLOTS; i++) { gPlayer[i].num = i; Player_UpdateCompanion(&gPlayer[i]); }
+        gPlayerNum = 0;
+        gInputHold = &gControllerHold[0]; gInputPress = &gControllerPress[0];
+        gControllerRumble = &gControllerRumbleFlags[0];
+    }
+
     VenomMission_UpdateEscape();
     Object_Update();
     PlayerShot_UpdateAll();
@@ -7320,6 +7379,11 @@ void Play_Update(void) {
     }
     if (Coop_Enabled()) gPlayerNum = 0;
 
+    if (Net_IsCampaign()) {
+        for (i = 1; i < NET_SLOTS; i++)
+            if (Net_ActiveMask() & (1u << i)) Player_UpdateCompanionCamera(&gPlayer[i]);
+        gPlayerNum = 0;
+    }
     gCameraShakeY = 0.0f;
     if (gCameraShake != 0) {
         f32 var_fv1;
@@ -7346,9 +7410,18 @@ void Play_SpawnVsItem(ObjectId objId, Item* item) {
         if (item->obj.status == OBJ_FREE) {
             Item_Initialize(item);
             item->obj.status = OBJ_INIT;
-            item->obj.pos.x = gScenery360[spawnIndex].obj.pos.x;
-            item->obj.pos.y = gScenery360[spawnIndex].obj.pos.y;
-            item->obj.pos.z = gScenery360[spawnIndex].obj.pos.z;
+            if(BolseInterior_Active())BolseInterior_ItemPosition(spawnIndex,&item->obj.pos);
+            else if (CampaignArena_Level(gVersusStage) != LEVEL_VERSUS) {
+                static const Vec3f pickupPositions[5] = {
+                    { 0, 440, 3200 }, { -3200, 480, 0 }, { 0, 520, -3200 },
+                    { 3200, 480, 0 }, { 1800, 550, 1800 }
+                };
+                item->obj.pos = pickupPositions[spawnIndex];
+            } else {
+                item->obj.pos.x = gScenery360[spawnIndex].obj.pos.x;
+                item->obj.pos.y = gScenery360[spawnIndex].obj.pos.y;
+                item->obj.pos.z = gScenery360[spawnIndex].obj.pos.z;
+            }
             item->obj.id = objId;
             CALL_CANCELLABLE_EVENT(ItemDropEvent, item) {
                 Object_SetInfo(&item->info, item->obj.id);

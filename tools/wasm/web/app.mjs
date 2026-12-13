@@ -1,3 +1,4 @@
+import {preparation} from './shared/preparation.mjs';
 import {fetchVerified,sha256,validateArchives} from './files.mjs';
 import {zipStored} from './zip.mjs';
 import {renderSoundEffects} from './sfx-playlist.mjs';
@@ -6,7 +7,7 @@ import {pilots,crewRoles,campaignFor,availablePilots,defaultSelection,validateSe
 import {offlineSnapshot,removeOffline,restoreOffline,saveOffline,serviceWorkerPath} from './offline.mjs';
 const $=id=>document.getElementById(id);
 const base=new URL('./',location.href);
-let manifest,archives,frame,preparedMode=false;
+let manifest,archives,frame,multiplayer,preparedMode=false;
 let sourceRom,preparedRom,preparedCampaign,selection=defaultSelection('original'),downloadFormat='rom',loading=false,exporting=false,playerGeneration=0;
 try {
   const saved=JSON.parse(localStorage.getItem('starwolf-campaign-setup'));
@@ -177,6 +178,7 @@ async function extractRom(file) {
       worker.onmessage=({data})=>{
         if(data.type==='progress') {
           if($('status').textContent!==data.message) status('preparing',data.message);
+          preparation.state('preparing',data.message,'',data.percent);
           if(Number.isInteger(data.percent)) {
             bar.value=data.percent;
             percent.textContent=data.percent===100?'100% of base assets extracted':`About ${data.percent}% of base assets extracted`;
@@ -207,9 +209,13 @@ async function prepare(file) {
   } catch(error) {fail(error);}
 }
 async function readyPlayer() {
+  const generation=++playerGeneration;
   validateArchives(archives);
   loading=true;syncActions();
-  const generation=++playerGeneration;
+  await preparation.init();
+  if(generation!==playerGeneration)return;
+  await preparation.accept(archives);
+  if(generation!==playerGeneration)return;
   frame?.remove();frame=null;
   status('starting-player','Loading the player');
   if(generation!==playerGeneration)return;
@@ -242,6 +248,34 @@ $('play').addEventListener('click',()=>{
   status('playing','Game running');
 });
 $('change-rom').addEventListener('click',()=>location.reload());
+function openMultiplayer() {
+  if (!multiplayer) {
+    ++playerGeneration;
+    frame?.remove(); frame=null;
+    multiplayer=document.createElement('iframe'); multiplayer.id='multiplayer-frame'; multiplayer.title='Sargasso Lounge';
+    multiplayer.allow='autoplay; fullscreen; gamepad'; multiplayer.allowFullscreen=true;
+    multiplayer.src=new URL('multiplayer/',base).href; $('game-host').append(multiplayer);
+  }
+  $('setup').hidden=true; $('toolbar').hidden=false; $('game-host').hidden=false;
+  multiplayer.hidden=false; document.body.classList.add('playing');
+}
+document.querySelector('[data-multiplayer-link]').addEventListener('click',event=>{
+  const destination=new URL(event.currentTarget.href);
+  if(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || destination.origin!==location.origin)return;
+  event.preventDefault();openMultiplayer();
+});
+window.addEventListener('message',async event=>{
+  if(event.origin!==location.origin)return;
+  if(event.source===frame?.contentWindow && event.data?.type==='starwolf-open-multiplayer')openMultiplayer();
+  if(event.source===multiplayer?.contentWindow && event.data?.type==='starwolf-back-to-setup'){
+    await multiplayer.contentWindow.STARWOLF_MP?.close();
+    multiplayer.contentWindow.STARWOLF_DISPOSE?.();
+    multiplayer.remove();multiplayer=null;
+    $('setup').hidden=false;$('toolbar').hidden=true;$('game-host').hidden=true;
+    document.body.classList.remove('playing');
+    if(archives)await readyPlayer();
+  }
+});
 $('save-offline').addEventListener('click',async()=>{
   const removing=!!savedOffline;
   offlineWorking=true;syncActions();

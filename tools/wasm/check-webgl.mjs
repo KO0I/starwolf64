@@ -178,7 +178,7 @@ try {
         const invalid=resolve(output,'invalid.z64');await writeFile(invalid,new Uint8Array(4));
         await call('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[invalid]});
         await waitSite('error');
-        if(!await value('document.getElementById("play").disabled&&document.getElementById("download").disabled'))
+        if(!await value('document.getElementById("play").disabled&&document.querySelector("[data-download=game]").disabled'))
           throw Error('Invalid ROM left Play or Download enabled');
       }
       await call('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[resolve(option('--rom'))]});
@@ -240,6 +240,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
         assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']
 `,siteResult.download]);
     }
+    const playerDeadline=Date.now()+90000;
+    while(!await value('!document.getElementById("play").disabled')){if(Date.now()>playerDeadline)throw Error('Prepared player did not initialize');await sleep(100);}
     await call('Runtime.evaluate',{expression:'document.getElementById("play").click()',userGesture:true});
     const tree=await call('Page.getFrameTree');
     const child=tree.frameTree.childFrames?.find(f=>f.frame.url.includes('/runtime/Starship.html'));

@@ -1,0 +1,345 @@
+import {createHash} from "node:crypto";
+import test from "node:test";
+import {mkdtemp,writeFile,rm,symlink,mkdir} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { createSignalingServer } from "./server.mjs";
+
+async function fixture(t, options = {}) {
+  const instance = createSignalingServer({ graceMs: 30000, ...options });
+  await new Promise((resolve, reject) => {
+    instance.server.once("error", reject);
+    instance.server.listen(0, "127.0.0.1", resolve);
+  });
+  const base = `http://127.0.0.1:${instance.server.address().port}`;
+  t.after(() => instance.close());
+  async function request(path, body, headers = {}) {
+    const r = await fetch(base + path, body === undefined ? { headers } : {
+      method: "POST", headers: { "content-type": "application/json", ...headers },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+    return { status: r.status, body: await r.json(), headers: r.headers };
+  }
+  async function make(name = "Host") { return (await request("/api/rooms", { name })).body; }
+  async function join(h, name = "Guest") { return (await request(`/api/rooms/${h.room}/join`, { name })).body; }
+  async function signal(sender, target, data) {
+    return request(`/api/rooms/${sender.room}/signal`, { peer: sender.peer, token: sender.token, to: target.peer, data });
+  }
+  async function leave(p) { return request(`/api/rooms/${p.room}/leave`, { peer: p.peer, token: p.token }); }
+  async function events(p) {
+    const controller = new AbortController();
+    const response = await fetch(`${base}/api/rooms/${p.room}/events?peer=${p.peer}&token=${p.token}`, { signal: controller.signal });
+    assert.equal(response.status, 200);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    async function next() {
+      while (!buffer.includes("\n\n")) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error("event stream closed");
+        buffer += decoder.decode(value, { stream: true });
+      }
+      const index = buffer.indexOf("\n\n");
+      const block = buffer.slice(0, index);
+      buffer = buffer.slice(index + 2);
+      const type = /^event: (.+)$/m.exec(block)?.[1];
+      if (!type) return next();
+      return { type, data: JSON.parse(/^data: (.+)$/m.exec(block)[1]) };
+    }
+    return { next, close: () => controller.abort() };
+  }
+  return { ...instance, base, request, make, join, signal, leave, events };
+}
+
+test("creation, limits, slot reuse and credentials", { timeout: 10000 }, async t => {
+  const f = await fixture(t, { roomLimit: 1 });
+  const host = await f.make();
+  assert.match(host.room, /^[A-Z0-9]+$/);
+  assert.equal(host.slot, 0);
+  assert.equal(host.role, "host");
+  assert.equal((await f.request("/api/rooms", { name: "other" })).status, 429);
+  const guests = [];
+  for (let i = 0; i < 7; i++) guests.push(await f.join(host, `Guest ${i}`));
+  assert.deepEqual(guests.map(p => p.slot), [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal((await f.request(`/api/rooms/${host.room}/join`, { name: "full" })).status, 403);
+  assert.equal(new Set([host, ...guests].map(p => p.peer)).size, 8);
+  assert.equal(JSON.stringify(guests[6].peers).includes(host.token), false);
+  assert.equal((await f.leave(guests[2])).status, 200);
+  const replacement = await f.join(host, "replacement");
+  assert.equal(replacement.slot, 3);
+  assert.equal((await f.leave(guests[2])).status, 403);
+  assert.equal((await f.request(`/api/rooms/${host.room}/leave`, { peer: host.peer, token: "wrong" })).status, 403);
+});
+
+test("only valid signaling reaches the intended peer and queued signals flush", { timeout: 10000 }, async t => {
+  const f = await fixture(t);
+  const host = await f.make();
+  const a = await f.join(host, "A");
+  const b = await f.join(host, "B");
+  assert.equal((await f.signal(host, a, { type: "offer", sdp: "offer" })).status, 200);
+  const ae = await f.events(a);
+  t.after(ae.close);
+  const initial = await ae.next();
+  assert.equal(initial.type, "roster");
+  assert.equal(JSON.stringify(initial).includes(host.token), false);
+  assert.deepEqual(await ae.next(), { type: "signal", data: { from: host.peer, data: { type: "offer", sdp: "offer" } } });
+  const he = await f.events(host);
+  t.after(he.close);
+  assert.equal((await he.next()).type, "roster");
+  assert.equal((await f.signal(a, host, { type: "answer", sdp: "answer" })).status, 200);
+  assert.deepEqual((await he.next()).data, { from: a.peer, data: { type: "answer", sdp: "answer" } });
+  assert.equal((await f.signal(a, host, { type: "ice", candidate: null })).status, 200);
+  assert.equal((await he.next()).data.data.candidate, null);
+  assert.equal((await f.signal(a, b, { type: "offer", sdp: "x" })).status, 400);
+  for (const bad of [{ type: "input", seq: 1 }, { type: "offer", sdp: "x", game: 42 }, { type: "ice", candidate: { candidate: "x", game: 42 } }, { type: "ice" }, null]) {
+    assert.equal((await f.signal(host, b, bad)).status, 400);
+  }
+  assert.equal((await f.signal({ ...host, token: "bad" }, a, { type: "offer", sdp: "x" })).status, 403);
+});
+
+test("bounded queue and request validation", { timeout: 10000 }, async t => {
+  const f = await fixture(t);
+  assert.equal((await f.request("/api/rooms", "{bad")).status, 400);
+  assert.equal((await f.request("/api/rooms", JSON.stringify({ name: "a".repeat(70000) }))).status, 413);
+  assert.equal((await f.request("/api/rooms", { name: "x".repeat(33) })).status, 400);
+  const host = await f.make();
+  const guest = await f.join(host);
+  for (let i = 0; i < 64; i++) assert.equal((await f.signal(host, guest, { type: "ice", candidate: null })).status, 200);
+  assert.equal((await f.signal(host, guest, { type: "ice", candidate: null })).status, 429);
+});
+
+test("disconnected guest is removed after grace and host disconnect closes room", { timeout: 10000 }, async t => {
+  const f = await fixture(t, { graceMs: 200 });
+  const host = await f.make();
+  const he = await f.events(host);
+  t.after(he.close);
+  await he.next();
+  const guest = await f.join(host);
+  assert.equal((await he.next()).data.peers.length, 2);
+  const ge = await f.events(guest);
+  t.after(ge.close);
+  await ge.next();
+  ge.close();
+  assert.equal((await he.next()).data.peers.length, 1);
+  assert.equal((await f.leave(guest)).status, 403);
+  const guest2 = await f.join(host, "second");
+  await he.next();
+  const g2e = await f.events(guest2);
+  t.after(g2e.close);
+  await g2e.next();
+  he.close();
+  assert.deepEqual(await g2e.next(), { type: "room-closed", data: { reason: "host disconnected" } });
+  assert.equal((await f.leave(guest2)).status, 404);
+});
+
+test("reconnect before grace retains participant; host leave closes guests", { timeout: 10000 }, async t => {
+  const f = await fixture(t, { graceMs: 500 });
+  const host = await f.make();
+  const he = await f.events(host);
+  t.after(he.close);
+  await he.next();
+  const guest = await f.join(host);
+  await he.next();
+  const first = await f.events(guest);
+  await first.next();
+  first.close();
+  const second = await f.events(guest);
+  t.after(second.close);
+  await second.next();
+  await delay(650);
+  assert.equal((await f.signal(guest, host, { type: "ice", candidate: null })).status, 200);
+  await he.next();
+  assert.equal((await f.leave(host)).status, 200);
+  assert.deepEqual(await second.next(), { type: "room-closed", data: { reason: "host left" } });
+  assert.equal((await f.leave(guest)).status, 404);
+});
+
+test("origin policy, static allowlist and shutdown", { timeout: 10000 }, async t => {
+  const f = await fixture(t, { allowedOrigins: ["https://example.test"] });
+  assert.equal((await f.request("/api/rooms", { name: "x" }, { origin: "https://evil.test" })).status, 403);
+  assert.equal((await f.request("/api/rooms", { name: "x" }, { origin: f.base })).status, 200);
+  assert.equal((await f.request("/api/rooms", { name: "x" }, { origin: "https://example.test" })).status, 200);
+  const page = await fetch(f.base + "/");
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("cross-origin-opener-policy"), "same-origin");
+  assert.equal(page.headers.get("cross-origin-embedder-policy"), "require-corp");
+  assert.equal(page.headers.get("access-control-allow-origin"), null);
+  for (const path of ["/package.json", "/assets/ship.png", "/server.mjs"]) assert.equal((await fetch(f.base + path)).status, 404);
+  const host = await f.make();
+  const stream = await f.events(host);
+  await stream.next();
+  await f.close();
+  assert.equal(f.server.listening, false);
+  stream.close();
+});
+
+test("peers that never open an event stream expire", { timeout: 10000 }, async t => {
+  const f = await fixture(t, { graceMs: 200, roomLimit: 1 });
+  const abandoned = await f.make();
+  await delay(300);
+  assert.equal((await f.leave(abandoned)).status, 404);
+  const host = await f.make();
+  const he = await f.events(host);
+  t.after(he.close);
+  await he.next();
+  const guest = await f.join(host);
+  assert.equal((await he.next()).data.peers.length, 2);
+  assert.equal((await he.next()).data.peers.length, 1);
+  assert.equal((await f.leave(guest)).status, 403);
+});
+
+test("authenticated name updates reach the roster and validate input",async t=>{
+  const f=await fixture(t);const host=await f.make();const guest=await f.join(host);
+  const events=await f.events(host);t.after(events.close);await events.next();
+  const path=`/api/rooms/${host.room}/name`;
+  assert.equal((await f.request(path,{peer:guest.peer,token:"wrong",name:"Krystal"})).status,403);
+  assert.equal((await f.request(path,{peer:guest.peer,token:guest.token,name:""})).status,400);
+  assert.equal((await f.request(path,{peer:guest.peer,token:guest.token,name:"a".repeat(33)})).status,400);
+  assert.equal((await f.request(path,{peer:guest.peer,token:guest.token,name:"Krystal"})).status,200);
+  assert.equal((await events.next()).data.peers.find(p=>p.peer===guest.peer).name,"Krystal");
+});
+
+
+async function writeSite(root, files, extra={}) {
+  const metadata={};
+  for(const [name,body] of Object.entries(files)) {
+    await mkdir(join(root,name,'..'),{recursive:true});
+    await writeFile(join(root,name),body);
+    metadata[name]={size:Buffer.byteLength(body),sha256:createHash('sha256').update(body).digest('hex')};
+  }
+  const audit=JSON.stringify({format:'starwolf64-publication-v1',policy:'byorom',mod:{status:'pass'},files:structuredClone(metadata)});
+  await writeFile(join(root,'asset-audit.json'),audit);
+  metadata['asset-audit.json']={size:Buffer.byteLength(audit),sha256:createHash('sha256').update(audit).digest('hex')};
+  const manifest={format:'starwolf64-wasm-site-v1',
+    publication:{format:'starwolf64-publication-v1',policy:'byorom',audit:'asset-audit.json',sha256:metadata['asset-audit.json'].sha256},
+    files:metadata,download:Object.keys(metadata),...extra};
+  await writeFile(join(root,'site.json'),JSON.stringify(manifest));
+  await writeFile(join(root,'prepared-assets.json'),'{"prepared":false}');
+  return manifest;
+}
+test("archive and extracted-preview routes are always unavailable",async t=>{
+  const f=await fixture(t,{gameDir:'/missing-private-runtime',gameAssets:'/missing-private-assets'});
+  await f.prepare();
+  const descriptor=await f.request('/api/game');
+  assert.equal(descriptor.body.available,false);
+  assert.equal(Object.hasOwn(descriptor.body,'assets'),false);
+  for(const path of ['/game-assets/sf64.o2r','/game-assets/wolfen.o2r','/game/Starship.data',
+    '/portraits/fox_original.png','/portraits/panther.png','/multiplayer/portraits/wolf.png',
+    '/ship-wireframes.json','/multiplayer/ship-wireframes.json']) {
+    assert.equal((await fetch(f.base+path)).status,404,path);
+  }
+});
+test("audited snapshot serves the builder and canonical multiplayer while retaining signaling",async t=>{
+  const root=await mkdtemp(join(tmpdir(),'sargasso-public-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await writeSite(root,{'index.html':'<title>Bring your own ROM</title>',
+    'multiplayer/index.html':'<title>SARGASSO LOUNGE</title>','multiplayer/app.mjs':'export const audited=true;'});
+  await writeFile(join(root,'private.txt'),'must not be served');
+  const f=await fixture(t,{siteDir:root});await f.prepare();
+  assert.match(await (await fetch(f.base+'/')).text(),/Bring your own ROM/);
+  const lobby=await fetch(f.base+'/multiplayer/');
+  assert.equal(lobby.status,200);
+  assert.match(await lobby.text(),/SARGASSO LOUNGE/);
+  assert.equal(lobby.headers.get('cross-origin-embedder-policy'),'require-corp');
+  assert.equal((await fetch(f.base+'/multiplayer')).url,f.base+'/multiplayer/');
+  await writeFile(join(root,'multiplayer/app.mjs'),'changed after startup');
+  assert.equal(await (await fetch(f.base+'/multiplayer/app.mjs')).text(),'export const audited=true;');
+  assert.equal((await fetch(f.base+'/private.txt')).status,404);
+  assert.equal((await fetch(f.base+'/multiplayer/setup-controls.mjs')).status,404);
+  const host=await f.make();assert.equal((await f.join(host)).role,'guest');
+});
+test("unaudited or prepared sites cannot be hosted",async t=>{
+  for(const kind of ['unaudited','prepared']){
+    const root=await mkdtemp(join(tmpdir(),'sargasso-reject-'));
+    t.after(()=>rm(root,{recursive:true,force:true}));
+    await writeSite(root,{'index.html':'safe'},kind==='unaudited'?{publication:null}:{});
+    if(kind==='prepared')await writeFile(join(root,'prepared-assets.json'),'{"prepared":true}');
+    const f=await fixture(t,{siteDir:root});
+    await assert.rejects(f.prepare(),kind==='prepared'?/Prepared game/:/publication audit/);
+  }
+});
+test("ROM archives and unaudited image or geometry files cannot enter the snapshot",async t=>{
+  for(const name of ['sf64.o2r','renamed.z64','portraits/fox.png','multiplayer/ship-wireframes.json','model.glb']){
+    const root=await mkdtemp(join(tmpdir(),'sargasso-original-'));
+    t.after(()=>rm(root,{recursive:true,force:true}));
+    await writeSite(root,{'index.html':'safe',[name]:'original asset'});
+    const f=await fixture(t,{siteDir:root});await assert.rejects(f.prepare(),/asset path/);
+  }
+});
+test("changed public files fail verification before the service is prepared",async t=>{
+  const root=await mkdtemp(join(tmpdir(),'sargasso-hash-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await writeSite(root,{'index.html':'safe'});
+  await writeFile(join(root,'index.html'),'unreviewed change');
+  const f=await fixture(t,{siteDir:root});await assert.rejects(f.prepare(),/verification/);
+});
+test("site manifest cannot expose a file outside its directory",async t=>{
+  const root=await mkdtemp(join(tmpdir(),'sargasso-containment-')), outside=await mkdtemp(join(tmpdir(),'sargasso-outside-'));
+  t.after(()=>Promise.all([rm(root,{recursive:true,force:true}),rm(outside,{recursive:true,force:true})]));
+  await writeSite(root,{'index.html':'safe'});
+  await rm(join(root,'index.html'));
+  await writeFile(join(outside,'secret.txt'),'secret');
+  await symlink(join(outside,'secret.txt'),join(root,'index.html'));
+  const f=await fixture(t,{siteDir:root});await assert.rejects(f.prepare(),/escapes/);
+});
+
+test("a publication flag cannot substitute for a content-bound audit receipt",async t=>{
+  const root=await mkdtemp(join(tmpdir(),'sargasso-audit-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  await writeSite(root,{'index.html':'safe'});
+  await writeFile(join(root,'asset-audit.json'),'{"policy":"byorom"}');
+  const f=await fixture(t,{siteDir:root});await assert.rejects(f.prepare(),/receipt failed verification/);
+});
+
+test("room membership survives preparation and each pilot reports their own readiness", async t => {
+  const f = await fixture(t);
+  const host = (await f.request("/api/rooms", {name: "Host", prepared: false})).body;
+  const hostEvents = await f.events(host);
+  t.after(() => hostEvents.close());
+  await hostEvents.next();
+  const guest = (await f.request(`/api/rooms/${host.room}/join`, {name: "Guest", prepared: false})).body;
+  assert.deepEqual((await hostEvents.next()).data.peers.map(p => p.prepared), [false, false]);
+  const path = `/api/rooms/${host.room}/prepared`;
+  assert.equal((await f.request(path, {peer: host.peer, token: guest.token})).status, 403);
+  for (const p of [guest, host]) {
+    assert.equal((await f.request(path, {peer: p.peer, token: p.token})).status, 200);
+    assert.deepEqual((await hostEvents.next()).data.peers.map(p => p.prepared), [p === host, true]);
+  }
+});
+
+test("a waiting guest sees extraction progress before connecting to the host", async t => {
+  const f = await fixture(t);
+  const host = (await f.request('/api/rooms', {name:'Host', prepared:false})).body;
+  const guest = (await f.request(`/api/rooms/${host.room}/join`, {name:'Guest', prepared:false})).body;
+  const events = await f.events(guest);
+  t.after(events.close);
+  const update = (player, activity, percent) => f.request(`/api/rooms/${host.room}/activity`, {peer:player.peer, token:player.token, activity, percent});
+  assert.deepEqual((await events.next()).data.peers.map(p => p.activity), ['logging-in', 'logging-in']);
+  assert.equal((await update(host, 'hacking', 37)).status, 200);
+  const progress = (await events.next()).data.peers[0];
+  assert.equal(progress.activity, 'hacking');
+  assert.equal(progress.percent, 37);
+  assert.equal((await update(guest, 'hacking', 12)).status, 400);
+  assert.equal((await update(guest, 'synchronizing', 105)).status, 400);
+  assert.equal((await update(guest, 'synchronizing', 82)).status, 200);
+  assert.equal((await events.next()).data.peers[1].percent, 82);
+  await f.request(`/api/rooms/${host.room}/prepared`, {peer:guest.peer, token:guest.token});
+  assert.equal((await events.next()).data.peers[1].activity, 'ready');
+  await update(guest, 'synchronizing', 90);
+  const newcomer = await f.join(host);
+  assert.equal(newcomer.peers[1].activity, 'ready');
+});
+
+test('polling keeps signals until the receiving browser acknowledges them', async t => {
+  const f = await fixture(t);
+  const host = (await f.request('/api/rooms', {name:'Host', polling:true})).body;
+  const guest = (await f.request(`/api/rooms/${host.room}/join`, {name:'Guest', polling:true})).body;
+  const poll = ack => f.request(`/api/rooms/${host.room}/poll`, {peer:guest.peer, token:guest.token, ack});
+  await f.signal(host, guest, {type:'offer', sdp:'test'});
+  const first = await poll(0);
+  assert.equal(first.body.signals[0].from, host.peer);
+  assert.deepEqual((await poll(0)).body.signals, first.body.signals);
+  assert.deepEqual((await poll(first.body.signals[0].id)).body.signals, []);
+});

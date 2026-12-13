@@ -1,16 +1,19 @@
 # ADR 0001: Player-hosted LAN versus multiplayer
 
-Status: Accepted design. Implementation has not started under this decision.
+Status: Accepted gameplay design. Browser connection and synchronized setup are locally verified; networked gameplay is not implemented.
 Date: 2026-11-08
-Updated: 2026-11-09 for the requested pilot roster, original-asset identities, and eight-player Venom target.
+Updated: 2026-11-13 for post-host pilot/vehicle/hue selection and joining during play.
+Current session design: [Hosted setup and live joining](../plans/hosted-multiplayer-session.md).
 Approval: The user confirmed the design and approved this document and the project glossary at Q14.
 Related terms: [Project glossary](../../GLOSSARY.md).
-Proposed technical plan: [RFL-derived C TCP multiplayer](../plans/lan-tcp-multiplayer.md).
+Current transport plan: [Browser-hosted WebRTC multiplayer](../plans/browser-webrtc-multiplayer.md).
+Historical proposal: [RFL-derived C TCP multiplayer](../plans/lan-tcp-multiplayer.md).
 
 ## Context
 
-Starship needs multiplayer in the native PC port, with one player per computer and a full-screen local view.
-The first milestone networks an existing versus stage. Campaign hosting remains later work.
+Starship needs multiplayer with one player per computer and a full-screen local view.
+The original native-port design now targets browser-hosted WebRTC first, using the C/WASM engine.
+The first milestone networks an existing versus stage. Campaign co-op is also a selectable target; its engine integration follows the first working versus match.
 
 The initial connection flow must work over a wired LAN, ordinary home Wi-Fi, or a user-managed Tailscale network.
 One player hosts while playing. Linux and Windows peers must be able to play together.
@@ -47,17 +50,17 @@ Gameplay decisions must not depend on which local camera is drawn.
 | Capacity | First deliver the two-to-four-player Corneria proof, then eight players in two teams of four, including the host. Design new player state for eight from the start. One player per PC. |
 | View | One full-screen local camera and HUD. No split screen. |
 | Platforms | Linux and Windows peers can share a session. |
-| Joining | Enter the host's reachable LAN or Tailscale address. |
-| Lobby | Everyone joins before the match starts. Players ready up and the host starts the match. |
+| Joining | Open the reachable signaling service and enter the host's room code. Browser WebRTC carries game traffic to the playing host. |
+| Lobby and live joining | The host can start alone. Other players may join during play after choosing a pilot and synchronizing with the current world. |
 | First milestone | Corneria with a Points match. |
 | Required pilots | Fox, Falco, Slippy, Peppy, Pigma, Katt, and Vitzy, alongside the existing replacement crew. Vitzy is a Katt-derived axolotl. |
 | Expanded arena | Venom showdown as a separate versus entry. |
-| Aircraft roster | Arwing and Wolfen, plus Vitzy's requested magenta-and-pink Bill-derived fighter. PvP keeps free pilot and ship selection. Co-op uses crew-appropriate pilot assignments. |
+| Aircraft roster | Arwing, Wolfen, Katt's original fighter, and Vitzy's separate magenta-and-pink Bill-derived fighter. PvP keeps free pilot and ship selection. Co-op uses crew-appropriate pilot assignments. |
 | Ship behavior | Identical handling, weapons, health, and collision size. Only models and engine and laser colors differ. |
-| Pilot changes | Select a pilot before the match. Keep that pilot for the whole match. |
+| Pilot changes | Select a pilot before that participant first spawns. Keep the pilot for the remainder of the match. |
 | Duplicate pilots | Allowed. Every additional instance of the same pilot gets a distinct portrait, ship-marker, and laser hue. |
 | Respawns | Offer vehicle selection after every death, keeping the same pilot. Initially Arwing or Wolfen, with tank and on-foot choices added later. |
-| Team rules | Respawning team-points combat. Competitive teams may use any pilot and available aircraft. Co-op uses one crew with matching aircraft and Vitzy's signature-fighter exception. |
+| Team rules | Respawning team-points combat. Competitive teams may use any pilot and available aircraft. Co-op uses one crew with matching aircraft and Katt's and Vitzy's signature-fighter exceptions. |
 | Additional AI | A third hostile faction attacks both human teams. AI enemies are separate from the eight human slots. AI kills do not advance the victory score. Population budgets need validation. |
 | Friendly fire | Selectable and off by default. Lock-on always ignores teammates. A friendly-fire kill subtracts one team point. |
 | Guest timeout | Remove the timed-out guest's ship. Do not pause or end gameplay for the remaining players. |
@@ -65,12 +68,17 @@ Gameplay decisions must not depend on which local camera is drawn.
 | Host departure | End the session. There is no transfer of hosting in this milestone. |
 | Menus | Opening a menu does not pause the network match. |
 
-The initial join window is the lobby. Joining an active match is outside this milestone.
-A disconnected guest can join again when the host returns to the lobby.
+The user amended the earlier lobby-only rule on 2026-11-13.
+Room-code joining stays available while the host plays.
+A new or returning guest chooses a pilot, starting vehicle, and preferred hue, then loads and acknowledges the current world before the host activates its ship.
+The host keeps simulating during this process. Match identity, stage epoch, peer incarnation, and spawn generation reject obsolete admission or input.
+The setup preview implements choices and late setup synchronization; running-game admission still needs the C/WASM world bridge.
 
 ### Connection scope
 
-The game exposes the same direct-address flow for LAN and Tailscale connections.
+The browser connection proof uses a reachable signaling service and a room code.
+The original native proposal used the host's direct address.
+LAN and Tailscale browser paths still require real ICE connection tests.
 Tailscale supplies network connectivity between the PCs. It does not replace the game's host or shared simulation.
 Users manage their own Tailscale installation, access rules, and connectivity.
 
@@ -79,8 +87,9 @@ Connectivity alone does not establish that a connection feels acceptable for com
 See [Connect to devices](https://tailscale.com/docs/how-to/connect-to-devices) and
 [Tailscale connection types](https://tailscale.com/docs/reference/connection-types).
 
-Automatic LAN discovery, a public server list, account services, and built-in internet traversal services are outside the first milestone.
-A separate dedicated server is also outside this decision.
+Automatic LAN discovery, a public server list, and account services are outside the first milestone.
+The browser direction adds signaling and optional externally configured STUN/TURN services.
+A dedicated game-simulation server remains outside this decision.
 
 ### Ship selection and vehicle forms
 
@@ -117,7 +126,7 @@ In competitive play, character and ship selection are independent. Fox can fly a
 Duplicate pilots are allowed, with distinct portrait, ship-marker, and laser hues for every additional selection of the same pilot.
 The selected pilot stays fixed for the match. Vehicles can change after death.
 Multiplayer team membership imposes no competitive pilot or ship restriction. Co-op selects one crew and its matching aircraft, including pilot-specific assignments.
-Star Fox uses Arwing. Star Wolf normally uses Wolfen, with Vitzy assigned her signature fighter.
+Star Fox normally uses Arwing, with Katt using her own fighter. Star Wolf normally uses Wolfen, with Vitzy assigned her separate signature fighter.
 Katt belongs to Star Fox. Vitzy the axolotl and Pigma belong to Star Wolf.
 
 Verification must show original Star Fox and replacement Star Wolf characters together in one match.
@@ -187,7 +196,7 @@ The complete dependency graph, cockpit pilot presentation, engine effects, and s
 
 This is an additional aircraft appearance under the shared aircraft gameplay rules.
 It does not introduce different handling, damage, health, or collision size.
-The requested aircraft roster therefore includes Arwing, Wolfen, and Vitzy's fighter.
+The requested aircraft roster therefore includes Arwing, Wolfen, Katt's own fighter, and Vitzy's separate fighter.
 The small Corneria proof can establish aircraft networking with Arwing and Wolfen before the additional appearance is integrated.
 
 Keep competitive pilot and ship selection independent, including the new fighter.
@@ -231,8 +240,8 @@ Design new networking and player-state interfaces for eight participants from th
 
 In competitive play, either team may select any available pilot and aircraft variant.
 Co-op is an explicit exception. The host selects one crew, players choose pilots from that crew, and aircraft must match the crew.
-Star Fox co-op uses Arwing. Star Wolf co-op normally uses Wolfen, with Vitzy using her signature fighter.
-Katt is Star Fox. Vitzy and Pigma are Star Wolf. Later added pilots will need explicit affiliations.
+Star Fox co-op normally uses Arwing, with Katt using her own fighter. Star Wolf co-op normally uses Wolfen, with Vitzy using her separate signature fighter.
+Katt is Star Fox and has her own fighter, identified by ast_allies/aKattShipDL. Vitzy and Pigma are Star Wolf. Vitzy keeps her separate Bill-derived fighter. Later added pilots will need explicit affiliations.
 Crew-specific restrictions for later tank and on-foot forms are not settled by this aircraft rule.
 Pilot identity is fixed for the duration of a match.
 After death, players can change vehicles without changing pilots.
@@ -334,18 +343,27 @@ That conflicts with the approved requirement for responsive Wi-Fi and Tailscale 
 
 ### Stream one running game to remote screens
 
-Streaming does not provide independent native clients with their own full-screen game cameras.
+Streaming does not give each browser its own local simulation and full-screen game camera.
 It also ties control response to video transport.
-The target is native networked simulation on each participating PC.
+The target is a local C/WASM simulation and presentation on each participating PC.
 
 ### Start with a dedicated server or transfer hosting after departure
 
 Both add lifecycle and deployment work beyond a match hosted by one player.
 The approved session ends when the host leaves.
 
+## Browser-hosted WebRTC direction
+
+On 2026-11-12, the user selected a browser-hosted WebRTC approach.
+The [browser plan](../plans/browser-webrtc-multiplayer.md) supersedes raw TCP as the first browser transport.
+A small signaling service exchanges connection setup. Game messages travel through WebRTC data channels.
+The first connection proof is separate from WASM gameplay integration and leaves the single-player preview intact.
+The host-authoritative simulation, roster, respawn, and scoring rules above remain the contract.
+
 ## RFL reuse and TCP planning
 
-The requested implementation direction is to reuse the C RFL networking as a starting point and adapt it to TCP.
+The earlier native proposal was to reuse the C RFL networking as a starting point and adapt it to TCP.
+The browser WebRTC plan supersedes that first transport choice.
 The located source is `/home/amber/proj/rfl/rfl_net.c` with its `rfl_net.h` interface.
 It opens a UDP `SOCK_DGRAM` socket. No separate C TCP implementation was verified in the checked RFL working copies.
 Its current pose relay is not the authoritative control-and-combat protocol required here.
@@ -368,7 +386,7 @@ Timeout handling must preserve the remaining players' simulation and respawns.
 
 The following details need implementation investigation and validation:
 
-- The RFL-derived C TCP adaptation, packet format, protocol compatibility rules, and snapshot contents, as proposed in the technical plan.
+- The WASM worker bridge, final packet format, protocol compatibility rules, and complete snapshot contents described in the browser plan.
 - Input and snapshot rates relative to the existing simulation cadence.
 - Prediction, reconciliation, and interpolation behavior under delay and packet loss.
 - Timeout duration and the treatment of stale controls before removal.
@@ -410,7 +428,7 @@ Also extend support to the existing versus stage and match-type combinations.
 Add tanks and on-foot play after aircraft networking works.
 Validate macOS separately later.
 
-Campaign co-op remains a future gameplay expansion. Its selection rule is one crew with matching ships.
+Campaign co-op is now an explicit main-game selection target. Its playable engine integration remains pending. Its selection rule is one crew with matching ships.
 Katt is Star Fox, and Vitzy and Pigma are Star Wolf. Later vehicle-form restrictions and affiliations for future pilots still need definition.
 Mission progression, checkpoints, death rules, cutscenes, and the role of AI teammates still need their own decisions.
 Competitive reuse of the Venom layout does not implement campaign co-op.

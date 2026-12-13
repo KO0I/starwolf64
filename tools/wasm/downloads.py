@@ -9,14 +9,27 @@ import struct
 def browser_roster(root, rom):
     """Reconstruct just the crew resources from the same verified recipe used during Play."""
     from build_wolfen import TABLE, crc64, manifest, mio0
-    from wasm.mod_recipe import apply
+    from wasm.mod_recipe import apply, archive_files, asset_digest
     directory = root / 'assets/wasm/mod'
     recipe = json.loads((directory / 'recipe.json').read_text())
     literals = (directory / 'literals.dat').read_bytes()
+    v2 = recipe.get('format') == 'starwolf64-native-mod-v2'
+    base = {}
+    projects = {}
+    if v2:
+        archive = root / 'sf64.o2r'
+        if not archive.is_file():
+            raise ValueError('Build the verified sf64.o2r from the original ROM before creating cartridge downloads.')
+        base = archive_files(archive)
+        expected = json.loads((directory / 'archives.json').read_text())['sf64.o2r']
+        if asset_digest(base) != expected:
+            raise ValueError('The base archive differs from the verified ROM extraction.')
+        projects = {'restoration-model.bin': (root / 'assets/medusa/battleship.f3d').read_bytes()}
+
     # The selected fighter uses one opaque hull and a separate glass pass after
     # the pilot. Link the texture and vertex dependencies of both display lists.
     roots = {'ships/vitzy_fighter/HullDL', 'ships/vitzy_fighter/CanopyFullDL'}
-    programs = apply(recipe, literals, {}, b'', paths=roots)
+    programs = apply(recipe, literals, base, b'', project_sources=projects, paths=roots)
     hashes = {crc64(e['path']): e['path'] for e in recipe['entries']}
     ship_paths = roots.copy()
     for name in roots:
@@ -26,7 +39,9 @@ def browser_roster(root, rom):
                 hi, lo = next(stream)
                 ship_paths.add(hashes[hi << 32 | lo])
     entries = [e for e in recipe['entries'] if e['path'].startswith('roster/') or e['path'] in ship_paths]
-    base = {}
+    if v2:
+        return apply(recipe, literals, base, b'', project_sources=projects,
+                     paths={e['path'] for e in entries})
     segments = {}
     rows = {v: (s, e, compressed) for v, s, e, compressed in
             struct.iter_unpack('>4I', rom[TABLE:TABLE + 64 * 16])}

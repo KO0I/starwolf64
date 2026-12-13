@@ -131,6 +131,13 @@ typedef enum VsStage {
     /* 0 */ VS_STAGE_CORNERIA,
     /* 1 */ VS_STAGE_KATINA,
     /* 2 */ VS_STAGE_SECTOR_Z,
+    /* 3 */ VS_STAGE_BOLSE_INTERIOR,
+    /* 4 */ VS_STAGE_VENOM_SHOWDOWN,
+    /* 5 */ VS_STAGE_CORNERIA_GRANGA,
+    /* 6 */ VS_STAGE_FORTUNA_BASE,
+    /* 7 */ VS_STAGE_KATINA_BASE,
+    /* 8 */ VS_STAGE_SECTOR_Z_GREAT_FOX,
+    /* 9 */ VS_STAGE_BOLSE_EXTERIOR,
 } VsStage;
 
 typedef enum VsMatchType {
