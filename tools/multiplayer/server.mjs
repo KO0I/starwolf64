@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { connect, createServer as createTCPServer } from "node:net";
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { lstat, readFile, realpath, unlink } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { GUEST_REMOVED_MESSAGE, PEER_ERROR_CODES, VERSION } from "./web/protocol.mjs";
@@ -99,7 +99,7 @@ function json(res, status, value) {
   res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(body), "cache-control": "no-store" });
   res.end(body);
 }
-async function readBody(req) {
+async function readText(req) {
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
@@ -107,13 +107,57 @@ async function readBody(req) {
     if (size <= MAX_BODY) chunks.push(chunk);
   }
   if (size > MAX_BODY) throw Object.assign(new Error("payload too large"), { status: 413 });
+  return Buffer.concat(chunks).toString("utf8");
+}
+async function readBody(req) {
+  const text = await readText(req);
   try {
-    const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const value = JSON.parse(text);
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
     return value;
   } catch {
     throw Object.assign(new Error("invalid json"), { status: 400 });
   }
+}
+function loungeAccess(passphrase) {
+  if (!passphrase?.trim()) throw Error("Empty Lounge passphrase");
+  const digest = value => createHash("sha256").update(value.replace(/[‘’]/g, "'")).digest();
+  const expected = digest(passphrase);
+  const signingKey = randomBytes(32);
+  const signature = expiry => createHmac("sha256", signingKey).update(expiry).digest("hex");
+  const cookieName = "__Host-lounge";
+  return async (req, res, url) => {
+    res.setHeader("Vary", "Cookie");
+    const cookie = (req.headers.cookie || "").split(/;\s*/).find(entry => entry.startsWith(cookieName + "="));
+    const token = cookie?.slice(cookieName.length + 1).match(/^(\d{10})\.([a-f0-9]{64})$/);
+    if (token && Number(token[1]) > Date.now()/1000 &&
+        timingSafeEqual(Buffer.from(signature(token[1])), Buffer.from(token[2]))) return true;
+
+    const page = !url.pathname.startsWith("/api/") && (req.headers.accept || "").includes("text/html");
+    if (!page) {
+      json(res, 401, {error:"Enter the Lounge password to continue."});
+      return false;
+    }
+    const submitted = req.method === "POST" && req.headers["content-type"]?.split(";")[0] === "application/x-www-form-urlencoded";
+    if (submitted) {
+      const password = new URLSearchParams(await readText(req)).get("password") || "";
+      if (timingSafeEqual(digest(password), expected)) {
+        const lifetime = 7 * 86400;
+        const expiry = String(Math.floor(Date.now()/1000) + lifetime);
+        res.writeHead(303, {"location":"?" + url.searchParams.toString(), "cache-control":"no-store",
+          "set-cookie":cookieName + "=" + expiry + "." + signature(expiry) + "; Max-Age=" + lifetime + "; Path=/; Secure; HttpOnly; SameSite=Lax"});
+        res.end();
+        return false;
+      }
+    }
+    res.writeHead(401, {"content-type":"text/html; charset=utf-8","cache-control":"no-store",
+      "content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"});
+    res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sargasso Lounge</title><style>:root{color-scheme:dark;font:1.1rem system-ui;background:#101820;color:#f0f5fa}main{max-width:22rem;margin:14vh auto;padding:1rem}label,input,button{display:block}input,button{font:inherit;padding:.65rem;margin:.5rem 0 1rem}input{width:100%;box-sizing:border-box}</style>
+<main><h1>Sargasso Lounge</h1><form method="post"><label for="pass">Lounge password</label><input id="pass" name="password" type="password" autocomplete="current-password" required>
+${submitted ? '<p role="alert">That password didn’t match. Try again.</p>' : ''}<button>Enter the Lounge</button></form></main></html>`);
+    return false;
+  };
 }
 function validSignal(data) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return false;
@@ -131,9 +175,10 @@ function validSignal(data) {
     (c.sdpMLineIndex == null || (Number.isInteger(c.sdpMLineIndex) && c.sdpMLineIndex >= 0)) &&
     (c.usernameFragment == null || typeof c.usernameFragment === "string");
 }
-export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, pollGraceMs = 30000, allowedOrigins = [], siteDir = null, turn = null, onPeerDiagnostic = null } = {}) {
+export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, pollGraceMs = 30000, allowedOrigins = [], siteDir = null, turn = null, passphrase = null, onPeerDiagnostic = null } = {}) {
   if (!Number.isInteger(roomLimit) || roomLimit < 1 || !Number.isInteger(maxPeers) || maxPeers < 1 || maxPeers > 8 || !Number.isFinite(graceMs) || graceMs < 0 || !Number.isFinite(pollGraceMs) || pollGraceMs <= 0 || !Array.isArray(iceServers) || !Array.isArray(allowedOrigins)) throw new TypeError("invalid signaling configuration");
 
+  const checkAccess = passphrase === null ? null : loungeAccess(passphrase);
   const siteFiles = (async () => {
     const entries = new Map();
     if (!siteDir) return entries;
@@ -263,6 +308,8 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
     try {
       const url = new URL(req.url, "http://localhost");
 
+      if (req.method === "POST" && !allowedOrigin(req)) return json(res, 403, { error: "origin denied" });
+      if (checkAccess && !await checkAccess(req, res, url)) return;
       if(req.method==='GET' && url.pathname==='/multiplayer'){res.writeHead(302,{location:'/multiplayer/'});return res.end();}
       const publicPath=url.pathname;
       const multiplayerPath=url.pathname.startsWith('/multiplayer/');
@@ -274,7 +321,7 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         return json(res,404,{error:'not found'});
       if (req.method === 'GET' && url.pathname === '/api/game')
         return json(res,200,{available:false,reason:'Bring your own ROM to prepare the game in this browser.'});
-      if (req.method === "POST" && !allowedOrigin(req)) return json(res, 403, { error: "origin denied" });
+
       if (req.method === "GET" && url.pathname === "/api/config") {
         if (!turn) return json(res, 200, {protocol: VERSION, iceServers});
         const username = Math.floor(Date.now() / 1000 + 86400) + ":" + randomBytes(12).toString("hex");
@@ -495,7 +542,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       throw Error("Invalid Lounge ingress ports");
     const onPeerDiagnostic = process.env.LOUNGE_WEBRTC_LOGS === "1"
       ? entry => console.log(JSON.stringify(entry)) : null;
-    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn, onPeerDiagnostic });
+    const passwordFile = process.env.LOUNGE_PASSWORD_FILE;
+    const passphrase = passwordFile === undefined ? null : (await readFile(passwordFile, "utf8")).trimEnd();
+    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn, passphrase, onPeerDiagnostic });
     await prepare();
     const turnSocket = process.env.LOUNGE_TURN_SOCKET;
     const turnSourceAddress = process.env.LOUNGE_TURN_SOURCE_ADDRESS;

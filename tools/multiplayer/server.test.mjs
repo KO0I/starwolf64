@@ -527,3 +527,25 @@ test("authenticated peer diagnostics log only connection states and numeric erro
   assert.equal((await diagnostic(guest)).status, 429);
   assert.equal(entries.length, 24);
 });
+
+test("the Lounge password gates pages, assets, relay credentials and room operations", async t => {
+  const {base, request} = await fixture(t, {passphrase:"Guest’s choice"});
+  for (const path of ["/", "/multiplayer/", "/multiplayer/app.mjs", "/site.json", "/api/config"]) {
+    assert.equal((await fetch(base + path)).status, 401);
+  }
+  assert.equal((await request("/api/rooms", {name:"Host"})).status, 401);
+  const page = base + "/multiplayer/?room=ABC";
+  const login = password => fetch(page, {method:"POST", redirect:"manual",
+    headers:{accept:"text/html"}, body:new URLSearchParams({password})});
+  const denied = await login("incorrect");
+  assert.equal(denied.status, 401);
+  assert.equal(denied.headers.get("set-cookie"), null);
+  assert.match(await denied.text(), /didn’t match/);
+  const allowed = await login("Guest's choice");
+  assert.equal(allowed.status, 303);
+  assert.equal(allowed.headers.get("location"), "?room=ABC");
+  const cookie = allowed.headers.get("set-cookie").split(";")[0];
+  assert.equal((await request("/api/config", undefined, {cookie})).status, 200);
+  assert.equal((await request("/api/rooms", {name:"Host"}, {cookie})).status, 200);
+  assert.equal((await request("/api/config", undefined, {cookie:cookie + "0"})).status, 401);
+});
