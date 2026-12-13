@@ -7,7 +7,29 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { createLoungeIngress, createSignalingServer } from "./server.mjs";
+import { createLoungeIngress, createSignalingServer, createTurnForwarder } from "./server.mjs";
+
+test("a host socket forwards to its TURN backend with a non-loopback source address", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "lounge-turn-socket-"));
+  const relay = createServer(socket => socket.end(socket.remoteAddress));
+  await new Promise(resolve => relay.listen(0, "127.0.0.1", resolve));
+  const proxy = createTurnForwarder(relay.address().port, "127.0.0.2");
+  const path = join(directory, "turn.sock");
+  await new Promise(resolve => proxy.listen(path, resolve));
+  t.after(async () => {
+    await Promise.all([relay, proxy].map(server => new Promise(resolve => server.close(resolve))));
+    await rm(directory, {recursive:true, force:true});
+  });
+  const result = await new Promise((resolve, reject) => {
+    const socket = connect(path);
+    let response = "";
+    socket.setEncoding("utf8");
+    socket.on("data", chunk => { response += chunk; });
+    socket.once("error", reject);
+    socket.once("end", () => resolve(response));
+  });
+  assert.equal(result, "127.0.0.2");
+});
 
 test("a shared ingress routes HTTP and fragmented TURN requests", {timeout:10000}, async t => {
   const lounge = await fixture(t);

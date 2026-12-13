@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { connect, createServer as createTCPServer } from "node:net";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
+import { lstat, readFile, realpath, unlink } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { GUEST_REMOVED_MESSAGE, LOUNGE_TIMEOUT_MS, PEER_ERROR_CODES, VERSION } from "./web/protocol.mjs";
 
@@ -44,6 +44,26 @@ export function createLoungeIngress(httpPort, turnPort, turnSourceAddress) {
     }
     client.on("readable", route);
   });
+}
+
+export function createTurnForwarder(turnPort, localAddress) {
+  return createTCPServer(client => {
+    const upstream = connect({host:"127.0.0.1", port:turnPort, localAddress});
+    client.on("error", () => upstream.destroy());
+    upstream.on("error", () => client.destroy());
+    client.once("close", () => upstream.destroy());
+    upstream.once("close", () => client.destroy());
+    client.pipe(upstream).pipe(client);
+  });
+}
+
+async function clearTurnSocket(path) {
+  const entry = await lstat(path).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!entry) return;
+  if (!entry.isSocket()) throw Error("The TURN socket path is occupied by a file");
+  await unlink(path);
 }
 
 const diagnosticStates = {
@@ -460,9 +480,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     let turn = null;
     const secretFile = process.env.LOUNGE_TURN_SECRET_FILE;
     const turnUrl = process.env.LOUNGE_TURN_URL;
-    const fallbackTurnUrl = process.env.LOUNGE_TURN_FALLBACK_URL;
-    if (secretFile || turnUrl || fallbackTurnUrl) {
-      const urls = [turnUrl, fallbackTurnUrl].filter(Boolean);
+    const urls = [turnUrl, process.env.LOUNGE_TURN_FALLBACK_URL, process.env.LOUNGE_TURN_BACKUP_URL].filter(Boolean);
+    if (secretFile || urls.length) {
       if (!secretFile || !turnUrl || urls.some(url => !/^turns?:[^\s]+$/.test(url))) throw Error("Invalid Lounge TURN configuration");
       const secret = (await readFile(secretFile, "utf8")).trim();
       if (!secret) throw Error("Empty Lounge TURN secret");
@@ -477,9 +496,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       ? entry => console.log(JSON.stringify(entry)) : null;
     const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn, onPeerDiagnostic });
     await prepare();
+    const turnSocket = process.env.LOUNGE_TURN_SOCKET;
+    const turnSourceAddress = process.env.LOUNGE_TURN_SOURCE_ADDRESS;
+    if (turnSocket) {
+      if (!turnSourceAddress) throw Error("The TURN socket requires a non-loopback source address");
+      await clearTurnSocket(turnSocket);
+      const forwarder = createTurnForwarder(localTurnPort, turnSourceAddress);
+      await new Promise((resolve, reject) => {
+        forwarder.once("error", reject);
+        forwarder.listen(turnSocket, resolve);
+      });
+    }
     if (ingressPort) {
       server.once("listening", () =>
-        createLoungeIngress(server.address().port, localTurnPort, process.env.LOUNGE_TURN_SOURCE_ADDRESS).listen(ingressPort, "127.0.0.1"));
+        createLoungeIngress(server.address().port, localTurnPort, turnSourceAddress).listen(ingressPort, "127.0.0.1"));
     }
     server.listen(port, host, () => console.log(`READY http://${host.includes(":") ? `[${host}]` : host}:${server.address().port}/`));
   } catch (err) { console.error(err.message); process.exitCode = 1; }
