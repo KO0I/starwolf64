@@ -7155,7 +7155,7 @@ static void Play_UpdateVsItems(void) {
         (gBombCount[3] == 0)) {
         Play_SpawnVsItem(OBJ_ITEM_BOMB, &gItems[1], false);
     }
-    if (gVsItemSpawnTimer == 450) {
+    if ((gVsItemSpawnTimer == 450) && (Multilock_GetVersusUpgradeLimit() > 0)) {
         Play_SpawnVsItem(OBJ_ITEM_BOMB, &gItems[2], true);
     }
     if (gVsItemSpawnTimer == 500) {

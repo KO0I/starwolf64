@@ -19,6 +19,7 @@ HARNESS = r'''
 #include <stdio.h>
 
 OSContPad gControllerHold[4], gControllerPress[4];
+s32 gPlayerInactive[4];
 f32 D_display_801615A8[4], D_display_801615B8[4];
 static Player players[4];
 static Scenery360 spawnPoints[5];
@@ -71,6 +72,7 @@ static void fresh(void) {
     memset(gActors, 0, sizeof(gActors));
     memset(gPlayerShots, 0, sizeof(gPlayerShots));
     memset(players, 0, sizeof(players));
+    memset(gPlayerInactive, 0, sizeof(gPlayerInactive));
     memset(gItems, 0, sizeof(gItems));
     memset(gVsLockOnTimers, 0, sizeof(gVsLockOnTimers));
     gScenery360 = spawnPoints;
@@ -393,6 +395,12 @@ int main(void) {
     }
     gBombCount[2] = 0;
     randomValue = 0.85f;
+    gPlayer[1].state = PLAYERSTATE_VS_STANDBY;
+    gPlayer[3].state = PLAYERSTATE_VS_STANDBY;
+    gVsItemSpawnTimer = 449;
+    Play_UpdateVsItems();
+    CHECK(gItems[2].obj.status == OBJ_FREE && !Multilock_CanUpgrade(2));
+    gPlayer[1].state = PLAYERSTATE_ACTIVE;
     gVsItemSpawnTimer = 448;
     Play_UpdateVsItems();
     CHECK(gItems[2].obj.status == OBJ_FREE);
@@ -404,6 +412,8 @@ int main(void) {
     gItems[2].playerNum = 2;
     ItemPickup_Update(&gItems[2]);
     CHECK(Multilock_GetCapacity(2) == 2 && Multilock_GetCapacity(0) == 1 && gBombCount[2] == 0);
+    Multilock_Upgrade(2);
+    CHECK(Multilock_GetCapacity(2) == 2 && !Multilock_CanUpgrade(2));
 
     randomValue = 0.25f;
     gBombCount[0] = gBombCount[1] = gBombCount[3] = 0;
@@ -428,15 +438,40 @@ int main(void) {
     CHECK(Multilock_GetTargets(2, NULL) == 0 && gVsLockOnTimers[1][3] == 20);
     CHECK(Multilock_GetShotTarget(&gPlayerShots[0], &targetPos) && targetPos.x == gPlayer[0].pos.x);
     CHECK(Multilock_GetShotTarget(&gPlayerShots[1], &targetPos) && targetPos.x == gPlayer[1].pos.x);
+    for (s32 volley = 2; volley <= 3; volley++) {
+        search.obj.pos.x = gPlayer[0].pos.x;
+        CHECK(PlayerShot_FindLockTarget(&search));
+        search.obj.pos.x = gPlayer[1].pos.x;
+        CHECK(PlayerShot_FindLockTarget(&search));
+        CHECK(Player_UpdateLockOn(&gPlayer[2]));
+        CHECK(Multilock_GetCapacity(2) == (volley == 3 ? 1 : 2));
+        CHECK(gVsLockOnTimers[1][3] == 20);
+    }
+    CHECK(Multilock_CanUpgrade(2) && !Multilock_IsEnabled(2));
     gPlayer[1].state = PLAYERSTATE_DOWN;
     CHECK(!Multilock_GetShotTarget(&gPlayerShots[1], &targetPos));
 
+    Multilock_Reset();
+    gPlayer[1].state = PLAYERSTATE_ACTIVE;
+    gPlayer[3].state = PLAYERSTATE_ACTIVE;
+    Multilock_Upgrade(3);
+    Multilock_Upgrade(3);
     Multilock_Upgrade(3);
     Multilock_ResetVersusPlayer(2);
-    CHECK(Multilock_GetCapacity(2) == 1 && Multilock_GetCapacity(3) == 2);
+    CHECK(Multilock_GetCapacity(2) == 1 && Multilock_GetCapacity(3) == 3 && !Multilock_CanUpgrade(3));
+    gPlayer[0].state = PLAYERSTATE_U_TURN;
+    CHECK(Multilock_GetCapacity(3) == 3);
+    gPlayer[0].state = PLAYERSTATE_DOWN;
+    CHECK(Multilock_GetCapacity(3) == 2);
+    gPlayerInactive[1] = true;
+    CHECK(Multilock_GetCapacity(3) == 1 && !Multilock_IsEnabled(3) && !Multilock_CanUpgrade(3));
+    gPlayer[0].state = PLAYERSTATE_ACTIVE;
+    CHECK(Multilock_GetCapacity(3) == 2);
+    gPlayerInactive[1] = false;
+    CHECK(Multilock_GetCapacity(3) == 3);
     Multilock_Reset();
     CHECK(Multilock_GetCapacity(3) == 1);
-    puts("PASS: versus upgrade pickup, independent player locks and volleys, and round reset");
+    puts("PASS: versus pickup and lock limits scale with active players, and volleys burn one marker");
     return 0;
 }
 '''

@@ -7,6 +7,7 @@ typedef struct MultilockTarget {
 
 s32 gMultilockCapacity = 1;
 static s32 sVersusCapacity[4] = { 1, 1, 1, 1 };
+static u8 sVersusUpgradeUses[4];
 static MultilockTarget sTargets[MULTILOCK_MAX_TARGETS];
 static s32 sTargetCount;
 static u32 sActorGeneration;
@@ -18,15 +19,30 @@ static bool Multilock_Supported(void) {
            ((gPlayer[0].form == FORM_ARWING) || (gPlayer[0].form == FORM_LANDMASTER));
 }
 
+s32 Multilock_GetVersusUpgradeLimit(void) {
+    s32 activePlayers = 0;
+    s32 i;
+
+    for (i = 0; i < gCamCount; i++) {
+        if (!gPlayerInactive[i] &&
+            ((gPlayer[i].state == PLAYERSTATE_ACTIVE) || (gPlayer[i].state == PLAYERSTATE_U_TURN))) {
+            activePlayers++;
+        }
+    }
+    return (activePlayers > 2) ? activePlayers - 2 : 0;
+}
+
 s32 Multilock_GetCapacity(s32 playerNum) {
     if (gVersusMode) {
-        if ((u32) playerNum >= ARRAY_COUNT(sVersusCapacity)) {
+        if (((u32) playerNum >= ARRAY_COUNT(sVersusCapacity)) || gPlayerInactive[playerNum]) {
             return 0;
         }
         PlayerForm form = gPlayer[playerNum].form;
 
         if ((form == FORM_LANDMASTER) || ((form == FORM_ARWING) && !Player_IsVitzy(playerNum))) {
-            return sVersusCapacity[playerNum];
+            s32 limit = 1 + Multilock_GetVersusUpgradeLimit();
+
+            return (sVersusCapacity[playerNum] < limit) ? sVersusCapacity[playerNum] : limit;
         }
         return 0;
     }
@@ -39,8 +55,9 @@ bool Multilock_IsEnabled(s32 playerNum) {
 
 bool Multilock_CanUpgrade(s32 playerNum) {
     s32 capacity = Multilock_GetCapacity(playerNum);
+    s32 limit = gVersusMode ? 1 + Multilock_GetVersusUpgradeLimit() : MULTILOCK_MAX_TARGETS;
 
-    return (capacity > 0) && (capacity < MULTILOCK_MAX_TARGETS);
+    return (capacity > 0) && (capacity < limit);
 }
 
 void Multilock_ActorInitialized(Actor* actor) {
@@ -53,7 +70,8 @@ void Multilock_ActorInitialized(Actor* actor) {
 static bool Multilock_IsVersusTarget(s32 playerNum) {
     Player* player = &gPlayer[playerNum];
 
-    return (player->state == PLAYERSTATE_ACTIVE) && !player->somersault && (player->form != FORM_ON_FOOT);
+    return !gPlayerInactive[playerNum] && (player->state == PLAYERSTATE_ACTIVE) && !player->somersault &&
+           (player->form != FORM_ON_FOOT);
 }
 
 s32 Multilock_GetTargets(s32 playerNum, s32* targetIndices) {
@@ -61,7 +79,9 @@ s32 Multilock_GetTargets(s32 playerNum, s32* targetIndices) {
     s32 count = 0;
 
     if (gVersusMode) {
-        for (i = 0; i < ARRAY_COUNT(gActors) && count < MULTILOCK_MAX_TARGETS; i++) {
+        s32 capacity = Multilock_GetCapacity(playerNum);
+
+        for (i = 0; i < ARRAY_COUNT(gActors) && count < capacity; i++) {
             Actor* actor = &gActors[i];
 
             if ((actor->lockOnTimers[playerNum] != 0) && (actor->obj.status == OBJ_ACTIVE) &&
@@ -72,7 +92,7 @@ s32 Multilock_GetTargets(s32 playerNum, s32* targetIndices) {
                 count++;
             }
         }
-        for (i = 0; i < gCamCount && count < MULTILOCK_MAX_TARGETS; i++) {
+        for (i = 0; i < gCamCount && count < capacity; i++) {
             if ((i != playerNum) && (gVsLockOnTimers[i][playerNum] != 0) && Multilock_IsVersusTarget(i)) {
                 if (targetIndices != NULL) {
                     targetIndices[count] = ARRAY_COUNT(gActors) + i;
@@ -180,6 +200,7 @@ void Multilock_ResetVersusPlayer(s32 playerNum) {
     s32 i;
 
     sVersusCapacity[playerNum] = 1;
+    sVersusUpgradeUses[playerNum] = 0;
     if (gVersusMode) {
         Multilock_ClearVersusLocks(playerNum);
         for (i = 0; i < ARRAY_COUNT(gVsLockOnTimers[playerNum]); i++) {
@@ -331,6 +352,10 @@ bool Multilock_FireVolley(Player* player) {
     }
     if (gVersusMode) {
         Multilock_ClearVersusLocks(player->num);
+        if ((count > 1) && (++sVersusUpgradeUses[player->num] == 3)) {
+            sVersusUpgradeUses[player->num] = 0;
+            sVersusCapacity[player->num]--;
+        }
     } else {
         Multilock_ClearLocks();
     }

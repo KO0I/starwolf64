@@ -6,6 +6,7 @@
 extern s32 gMultilockCapacity;
 
 s32 Multilock_GetCapacity(s32 playerNum);
+s32 Multilock_GetVersusUpgradeLimit(void);
 bool Multilock_IsEnabled(s32 playerNum);
 bool Multilock_CanUpgrade(s32 playerNum);
 void Multilock_Upgrade(s32 playerNum);
