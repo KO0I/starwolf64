@@ -11,11 +11,15 @@ import { createLoungeIngress, createSignalingServer } from "./server.mjs";
 
 test("a shared ingress routes HTTP and fragmented TURN requests", {timeout:10000}, async t => {
   const lounge = await fixture(t);
-  const relay = createServer(socket => socket.pipe(socket));
+  let sourceAddress;
+  const relay = createServer(socket => {
+    sourceAddress = socket.remoteAddress;
+    socket.pipe(socket);
+  });
   relay.listen(0, "127.0.0.1");
   await once(relay, "listening");
   t.after(() => relay.close());
-  const ingress = createLoungeIngress(lounge.server.address().port, relay.address().port);
+  const ingress = createLoungeIngress(lounge.server.address().port, relay.address().port, "127.0.0.2");
   ingress.listen(0, "127.0.0.1");
   await once(ingress, "listening");
   t.after(() => ingress.close());
@@ -39,6 +43,7 @@ test("a shared ingress routes HTTP and fragmented TURN requests", {timeout:10000
     if (received >= request.length) break;
   }
   assert.deepEqual(echoed, request);
+  assert.equal(sourceAddress, "127.0.0.2");
 });
 
 async function fixture(t, options = {}) {

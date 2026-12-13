@@ -23,7 +23,7 @@ const MAX_PENDING = 64;
 const MAX_PENDING_BYTES = 256 * 1024;
 
 // Funnel terminates TLS. The first TURN request has a STUN header.
-export function createLoungeIngress(httpPort, turnPort) {
+export function createLoungeIngress(httpPort, turnPort, turnSourceAddress) {
   return createTCPServer(client => {
     const timer = setTimeout(() => client.destroy(), 5000);
     client.once("close", () => clearTimeout(timer));
@@ -34,7 +34,9 @@ export function createLoungeIngress(httpPort, turnPort) {
       clearTimeout(timer);
       client.removeListener("readable", route);
       const isTurn = (header[0] & 0xc0) === 0 && header.readUInt32BE(4) === 0x2112a442;
-      const upstream = connect({host:"127.0.0.1", port:isTurn ? turnPort : httpPort});
+      // Firefox rejects a TURN allocation whose XOR-MAPPED-ADDRESS is loopback.
+      const upstream = connect({host:"127.0.0.1", port:isTurn ? turnPort : httpPort,
+        localAddress:isTurn ? turnSourceAddress : undefined});
       upstream.on("error", () => client.destroy());
       client.once("close", () => upstream.destroy());
       upstream.write(header);
@@ -477,7 +479,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await prepare();
     if (ingressPort) {
       server.once("listening", () =>
-        createLoungeIngress(server.address().port, localTurnPort).listen(ingressPort, "127.0.0.1"));
+        createLoungeIngress(server.address().port, localTurnPort, process.env.LOUNGE_TURN_SOURCE_ADDRESS).listen(ingressPort, "127.0.0.1"));
     }
     server.listen(port, host, () => console.log(`READY http://${host.includes(":") ? `[${host}]` : host}:${server.address().port}/`));
   } catch (err) { console.error(err.message); process.exitCode = 1; }
