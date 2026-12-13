@@ -175,6 +175,7 @@ function renderSelection(state,active) {
   syncPresence();
 }
 let unmountPreparation, guestPreparationRoom;
+let relayRetryUsed = false, retryingRelay = false, fallbackRoom;
 function render() {
   if(disposed)return;
   const state = session.state;
@@ -192,7 +193,7 @@ function render() {
   const preparingOwnGame = Boolean(guestPreparationRoom);
   const needsFiles = preparation.phase !== 'ready';
   const mountLocalPreparation = hosting || preparingOwnGame;
-  $('prepare-own-game').hidden = !needsFiles || preparingOwnGame || !state.gameTransferFailed;
+  $('prepare-own-game').hidden = !needsFiles || preparingOwnGame || retryingRelay || state.phase !== 'error' || !fallbackRoom;
   $('preparation-panel').hidden = !needsFiles || !mountLocalPreparation;
   $('preparation-title').textContent = hosting ? 'Prepare the host game' : 'Prepare your own copy';
   $('guest-preparation-note').hidden = !preparingOwnGame;
@@ -226,7 +227,7 @@ function render() {
       (transferMessage || waitingForGame) :
     state.role === 'host' ? 'Hosting / ' + live + ' guest connection' + (live === 1 ? '' : 's') + ' open' :
     live ? 'Connected to host' : 'Connecting to host…';
-  $('host').disabled = active || preparingOwnGame; $('join').disabled = active || preparingOwnGame; $('leave').disabled = !active;
+  $('host').disabled = active || preparingOwnGame || retryingRelay; $('join').disabled = active || preparingOwnGame || retryingRelay; $('leave').disabled = !active;
   $('send-input').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'guest' || live === 0;
   $('send-state').disabled = window.STARWOLF_GAME?.running || !active || state.role !== 'host' || live === 0;
   const failed = new Map(state.failures.map(peer => [peer.peer, peer]));
@@ -357,7 +358,25 @@ function newSession() {
     transferMessage = event.detail.message;
     render();
   });
-  created.addEventListener('statechange',() => { if (session === created) render(); });
+  created.addEventListener('statechange',() => {
+    if (session !== created) return;
+    if (created.gameTransferFailed && created.room) fallbackRoom = created.room;
+    if (created.phase === 'connected') fallbackRoom = undefined;
+    if (retryingRelay && ['connected','error','closed'].includes(created.phase)) {
+      retryingRelay = false;
+      if (created.phase === 'connected') notice('');
+    }
+    if (!relayRetryUsed && created.phase === 'error' && created.retryableRelayFailure && created.room) {
+      relayRetryUsed = retryingRelay = true;
+      notice('The guest connection failed while finding a relay. Retrying once…');
+      queueMicrotask(() => {
+        if (disposed || session !== created) return;
+        $('code').value = created.room;
+        void connect('guest', true);
+      });
+    }
+    render();
+  });
   created.addEventListener('error',event => {
     if (session !== created) return;
     const message = event.detail?.message || 'Connection failed.';
@@ -375,8 +394,12 @@ function newSession() {
   });
   render();
 }
-async function connect(role) {
-  notice('');
+async function connect(role, automaticRetry = false) {
+  if (!automaticRetry) {
+    relayRetryUsed = retryingRelay = false;
+    fallbackRoom = undefined;
+    notice('');
+  }
   try {
     if (session.state.phase !== 'idle') { await session.close(); newSession(); }
     if (role === 'host') {
@@ -387,9 +410,8 @@ async function connect(role) {
   } catch(error) { notice(error.message); }
 }
 $('prepare-own-game').addEventListener('click', () => {
-  const {room, gameTransferFailed} = session.state;
-  if (!room || !gameTransferFailed || guestPreparationRoom || preparation.phase === 'ready') return;
-  guestPreparationRoom = room;
+  if (!fallbackRoom || session.phase !== 'error' || retryingRelay || guestPreparationRoom || preparation.phase === 'ready') return;
+  guestPreparationRoom = fallbackRoom;
   render();
   $('local-preparation').querySelector('[data-byorom-rom]')?.focus();
 });

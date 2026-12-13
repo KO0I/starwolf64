@@ -99,6 +99,21 @@ test('peer failures distinguish route checks from encryption setup', () => {
   assert.match(session.peerFailureReason(link), /handshake \(DTLS\) failed/);
 });
 
+test('an early relay failure remains retryable after the failed connection closes', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const session = new BrowserSession({baseURL:'https://example.test', forceRelay:true, timeoutMs:100});
+  Object.assign(session,{role:'guest',phase:'joining'});
+  const link = {peer:'1'.repeat(32), abort:new AbortController(), pc:{
+    iceConnectionState:'failed', iceGatheringState:'gathering', close(){this.iceConnectionState = 'closed';}
+  }};
+  session.links.set(link.peer,link);
+  session.linkError(link, 'ICE failed while gathering');
+  t.mock.timers.tick(101);
+  assert.equal(session.state.phase, 'error');
+  assert.equal(session.state.retryableRelayFailure, true);
+  await session.close();
+});
+
 test('local preparation is offered only after a guest peer fails before the game is ready', async t => {
   t.mock.timers.enable({apis:['setTimeout']});
   for (const phase of ['selecting', 'ready']) {

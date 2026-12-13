@@ -25,6 +25,7 @@ export class BrowserSession extends EventTarget {
     this.links = new Map();
     this.error = null;
     this.gameTransferFailed = false;
+    this.retryableRelayFailure = false;
     this.epoch = 0;
     this.abort = new AbortController();
     this.events = null;
@@ -45,7 +46,8 @@ export class BrowserSession extends EventTarget {
       failures: [...this.peerFailures.values()],
       uplink: this.uplinks.size ? [...this.uplinks.values()].reduce((total, sample) =>
         total + (performance.now() - sample.at < 3000 ? sample.rate : 0), 0) : null,
-      error: this.error, gameTransferFailed: this.gameTransferFailed, setup: this.setup ? structuredClone(this.setup) : null
+      error: this.error, gameTransferFailed: this.gameTransferFailed,
+      retryableRelayFailure: this.retryableRelayFailure, setup: this.setup ? structuredClone(this.setup) : null
     };
   }
 
@@ -705,6 +707,8 @@ export class BrowserSession extends EventTarget {
     if (link.closed) return;
     this.reportPeerDiagnostic(link, 'failed');
     if (link.reference) message += ' Ref ' + link.reference + '.';
+    const retryable = this.forceRelay && !link.hello && !link.hasLocalCandidate &&
+      link.pc.iceConnectionState === 'failed' && link.pc.iceGatheringState === 'gathering';
     this.removeLink(link);
     if (this.role === 'guest') {
       // Room notices and RTC closure can arrive in either order.
@@ -713,6 +717,7 @@ export class BrowserSession extends EventTarget {
         this.peerErrorTimer = null;
         this.markPeerFailure(link.peer,message);
         this.gameTransferFailed = this.preparation?.phase !== 'ready';
+        this.retryableRelayFailure = retryable;
         this.fail(message);
       }, this.timeoutMs);
       this.changed();
