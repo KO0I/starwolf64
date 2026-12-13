@@ -1800,8 +1800,9 @@ bool PlayerShot_FindLockTarget(PlayerShot* shot) {
     Actor* actor;
     Player* player;
     bool sixDof = Player_Uses6DOF(&gPlayer[shot->sourceId]);
+    bool multilock = Multilock_IsEnabled(shot->sourceId);
 
-    if (Multilock_IsEnabled(shot->sourceId) && !Multilock_CanLockOn()) {
+    if (multilock && !Multilock_CanLockOn(shot->sourceId)) {
         return false;
     }
     if (gLevelMode == LEVELMODE_ON_RAILS) {
@@ -1816,18 +1817,18 @@ bool PlayerShot_FindLockTarget(PlayerShot* shot) {
             actor->lockOnTimers[shot->sourceId] == 0 &&
             PlayerShot_LockTargetWithinRange(shot,(Vec3f){actor->obj.pos.x,
                 actor->obj.pos.y+actor->info.targetOffset,actor->obj.pos.z},lockRange,sixDof)) {
-            if (Multilock_IsEnabled(shot->sourceId) && !Multilock_TryLock(actor)) {
+            if (multilock && !gVersusMode && !Multilock_TryLock(actor)) {
                 continue;
             }
             actor->lockOnTimers[shot->sourceId] = 20;
-            if (Multilock_IsEnabled(shot->sourceId)) {
-                Multilock_PlayLockSfx();
+            if (multilock) {
+                Multilock_PlayLockSfx(shot->sourceId);
             } else {
                 Object_PlayerSfx(gPlayer[shot->sourceId].sfxSource, NA_SE_LOCK_ON, shot->sourceId);
             }
             for (j = 0; j < ARRAY_COUNT(gPlayerShots); j++) {
-                if (gPlayerShots[j].obj.id == PLAYERSHOT_LOCK_SEARCH &&
-                    (!Net_IsCampaign() || gPlayerShots[j].sourceId == shot->sourceId)) {
+                if ((gPlayerShots[j].obj.id == PLAYERSHOT_LOCK_SEARCH) &&
+                    ((!gVersusMode && !Net_IsCampaign()) || (gPlayerShots[j].sourceId == shot->sourceId))) {
                     Object_Kill(&gPlayerShots[j].obj, gPlayerShots[j].sfxSource);
                 }
             }
@@ -1838,17 +1839,24 @@ bool PlayerShot_FindLockTarget(PlayerShot* shot) {
     }
     if (gVersusMode) {
         for (i = 0, player = gPlayer; i < gCamCount; i++, player++) {
-            if ((player->state == PLAYERSTATE_ACTIVE) && !player->somersault && (player->form != FORM_ON_FOOT) &&
+            if (!gPlayerInactive[i] && (player->state == PLAYERSTATE_ACTIVE) && !player->somersault &&
+                (player->form != FORM_ON_FOOT) &&
                 (i != shot->sourceId) && (gVsLockOnTimers[i][shot->sourceId] == 0) &&
                 PlayerShot_LockTargetWithinRange(shot,(Vec3f){player->pos.x,player->pos.y,player->trueZpos},
                                                 lockRange,sixDof)) {
-                gVsLockOnTimers[0][shot->sourceId] = gVsLockOnTimers[1][shot->sourceId] =
-                    gVsLockOnTimers[2][shot->sourceId] = gVsLockOnTimers[3][shot->sourceId] = 0;
+                if (!multilock) {
+                    gVsLockOnTimers[0][shot->sourceId] = gVsLockOnTimers[1][shot->sourceId] =
+                        gVsLockOnTimers[2][shot->sourceId] = gVsLockOnTimers[3][shot->sourceId] = 0;
+                }
                 gVsLockOnTimers[i][shot->sourceId] = 20;
-                Object_PlayerSfx(gPlayer[shot->sourceId].sfxSource, NA_SE_LOCK_ON, shot->sourceId);
+                if (multilock) {
+                    Multilock_PlayLockSfx(shot->sourceId);
+                } else {
+                    Object_PlayerSfx(gPlayer[shot->sourceId].sfxSource, NA_SE_LOCK_ON, shot->sourceId);
+                }
                 for (j = 0; j < ARRAY_COUNT(gPlayerShots); j++) {
-                    if (gPlayerShots[j].obj.id == PLAYERSHOT_LOCK_SEARCH &&
-                    (!Net_IsCampaign() || gPlayerShots[j].sourceId == shot->sourceId)) {
+                    if ((gPlayerShots[j].obj.id == PLAYERSHOT_LOCK_SEARCH) &&
+                        (gPlayerShots[j].sourceId == shot->sourceId)) {
                         Object_Kill(&gPlayerShots[j].obj, gPlayerShots[j].sfxSource);
                     }
                 }
@@ -2234,12 +2242,7 @@ void PlayerShot_UpdateLockOnShot(PlayerShot* shot) {
         var_a3 = 0;
         if (shot->unk_60 == 0) {
             if (shot->isMultilockShot) {
-                actor = Multilock_GetShotTarget(shot);
-                if (actor != NULL) {
-                    var_a3 = 1;
-                    sLockOnPos = actor->obj.pos;
-                    sLockOnPos.y += actor->info.targetOffset;
-                }
+                var_a3 = Multilock_GetShotTarget(shot, &sLockOnPos);
             } else {
                 for (i = 0, actor = &gActors[0]; i < ARRAY_COUNT(gActors); i++, actor++) {
                     if ((actor->obj.status == OBJ_ACTIVE) && (actor->info.targetOffset != 0.0f) &&

@@ -58,8 +58,8 @@ Player* LivePlayer() {
 void PrepareUpgrades() {
     CVarSetInteger("gInvincible",1);
     CVarSetInteger("gSixDofFlight",1);
-    Multilock_Upgrade();
-    Multilock_Upgrade();
+    Multilock_Upgrade(0);
+    Multilock_Upgrade(0);
 }
 Error Execute(const Request& request) {
     if (request.command==Launch || request.command==FinaleLaunch) {

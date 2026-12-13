@@ -1650,6 +1650,7 @@ void Cutscene_KillPlayer(Player* player) {
             gLifeCount[gPlayerNum]--;
         }
     } else {
+        Multilock_ResetVersusPlayer(player->num);
         if (player->attacker > 0) {
             gVsKills[player->attacker - 1][gVsPoints[player->attacker - 1]] = player->num;
             gVsPoints[player->attacker - 1]++;

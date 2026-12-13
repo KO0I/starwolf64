@@ -28,6 +28,7 @@ Matrix D_display_80161418[4];
 Vec3f D_display_80161518[4];
 Vec3f D_display_80161548[4];
 Vec3f gLockOnTargetViewPos[4];
+static Vec3f sVsLockOnViewPos[4];
 f32 D_display_801615A8[4];
 f32 D_display_801615B8[4];
 
@@ -1606,10 +1607,29 @@ bool Display_CheckPlayerVisible(s32 index, s32 reflectY) {
 // unused
 s32 D_display_800CA2E8[16] = { 60, 40, 20, 20, 20, 20, 20, 20, 0, 0, 0, 0, 0, 0, 0, 0 };
 
-void Display_Player_Update(Player* player, s32 reflectY) {
+static void Display_UpdateVersusLockOn(Player* player) {
     s32 i;
-    Vec3f sp50 = { 0.0f, 0.0f, 0.0f };
+    Vec3f origin = { 0.0f, 0.0f, 0.0f };
 
+    for (i = 0; i < Play_PlayerSlotCount(); i++) {
+        if (gVsLockOnTimers[player->num][i] != 0) {
+            Vec3f* view = &gLockOnTargetViewPos[i];
+
+            if ((i == gPlayerNum) && Multilock_IsEnabled(i)) {
+                view = &sVsLockOnViewPos[player->num];
+            }
+            Matrix_MultVec3f(gGfxMatrix, &origin, view);
+            if ((i == gPlayerNum) &&
+                ((view->z > 300.0f) || (view->z < -8000.0f) ||
+                 (fabsf(view->x) > (fabsf(view->z * 0.5f) + 100.0f)) ||
+                 (fabsf(view->y) > (fabsf(view->z * 0.5f) + 100.0f)))) {
+                gVsLockOnTimers[player->num][i] = 0;
+            }
+        }
+    }
+}
+
+void Display_Player_Update(Player* player, s32 reflectY) {
     if (player->draw) {
         Matrix_Push(&gGfxMatrix);
         if (player->form == FORM_LANDMASTER) {
@@ -1619,18 +1639,7 @@ void Display_Player_Update(Player* player, s32 reflectY) {
             Matrix_Translate(gGfxMatrix, player->pos.x, player->pos.y + player->unk_18C + 30.0f,
                              player->trueZpos + player->zPath, MTXF_APPLY);
             if (gVersusMode) {
-                for (i = 0; i < Play_PlayerSlotCount(); i++) {
-                    if (gVsLockOnTimers[player->num][i] != 0) {
-                        Matrix_MultVec3f(gGfxMatrix, &sp50, &gLockOnTargetViewPos[i]);
-                        if ((i == gPlayerNum) &&
-                            ((gLockOnTargetViewPos[i].z > 300.0f) || (gLockOnTargetViewPos[i].z < -8000.0f) ||
-                             (fabsf(gLockOnTargetViewPos[i].x) > (fabsf(gLockOnTargetViewPos[i].z * 0.5f) + 100.0f)) ||
-                             (fabsf(gLockOnTargetViewPos[i].y)) > (fabsf(gLockOnTargetViewPos[i].z * 0.5f) + 100.0f))) {
-
-                            gVsLockOnTimers[player->num][i] = 0;
-                        }
-                    }
-                }
+                Display_UpdateVersusLockOn(player);
             }
 
             if (!Display_CheckPlayerVisible(player->num, reflectY)) {
@@ -1672,18 +1681,7 @@ void Display_Player_Update(Player* player, s32 reflectY) {
         } else {
             Matrix_Translate(gGfxMatrix, player->pos.x, player->pos.y, player->trueZpos + player->zPath, MTXF_APPLY);
             if (gVersusMode) {
-                for (i = 0; i < Play_PlayerSlotCount(); i++) {
-                    if (gVsLockOnTimers[player->num][i] != 0) {
-                        Matrix_MultVec3f(gGfxMatrix, &sp50, &gLockOnTargetViewPos[i]);
-                        if ((i == gPlayerNum) &&
-                            ((gLockOnTargetViewPos[i].z > 300.0f) || (gLockOnTargetViewPos[i].z < -8000.0f) ||
-                             (fabsf(gLockOnTargetViewPos[i].x) > (fabsf(gLockOnTargetViewPos[i].z * 0.5f) + 100.0f)) ||
-                             (fabsf(gLockOnTargetViewPos[i].y) > (fabsf(gLockOnTargetViewPos[i].z * 0.5f) + 100.0f)))) {
-
-                            gVsLockOnTimers[player->num][i] = 0;
-                        }
-                    }
-                }
+                Display_UpdateVersusLockOn(player);
             }
 
             if (!Display_CheckPlayerVisible(player->num, reflectY)) {
@@ -1859,17 +1857,22 @@ void Display_LockOnIndicator(void) {
     s32 i;
     s32 j;
     f32 var_fs0;
+    s32 shooter = gVersusMode ? gPlayerNum : 0;
 
-    if (Multilock_IsEnabled(0)) {
-        Multilock_DrawIndicators();
+    if (Multilock_IsEnabled(shooter)) {
+        Multilock_DrawIndicators(shooter, sVsLockOnViewPos);
         for (j = 0; j < gCamCount; j++) {
             gLockOnTargetViewPos[j].x = gLockOnTargetViewPos[j].y = 0.0f;
             gLockOnTargetViewPos[j].z = 100.0f;
+            sVsLockOnViewPos[j].z = 100.0f;
         }
         return;
     }
 
     for (i = 0; i < Play_PlayerSlotCount(); i++) {
+        if (Net_Enabled() && gVersusMode && i != gPlayerNum) {
+            continue;
+        }
         if (gLockOnTargetViewPos[i].z < 0.0f) {
             var_fs0 = VEC3F_MAG(&gLockOnTargetViewPos[i]);
             if (var_fs0 < (Player_Uses6DOF(&gPlayer[i]) ? LOCK_ON_6DOF_VIEW_RANGE : 20000.0f)) {
@@ -2023,9 +2026,6 @@ void Display_Update(void) {
     Matrix_RotateZ(gGfxMatrix, -(f32) gGameFrameCount * 10.0f * M_DTOR, MTXF_APPLY);
     Matrix_Scale(gGfxMatrix, 1.0f + gCamDistortion, 1.0f - gCamDistortion, 1.0f, MTXF_APPLY);
     Matrix_Push(&gGfxMatrix);
-    Camera_SetupLights(camPlayer);
-    Lights_SetOneLight(&gMasterDisp, gLight1x, gLight1y, gLight1z, gLight1R, gLight1G, gLight1B, gAmbientR, gAmbientG,
-                       gAmbientB);
 
     if (gLevelMode == LEVELMODE_ON_RAILS) {
         Matrix_RotateY(gCalcMatrix, camPlayer->yRot_114 * M_DTOR, MTXF_NEW);
@@ -2091,6 +2091,9 @@ void Display_Update(void) {
     camPlayer->camYaw = -Math_Atan2F(gPlayCamEye.x - gPlayCamAt.x, gPlayCamEye.z - gPlayCamAt.z);
     camPlayer->camPitch = -Math_Atan2F(gPlayCamEye.y - gPlayCamAt.y,
                                        sqrtf(SQ(gPlayCamEye.z - gPlayCamAt.z) + SQ(gPlayCamEye.x - gPlayCamAt.x)));
+    Camera_SetupLights(camPlayer);
+    Lights_SetOneLight(&gMasterDisp, gLight1x, gLight1y, gLight1z, gLight1R, gLight1G, gLight1B, gAmbientR, gAmbientG,
+                       gAmbientB);
     Matrix_RotateY(gCalcMatrix, -camPlayer->camYaw, MTXF_NEW);
     Matrix_RotateX(gCalcMatrix, camPlayer->camPitch, MTXF_APPLY);
     Matrix_RotateZ(gCalcMatrix, -camPlayer->camRoll * M_DTOR, MTXF_APPLY);
