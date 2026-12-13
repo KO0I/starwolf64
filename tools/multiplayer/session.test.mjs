@@ -84,3 +84,15 @@ test('an unprepared guest can connect as soon as the host has game files', t => 
     assert.deepEqual(connected, expected);
   }
 });
+
+test('peer failures distinguish route checks from encryption setup', () => {
+  const session = new BrowserSession({baseURL:'https://example.test', iceServers:[]});
+  const link = {pc:{connectionState:'failed', iceConnectionState:'failed'}, hasLocalCandidate:true};
+  assert.match(session.peerFailureReason(link), /ICE could not establish a working route/);
+  link.hasLocalCandidate = false;
+  link.iceErrorCodes = new Set([701]);
+  assert.match(session.peerFailureReason(link), /ICE failed before finding a local route \(server codes 701\)/);
+  link.pc.iceConnectionState = 'connected';
+  link.pc.sctp = {transport:{state:'failed'}};
+  assert.match(session.peerFailureReason(link), /handshake \(DTLS\) failed/);
+});

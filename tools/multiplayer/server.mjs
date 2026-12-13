@@ -21,6 +21,32 @@ const MAX_BODY = 64 * 1024;
 const MAX_PENDING = 64;
 const MAX_PENDING_BYTES = 256 * 1024;
 
+const diagnosticStates = {
+  connection: ["new", "connecting", "connected", "disconnected", "failed", "closed"],
+  ice: ["new", "checking", "connected", "completed", "disconnected", "failed", "closed"],
+  gathering: ["new", "gathering", "complete"],
+  dtls: ["new", "connecting", "connected", "closed", "failed"],
+  sctp: ["connecting", "connected", "closed"],
+  archives: ["connecting", "open", "closing", "closed"],
+};
+
+function peerDiagnostic(body) {
+  if (typeof body.reference !== "string" || !/^[a-f0-9]{8}$/.test(body.reference) ||
+      !["connected", "failed"].includes(body.outcome)) return null;
+  const detail = {reference:body.reference, outcome:body.outcome};
+  for (const [field, states] of Object.entries(diagnosticStates)) {
+    if (states.includes(body[field])) detail[field] = body[field];
+  }
+  for (const field of ["localCandidate", "relayCandidate", "remoteDescription"]) {
+    if (typeof body[field] === "boolean") detail[field] = body[field];
+  }
+  if (Number.isInteger(body.percent) && body.percent >= 0 && body.percent <= 100) detail.percent = body.percent;
+  if (Array.isArray(body.iceCodes)) {
+    detail.iceCodes = body.iceCodes.slice(0, 8).filter(code => Number.isInteger(code) && code >= 300 && code <= 799);
+  }
+  return detail;
+}
+
 function json(res, status, value) {
   const body = JSON.stringify(value);
   res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(body), "cache-control": "no-store" });
@@ -58,7 +84,7 @@ function validSignal(data) {
     (c.sdpMLineIndex == null || (Number.isInteger(c.sdpMLineIndex) && c.sdpMLineIndex >= 0)) &&
     (c.usernameFragment == null || typeof c.usernameFragment === "string");
 }
-export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, allowedOrigins = [], siteDir = null, turn = null } = {}) {
+export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServers = [], roomLimit = 32, maxPeers = 8, graceMs = 5000, allowedOrigins = [], siteDir = null, turn = null, onPeerDiagnostic = null } = {}) {
   if (!Number.isInteger(roomLimit) || roomLimit < 1 || !Number.isInteger(maxPeers) || maxPeers < 1 || maxPeers > 8 || !Number.isFinite(graceMs) || graceMs < 0 || !Array.isArray(iceServers) || !Array.isArray(allowedOrigins)) throw new TypeError("invalid signaling configuration");
 
   const siteFiles = (async () => {
@@ -227,11 +253,11 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         if (rooms.size >= roomLimit) return json(res, 429, { error: "room limit reached" });
         let code;
         do code = randomBytes(5).toString("hex").toUpperCase(); while (rooms.has(code) || timedOutRooms.has(code));
-        const room = { code, peers: new Map(), failures: new Map(), removedGuests: new Map() };
+        const room = { code, logId: randomBytes(6).toString("hex"), peers: new Map(), failures: new Map(), removedGuests: new Map() };
         rooms.set(code, room);
         return json(res, 200, credentials(room, addPeer(room, body.name, 0, body.prepared !== false, body.polling === true)));
       }
-      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|poll|signal|leave|kick|name|prepared|activity)$/.exec(url.pathname);
+      const match = /^\/api\/rooms\/([A-Z0-9]+)\/(join|events|poll|signal|leave|kick|name|prepared|activity|peer-diagnostic)$/.exec(url.pathname);
       if (!match) return json(res, 404, { error: "not found" });
       const room = rooms.get(match[1]);
       if (!room) {
@@ -283,6 +309,21 @@ export function createSignalingServer({ host = "127.0.0.1", port = 8670, iceServ
         const removed = room.removedGuests.get(body.peer);
         if (action === "poll" && removed && removed === body.token) return json(res, 410, {error:GUEST_REMOVED_MESSAGE});
         return json(res, 403, {error:"auth failed"});
+      }
+      if (action === "peer-diagnostic") {
+        const target = room.peers.get(body.target);
+        if (!target || target.role === p.role) return json(res, 400, {error:"Invalid diagnostic peer"});
+        const detail = peerDiagnostic(body);
+        if (!detail) return json(res, 400, {error:"Invalid peer diagnostic"});
+        const now = Date.now();
+        if (!p.diagnosticWindow || now - p.diagnosticWindow >= 60000) {
+          p.diagnosticWindow = now;
+          p.diagnosticCount = 0;
+        }
+        if (p.diagnosticCount >= 24) return json(res, 429, {error:"Diagnostic limit reached"});
+        p.diagnosticCount++;
+        onPeerDiagnostic?.({event:"lounge.webrtc", room:room.logId, side:p.role, slot:p.slot, targetSlot:target.slot, ...detail});
+        return json(res, 200, {ok:true});
       }
       if (action === "kick") {
         if (p.role !== "host") return json(res, 403, {error:"Only the host can remove a guest"});
@@ -398,7 +439,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (!secret) throw Error("Empty Lounge TURN secret");
       turn = {secret, urls: [turnUrl]};
     }
-    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn });
+    const onPeerDiagnostic = process.env.LOUNGE_WEBRTC_LOGS === "1"
+      ? entry => console.log(JSON.stringify(entry)) : null;
+    const { server, prepare } = createSignalingServer({ host, port, iceServers, allowedOrigins, siteDir, turn, onPeerDiagnostic });
     await prepare();
     server.listen(port, host, () => console.log(`READY http://${host.includes(":") ? `[${host}]` : host}:${server.address().port}/`));
   } catch (err) { console.error(err.message); process.exitCode = 1; }
