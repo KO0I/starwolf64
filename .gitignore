@@ -81,3 +81,5 @@ mods*/
 /exports/
 
 !tools/build_intro_cards.py
+
+/scratch_dialog/
