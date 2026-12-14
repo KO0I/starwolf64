@@ -147,7 +147,7 @@ static void Finale_PigmaPortrait(s32 portrait, f32 x, f32 y) {
 }
 
 bool Finale_DrawRadio(void) {
-    static const RadioCustomMessage dialogue = { "PIGMA", sPigmaMessage, RCID_PIGMA, Finale_PigmaPortrait };
+    static const RadioCustomMessage dialogue = { "PIGMA", sPigmaMessage, RCID_PIGMA, Finale_PigmaPortrait, 0.0f };
     if (!Finale_IsActive() || (sFinaleState != FINALE_ARRIVAL && sFinaleState != FINALE_BATTLE) ||
         gPlayState == PLAY_PAUSE || gBossFrameCount < 45 || gBossFrameCount >= 270) {
         return false;

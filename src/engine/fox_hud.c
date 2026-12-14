@@ -3490,7 +3490,7 @@ void HUD_BombCounter_Draw(f32 x, f32 y) {
             RCP_SetupDL(&gMasterDisp, SETUPDL_76);
             gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 222 + (s32) (33 * exposure),
                             112 + (s32) (143 * exposure), D_hud_80161708);
-            Graphics_DisplaySmallText(x, y + 1, 0.75f, 0.8f, exposure > 0.0f ? "EXPOSING" : "HOLD AIM");
+            Graphics_DisplaySmallText(x, y + 1, 0.75f, 0.8f, AquasPhoto_AutoEnabled() ? "A: AUTO ON" : "A: AUTO OFF");
             Graphics_DisplaySmallText(x, y + 9, 0.75f, 0.8f, "B: PHOTO");
         }
         return;
@@ -5882,7 +5882,6 @@ void Aquas_CsLevelComplete(Player* player) {
     Vec3f dest;
     s32 shield;
 
-    if (AquasPhoto_Complete(player)) return;
     camera = &gActors[0];
 
     switch (player->csState) {
@@ -6084,7 +6083,7 @@ void Aquas_CsLevelComplete(Player* player) {
             D_ctx_80177A48[0] = 1.0f;
 
         case 11:
-            gFillScreenRed = gFillScreenGreen = gFillScreenBlue = 255;
+            gFillScreenRed = gFillScreenGreen = gFillScreenBlue = Campaign_IsReverse() ? 0 : 255;
             gFillScreenAlphaTarget = 0;
             gFillScreenAlphaStep = 8;
 

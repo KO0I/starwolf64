@@ -1,5 +1,7 @@
 #include "global.h"
 #include "aquas_encounters.h"
+#include "aquas_photo.h"
+#include "campaign.h"
 #include "crew_roster.h"
 #include "assets/ast_arwing.h"
 #include "assets/ast_training.h"
@@ -3029,6 +3031,35 @@ void ActorEvent_80072474(ActorEvent* this) {
 
 Vec3f D_800D1290 = { 0.0f, 837.00006f, 0.0f }; // could be in-function
 
+// The retail starfish scripts request both sizes of proximity explosion.
+// Keep their swimming scripts, but let the survey lights trigger a harmless burst.
+static bool ActorEvent_SurveyStarfish(ActorEvent* this) {
+    if (this->eventType != EVID_AQ_STARFISH || gCurrentLevel != LEVEL_AQUAS || gVersusMode || !Campaign_IsReverse()) {
+        return false;
+    }
+
+    this->dmgType = DMG_NONE;
+    if (AquasPhoto_Exposure() == 1.0f && AquasPhoto_LightStrength(&this->obj.pos) > 0.0f) {
+        Vec3f pos = this->obj.pos;
+        Effect_Effect362_Spawn(pos.x, pos.y, pos.z, 8.0f);
+        for (s32 i = 0; i < 6; i++) {
+            Aquas_Effect366_Spawn(pos.x + RAND_FLOAT_CENTERED(30.0f), pos.y + RAND_FLOAT_CENTERED(30.0f),
+                                  pos.z + RAND_FLOAT_CENTERED(30.0f), 1.5f, 2);
+        }
+        Effect_SpawnTimedSfxAtPos(&pos, NA_SE_EN_SEA_EXPLOSION_S);
+        Object_Kill(&this->obj, this->sfxSource);
+        return true;
+    }
+    if (this->work_048 == EVACT_DESPAWN) {
+        Object_Kill(&this->obj, this->sfxSource);
+        return true;
+    }
+    if (this->work_048 == EVACT_9 || this->work_048 == EVACT_10 || this->work_048 == EVACT_11) {
+        this->work_048 = EVACT_NONE;
+    }
+    return false;
+}
+
 void ActorEvent_Update(ActorEvent* this) {
     s32 spFC;
     f32 var_fv0;
@@ -3471,6 +3502,7 @@ void ActorEvent_Update(ActorEvent* this) {
     }
 
     ActorEvent_ProcessTriggers(this);
+    if (ActorEvent_SurveyStarfish(this)) return;
     ActorEvent_ProcessActions(this);
     ActorEvent_UpdateTexLines(this);
 
