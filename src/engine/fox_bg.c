@@ -1,7 +1,9 @@
 #include "global.h"
 #include "bolse_station.h"
 #include "venom_mission.h"
+#include "reverse_fleet.h"
 #include "assets/ast_katina.h"
+#include "assets/ast_ending.h"
 #include "assets/ast_venom_1.h"
 #include "assets/ast_venom_2.h"
 #include "assets/ast_fortuna.h"
@@ -595,8 +597,18 @@ void Background_DrawBackdrop(void) {
                 case LEVEL_CORNERIA:
                 case LEVEL_VENOM_1: {
                     Matrix_Push(&gGfxMatrix);
-                    // Calculate vertical and horizontal offsets
+                    // The ending panorama is a single centered panel, not a scrolling tile.
                     f32 bgYpos = (gPlayer[gPlayerNum].camPitch * -6000.0f) - (gPlayer[gPlayerNum].cam.eye.y * 0.6f);
+                    if (VenomMission_Sunset()) {
+                        RCP_SetupDL(&gMasterDisp, SETUPDL_17);
+                        Matrix_RotateZ(gGfxMatrix, gPlayer[gPlayerNum].camRoll * M_DTOR, MTXF_APPLY);
+                        Matrix_Translate(gGfxMatrix, 0, bgYpos - 2700, -6900, MTXF_APPLY);
+                        Matrix_Scale(gGfxMatrix, 1.7f, 1.0f, 1.0f, MTXF_APPLY);
+                        Matrix_SetGfxMtx(&gMasterDisp);
+                        gSPDisplayList(gMasterDisp++, D_END_7016540);
+                        Matrix_Pop(&gGfxMatrix);
+                        break;
+                    }
                     f32 playerCamYawDeg = Math_RadToDeg(gPlayer[gPlayerNum].camYaw);
                     f32 sp13C = Math_ModF(playerCamYawDeg * (-7280.0f / 360.0f) * 5.0f, 7280.0f);
 
@@ -633,7 +645,7 @@ void Background_DrawBackdrop(void) {
 
                         switch ((s32) gCurrentLevel) {
                             case LEVEL_CORNERIA:
-                                gSPDisplayList(gMasterDisp++, D_CO_60059F0);
+                                gSPDisplayList(gMasterDisp++, VenomMission_IsEscape() ? D_VE1_60046F0 : D_CO_60059F0);
                                 break;
                             case LEVEL_VENOM_1:
                                 gSPDisplayList(gMasterDisp++, D_VE1_60046F0);
@@ -1301,7 +1313,9 @@ void AllRangeGround_Draw(void) {
                 gSPDisplayList(gMasterDisp++, D_VE2_6010700);
                 break;
             case LEVEL_CORNERIA:
+                if (VenomMission_IsEscape()) gFleetPaint = FLEET_CITY;
                 gSPDisplayList(gMasterDisp++, D_CO_601EAA0);
+                gFleetPaint = FLEET_NORMAL;
                 break;
             case LEVEL_TRAINING:
                 gSPDisplayList(gMasterDisp++, D_TR_6005880);
@@ -1445,20 +1459,21 @@ void Background_DrawGround(void) {
                     yScroll = fabs(Math_ModF(yScroll, 128.0f));
                 }
 
+                bool city = VenomMission_IsEscape();
                 switch (gGroundSurface) {
                     case SURFACE_GRASS:
-                        gDPLoadTileTexture(gMasterDisp++, D_CO_601B6C0, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32);
+                        gDPLoadTileTexture(gMasterDisp++, city ? D_VE1_6006750 : D_CO_601B6C0, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32);
                         gBgColor = 0x845; // 8, 8, 32
                         break;
                     case SURFACE_ROCK:
-                        gDPLoadTileTexture(gMasterDisp++, D_CO_6028260, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32);
+                        gDPLoadTileTexture(gMasterDisp++, city ? D_VE1_6006750 : D_CO_6028260, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32);
                         gBgColor = 0x845; // 8, 8, 32
                         break;
                     case SURFACE_WATER:
                         RCP_SetupDL_45(gFogRed, gFogGreen, gFogBlue, gFogAlpha, gFogNear, gFogFar);
-                        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 128);
-                        gDPLoadTileTexture(gMasterDisp++, D_CO_6028A60, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32);
-                        gBgColor = 0x190F; // 24, 32, 56
+                        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, city ? 95 : 255, 255, city ? 125 : 255, city ? 208 : 128);
+                        gDPLoadTileTexture(gMasterDisp++, city ? D_ZO_600D990 : D_CO_6028A60, G_IM_FMT_RGBA, G_IM_SIZ_16b, 32, 32);
+                        gBgColor = city ? 0x1147 : 0x190F; // 24, 32, 56
                         break;
                 }
                 // Drawing the original water in the middle

@@ -13,7 +13,10 @@ int main(void) {
     }
     PlanetId route[] = { PLANET_VENOM, PLANET_BOLSE, PLANET_TITANIA, PLANET_SECTOR_X,
                          PLANET_FORTUNA, PLANET_METEO, PLANET_CORNERIA };
-    for (int i = 0; i < 6; ++i)
+    assert(sPaths[Map_DefaultRouteId(PLANET_VENOM, MISSION_COMPLETE)].end == PLANET_AREA_6);
+    sPrevPlanetId = PLANET_VENOM;
+    assert(!Map_HasRouteChoice());
+    for (int i = 1; i < 6; ++i)
         assert(sPaths[Map_DefaultRouteId(route[i], MISSION_COMPLETE)].end == route[i+1]);
     assert(Map_GetRouteCount(PLANET_CORNERIA) == 0);
     assert(Map_GetRouteCount(PLANET_VENOM) == 2);

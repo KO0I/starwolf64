@@ -6,6 +6,7 @@
 #include "assets/ast_font_3d.h"
 #include <string.h>
 #include "campaign_vehicle_select.h"
+#include "reverse_fleet.h"
 
 enum { RT_APPROACH, RT_ESCORT, RT_GORAS_LOST, RT_GREAT_FOX, RT_REUNION, RT_DEPART };
 enum { RT_FIGHTER = 0x5449, RT_SLIPPY, RT_FOX, RT_FALCO, RT_PEPPY };
@@ -54,7 +55,7 @@ static const ReverseTitaniaLine sRTReunion[] = {
     { "Peppy", "Hold on, it just let Slippy go!", RCID_PEPPY, false },
     { "Goras", "Take... go...", -1, false },
     { "Falco", "We can take this monster!", RCID_FALCO, false },
-    { "Peppy", "Maybe, but, why bother? We aren't even getting paid to find Slip after Sector X.", RCID_PEPPY, false },
+    { "Peppy", "Maybe, but, why bother? We aren't even getting paid to find Kam after Sector X.", RCID_PEPPY, false },
     { "Wolf", "Funny that, we were paid to capture him.", RCID_WOLF, true, FACE_FOX },
     { "Goras", "Cannot let you do that, Star Wolf; rendering guest as prisoner. Is impolite.", -1, false },
     { "Wolf", "What?", RCID_WOLF, true, FACE_FOX },
@@ -238,7 +239,10 @@ bool ReverseTitania_ActorDraw(Actor* actor) {
     RCP_SetupDL(&gMasterDisp, SETUPDL_30);
     gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
     Matrix_SetGfxMtx(&gMasterDisp);
+    FleetPaint previous = gFleetPaint;
+    if (role == RT_FIGHTER) gFleetPaint = FLEET_CORNERIA;
     gSPDisplayList(gMasterDisp++, D_ENMY_PLANET_40018A0);
+    gFleetPaint = previous;
     return true;
 }
 

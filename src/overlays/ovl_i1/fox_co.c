@@ -5,6 +5,7 @@
  */
 
 #include "global.h"
+#include "venom_mission.h"
 #include "assets/ast_arwing.h"
 #include "assets/ast_corneria.h"
 #include "fox_co.h"
@@ -1763,6 +1764,10 @@ void Corneria_CoCarrier_ChooseMissileTarget(CoCarrier* this, f32 xPos, f32 yPos,
                                this->obj.rot.x, this->obj.rot.y, arg5, eventType, objId);
 }
 
+static s32 Corneria_CarrierMaxHealth(void) {
+    return VenomMission_IsEscape() ? 1202 : 601;
+}
+
 void Corneria_CoCarrier_Init(CoCarrier* this) {
     s32 i;
     s16 timer;
@@ -1772,7 +1777,7 @@ void Corneria_CoCarrier_Init(CoCarrier* this) {
 
     this->drawShadow = true;
     this->timer_050 = 354;
-    this->health = 601;
+    this->health = Corneria_CarrierMaxHealth();
     this->fwork[18] = -gArwingSpeed - 10.0f;
 
     if (fabsf(gPlayer[0].xPath) < 1.0f) {
@@ -1802,7 +1807,7 @@ void Corneria_CoCarrier_Init(CoCarrier* this) {
         gBosses[i].obj.pos.x = this->obj.pos.x;
         gBosses[i].obj.pos.y = this->obj.pos.y;
         gBosses[i].obj.pos.z = this->obj.pos.z;
-        gBosses[i].health = 200;
+        gBosses[i].health = VenomMission_IsEscape() ? 400 : 200;
         gBosses[i].drawShadow = true;
         gBosses[i].timer_05A = timer;
         Object_SetInfo(&gBosses[i].info, gBosses[i].obj.id);
@@ -1907,8 +1912,10 @@ void Corneria_CoCarrier_Update(CoCarrier* this) {
         Matrix_MultVec3f(gCalcMatrix, &D_i1_801998D8, &sp84[1]);
         Matrix_MultVec3f(gCalcMatrix, &D_i1_801998E4, &sp84[2]);
 
-        if (this->health != 601) {
-            k = this->health - 601;
+        const s32 maxHealth = Corneria_CarrierMaxHealth();
+        if (this->health != maxHealth) {
+            // Keep the ten smoke attachment points independent of hull HP.
+            k = MAX(this->health, 0) * 601 / maxHealth - 601;
 
             if (k < 0) {
                 k *= -1;
@@ -1934,7 +1941,7 @@ void Corneria_CoCarrier_Update(CoCarrier* this) {
                 if (this->health >= 2) {
                     this->timer_05C = 15;
                     this->health -= this->damage;
-                    if (this->health < 120) {
+                    if (this->health < (VenomMission_IsEscape() ? 240 : 120)) {
                         this->fwork[17] = 2.8f;
                         AUDIO_PLAY_SFX(NA_SE_EN_KNOCK_DOWN, this->sfxSource, 4);
                     } else {
@@ -2413,7 +2420,7 @@ void Corneria_CoCarrier_Update(CoCarrier* this) {
             gShowBossHealth = true;
         }
         if (gBossFrameCount >= 587) {
-            gBossHealthBar = (this->health / 601.0f) * 255.0f;
+            gBossHealthBar = ((f32) this->health / Corneria_CarrierMaxHealth()) * 255.0f;
         }
     }
 }
@@ -3748,7 +3755,7 @@ void Corneria_LevelComplete1(Player* player) {
                     player->state = PLAYERSTATE_NEXT;
                     player->csTimer = 0;
                     gFadeoutType = 4;
-                    gLeveLClearStatus[gCurrentLevel] = Play_CheckMedalStatus(150) + 1;
+                    gLeveLClearStatus[VenomMission_IsEscape() ? LEVEL_VENOM_2 : gCurrentLevel] = Play_CheckMedalStatus(150) + 1;
                 }
             }
             break;

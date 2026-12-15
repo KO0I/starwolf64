@@ -15,6 +15,9 @@ class RivalIdentityTests(unittest.TestCase):
         self.assertEqual(replace_pilot_names("Falco  Lombardi, Peppy\nHare and Slippy Toad"),
                          "Panther Caroso, Krystal and Kami")
 
+    def test_nickname_is_distinct_from_full_name(self):
+        self.assertEqual(replace_pilot_names("Slip, Slippy, Slip!"), "Kam, Kami, Kam!")
+
     def test_real_rival_taunts_address_the_new_player_team(self):
         self.assertEqual(replace_pilot_names("Can't let you do\nthat, Star Fox!"),
                          "Can't let you do\nthat, Star Wolf!")

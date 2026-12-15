@@ -2,7 +2,7 @@
 #include "campaign.h"
 #include "i1.h"
 #include "venom_mission.h"
-#include "assets/ast_venom_1.h"
+#include "reverse_fleet.h"
 #include <stdlib.h>
 #include <stdio.h>
 
@@ -13,26 +13,21 @@ enum {
 };
 
 VenomMissionPhase gVenomMissionPhase;
-f32 gVenomEscapeLength;
-s32 gVenomEscapeObjectCount;
-static ObjectInit sEscapeObjects[2048];
-
 static const ALIGN_ASSET(2) char sStarFoxArwingDL[] =
     "__OTR__venom_starfox/ast_enmy_planet/D_ENMY_PLANET_40018A0";
 
 extern Vec3f sStarWolfSpawnPos[4];
 extern f32 sStarWolfVE2SpawnRot[4];
 extern void ActorAllRange_SpawnStarWolf(void);
-extern void Venom1_80198414(void);
 extern void Camera_UpdateArwingOnRails(Player*);
 extern void HUD_ShieldGaugeBars_Draw(f32, f32, f32, f32, f32);
 
 bool VenomMission_IsArena(void) {
-    return Campaign_IsReverse() && (gCurrentLevel == LEVEL_VENOM_2) && (gLevelPhase == 0);
+    return !gVersusMode && Campaign_IsReverse() && (gCurrentLevel == LEVEL_VENOM_2) && (gLevelPhase == 0);
 }
 
 bool VenomMission_IsEscape(void) {
-    return Campaign_IsReverse() && (gCurrentLevel == LEVEL_VENOM_1) && (gLevelPhase == VENOM_ESCAPE_LEVEL_PHASE);
+    return !gVersusMode && Campaign_IsReverse() && (gCurrentLevel == LEVEL_CORNERIA) && (gLevelPhase == VENOM_ESCAPE_LEVEL_PHASE);
 }
 
 static void VenomMission_EntryPose(s32 ship, s32 frame, Vec3f* pos, Vec3f* rot) {
@@ -123,21 +118,34 @@ static s32 VenomMission_EnemyPilot(s32 character) {
 }
 
 const char* VenomMission_RadioName(s32 character) {
+    if (!gVersusMode && Campaign_IsReverse() && character == RCID_BILL) return "LEON";
+    if (VenomMission_IsEscape() && character == RCID_BOSS_CORNERIA) return "RUCKER";
+    if (VenomMission_IsEscape() && character == RCID_BOSS_CORNERIA2) return "PEPPER";
     static const char* names[] = { "FOX", "FALCO", "SLIPPY", "PEPPY" };
     s32 pilot = VenomMission_EnemyPilot(character);
     return VenomMission_IsArena() && pilot >= 0 ? names[pilot] : NULL;
 }
 
 u16* VenomMission_RadioPortrait(s32 character) {
-    static const ALIGN_ASSET(2) char portraits[4][2][96] = {
-        { "__OTR__venom_starfox/ast_common/aFoxPortraitTex", "__OTR__venom_starfox/ast_common/D_1006000" },
-        { "__OTR__venom_starfox/ast_common/aFalcoPortraitTex", "__OTR__venom_starfox/ast_common/D_10041C0" },
-        { "__OTR__venom_starfox/ast_common/aSlippyPortraitTex", "__OTR__venom_starfox/ast_common/D_100E820" },
-        { "__OTR__venom_starfox/ast_common/aPeppyPortraitTex", "__OTR__venom_starfox/ast_common/D_100C9E0" },
+    s32 id = character & ~1;
+    if (!gVersusMode && Campaign_IsReverse() && id == RCID_BILL) {
+        return ResourceGetDataByName(character & 1 ? "roster/leon/v0/portrait-open" : "roster/leon/v0/portrait");
+    }
+    if (VenomMission_IsEscape() && id == RCID_BOSS_CORNERIA) {
+        return ResourceGetDataByName(character & 1 ? "bolse/rucker_bill_talking" : "bolse/rucker_bill_closed");
+    }
+    if (VenomMission_IsEscape() && id == RCID_BOSS_CORNERIA2) {
+        return Reverse_BaseData(character & 1 ? "ast_allies/D_D008990" : "ast_allies/D_D007A70");
+    }
+    static const char* const portraits[4][2] = {
+        { "ast_common/aFoxPortraitTex", "ast_common/D_1006000" },
+        { "ast_common/aFalcoPortraitTex", "ast_common/D_10041C0" },
+        { "ast_common/aSlippyPortraitTex", "ast_common/D_100E820" },
+        { "ast_common/aPeppyPortraitTex", "ast_common/D_100C9E0" },
     };
     s32 pilot = VenomMission_EnemyPilot(character);
     if (!VenomMission_IsArena() || pilot < 0) return NULL;
-    return (u16*) portraits[pilot][character & 1];
+    return Reverse_BaseData(portraits[pilot][character & 1]);
 }
 
 static s32 VenomMission_AllyPilot(RadioCharacterId character) {
@@ -210,8 +218,8 @@ void VenomMission_RouteRadio(u16** message, RadioCharacterId character, s32* voi
         }
         *voiceId = 0;
     }
-    snprintf(path, sizeof(path), "venom_starfox/ast_radio/gMsg_ID_%d", target);
-    u16* replacement = ResourceGetDataByName(path);
+    snprintf(path, sizeof(path), "ast_radio/gMsg_ID_%d", target);
+    u16* replacement = Reverse_BaseData(path);
     if (replacement) *message = replacement;
 }
 
@@ -274,7 +282,7 @@ static void VenomMission_StartBattle(Actor* event) {
         enemy->rot_0F4.x = 0.0f;
         enemy->state = 2;
         enemy->timer_0BC = 30;
-        enemy->health = 100;
+        enemy->health = VENOM_RIVAL_HEALTH;
         enemy->iwork[11] = 1;
         enemy->fwork[0] = enemy->fwork[1] = 40.0f;
         if (i > 0) {
@@ -367,7 +375,7 @@ void VenomMission_Departure(Player* player) {
         for (s32 i = 1; i < TEAM_ID_MAX; i++) gSavedTeamShields[i] = gTeamShields[i];
         gVenomMissionPhase = VENOM_ESCAPE;
         gNextGameState = GSTATE_PLAY;
-        gNextLevel = LEVEL_VENOM_1;
+        gNextLevel = LEVEL_CORNERIA;
         gNextLevelPhase = VENOM_ESCAPE_LEVEL_PHASE;
         Audio_FadeOutAll(10);
     }
@@ -377,20 +385,6 @@ bool VenomMission_UpdateActor(Actor* actor) {
     if (VenomMission_IsArena() &&
         ((gVenomMissionPhase == VENOM_CLOUD_OPENING) || (gVenomMissionPhase == VENOM_ARRIVAL)) &&
         (actor->aiType >= AI360_FALCO) && (actor->aiType <= AI360_PEPPY)) {
-        return true;
-    }
-    if (VenomMission_IsEscape() && (actor->obj.id == OBJ_ACTOR_CUTSCENE) &&
-        (actor->index >= VENOM_WINGMAN_FIRST) && (actor->index <= VENOM_WINGMAN_LAST)) {
-        s32 team = actor->index - VENOM_WINGMAN_FIRST;
-        if (gTeamShields[team + 1] <= 0) {
-            Object_Kill(&actor->obj, actor->sfxSource);
-            return true;
-        }
-        actor->obj.pos.x = gPlayer[0].pos.x + (team - 1) * 500.0f;
-        actor->obj.pos.y = gPlayer[0].pos.y + 90.0f + team * 45.0f;
-        actor->obj.pos.z = gPlayer[0].trueZpos - 850.0f - team * 180.0f;
-        actor->obj.rot.x = actor->obj.rot.y = actor->obj.rot.z = 0.0f;
-        actor->vel.x = actor->vel.y = actor->vel.z = 0.0f;
         return true;
     }
     return false;
@@ -425,157 +419,43 @@ void VenomMission_DrawHUD(void) {
         s32 health = gActors[AI360_WOLF + i].health;
         if ((gActors[AI360_WOLF + i].obj.status == OBJ_FREE) || (health < 0)) health = 0;
         Graphics_DisplaySmallText(12, 86 + i * 12, 0.8f, 0.8f, names[i]);
-        HUD_ShieldGaugeBars_Draw(62, 88 + i * 12, 0.65f, 0.45f, (f32) health / 100.0f);
+        HUD_ShieldGaugeBars_Draw(62, 88 + i * 12, 0.65f, 0.45f, (f32) health / VENOM_RIVAL_HEALTH);
     }
 }
 
-typedef struct {
-    f32 end;
-    s16 incoming, left, middle, right;
-} ReverseJunction;
-
-/* Original forward endpoints, then mirrored lane centers. Straight exits are
-   retained where a merge had an existing center lane. */
-static const ReverseJunction sJunctions[] = {
-    {145000.203125f, 0, -4200, 0, 4200},
-    {122282.5f, 0, -1400, -1400, 1400},
-    {117455.5f, -4200, -2800, -2800, -2800},
-    {117455.5f, -1400, -2800, -2800, 0},
-    {117455.5f, 1400, 2800, 2800, 2800},
-    {117455.5f, 4200, 2800, 2800, 2800},
-    {102333.5f, -2800, -4200, -4200, -1400},
-    {102333.5f, 0, -1400, -1400, -1400},
-    {102333.5f, 2800, 1400, 1400, 4200},
-    {90376.5f, -4200, -2800, -2800, -2800},
-    {90376.5f, -1400, -2800, -2800, 0},
-    {90376.5f, 1400, 0, 0, 0},
-    {90376.5f, 4200, 2800, 2800, 2800},
-    {78427.5f, -2800, -1400, -1400, -1400},
-    {78427.5f, 0, -1400, -1400, 1400},
-    {78427.5f, 2800, 1400, 1400, 1400},
-    {67878.5f, -1400, 0, 0, 0},
-    {67878.5f, 1400, 0, 0, 0},
-};
-static s32 sJunction;
-
-
-// Transform the player's extracted stage in memory. Stable ordering matters
-// when multiple event actors enter the loading window on the same frame.
-static s8 sCourseBranch[ARRAY_COUNT(sEscapeObjects)];
-static f32 sEndpoint, sTempleExit;
-
-static f32 CourseDistance(const ObjectInit* o) {
-    return o->zPos1 + 3000.0f - o->zPos2;
-}
-
-static ObjectInit* VenomMission_BuildCourse(const ObjectInit* source);
-
-ObjectInit* VenomMission_EscapeObjects(void) {
-    if (gVenomEscapeObjectCount) return sEscapeObjects;
-    return VenomMission_BuildCourse(LOAD_ASSET(D_VE1_6007E74));
-}
-
-static ObjectInit* VenomMission_BuildCourse(const ObjectInit* source) {
-    sEndpoint = 0;
-    gVenomEscapeObjectCount = 0;
-    s32 count = 0;
-    while (count < ARRAY_COUNT(sEscapeObjects) - 1 && source[count].id > OBJ_INVALID) count++;
-    while (count && source[count-1].id == 128 && source[count-1].rot.y == 90) count--;
-    f32 entrance = 0;
-    for (s32 i = 0; i < count; i++) {
-        f32 distance = CourseDistance(&source[i]);
-        if (distance > sEndpoint) sEndpoint = distance;
-        if (source[i].id == OBJ_SCENERY_VE1_TEMPLE_ENTRANCE) entrance = distance;
-    }
-    sTempleExit = sEndpoint - entrance;
-    for (s32 i = 0; i < count; i++) {
-        ObjectInit obj = source[i];
-        if (obj.id >= 328 && obj.id <= 330) continue; // Replaced by the reverse junctions.
-        s8 branch = obj.id >= 1000 ? (obj.rot.y < 180) - (obj.rot.y > 180) : 0;
-        f32 distance = sEndpoint - CourseDistance(&obj);
-        if (obj.id == 319) { distance = 3000; obj.rot.y = 0; }
-        obj.xPos = -obj.xPos;
-        obj.rot.y = (obj.rot.y + 540) % 360;
-        obj.zPos1 = distance > 8000 ? distance - 8000 : 0;
-        obj.zPos2 = (s16)(obj.zPos1 + 3000 - distance);
-        s32 j = gVenomEscapeObjectCount++;
-        while (j && sEscapeObjects[j-1].zPos1 > obj.zPos1) {
-            sEscapeObjects[j] = sEscapeObjects[j-1];
-            sCourseBranch[j] = sCourseBranch[j-1];
-            j--;
+// The city frontage follows the offshore arches. Prime nearby scenery and
+// event actors whose spawn points precede the player, then use Corneria's
+// normal loader for the rescue, ring checks, fork and bosses.
+static s32 VenomMission_PrimeCity(ObjectInit* objects, f32 start) {
+    s32 i = 0;
+    for (; objects[i].id > OBJ_INVALID && objects[i].zPos1 < start; i++) {
+        ObjectInit* entry = &objects[i];
+        if (entry->zPos1 + 3000.0f - entry->zPos2 >= start - 500.0f) {
+            Object_Load(entry, 4000, -4000, 4000, -4000);
         }
-        sEscapeObjects[j] = obj;
-        sCourseBranch[j] = branch;
     }
-    sEscapeObjects[gVenomEscapeObjectCount].id = OBJ_INVALID;
-    gVenomEscapeLength = sEndpoint + 6000;
-    return sEscapeObjects;
+    return i;
 }
 
 void VenomMission_InitEscape(Player* player) {
     gVenomMissionPhase = VENOM_ESCAPE;
-    VenomMission_EscapeObjects();
-    sJunction = 0;
-    player->state = PLAYERSTATE_ACTIVE;
-    player->pos.x = player->xPath = player->xPathTarget = player->yRot_114 = 0;
-    player->pos.y = 350;
-    player->pos.z = player->trueZpos = player->zPath = gPathProgress = 0;
-    player->rot.x = player->rot.y = player->rot.z = 0;
-    player->baseSpeed = gArwingSpeed;
-    player->mercyTimer = 90;
-    gLoadLevelObjects = true;
-    gDrawGround = gDrawBackdrop = false;
-    gGroundClipMode = 1;
-    gFillScreenAlphaTarget = 0;
-    gFillScreenAlphaStep = 16;
-    gSavedPathProgress = 0;
-    gSavedObjectLoadIndex = gObjectLoadIndex = 0;
     gLevelStartStatusScreenTimer = 0;
+    if (gSavedObjectLoadIndex || gLevelMode != LEVELMODE_ON_RAILS) return;
+    gPathProgress = player->zPath = 42500.0f;
+    player->pos.z = player->trueZpos = -gPathProgress;
+    player->pos.y = 350.0f;
+    player->state = PLAYERSTATE_ACTIVE;
+    player->mercyTimer = 90;
+    player->baseSpeed = gArwingSpeed;
+    gGroundSurface = SURFACE_GRASS;
+    gLoadLevelObjects = gDrawGround = gDrawBackdrop = true;
+    gLevelObjects = SEGMENTED_TO_VIRTUAL(gLevelObjectInits[LEVEL_CORNERIA]);
+    if (player->num == 0) gObjectLoadIndex = VenomMission_PrimeCity(gLevelObjects, gPathProgress);
     Camera_UpdateArwingOnRails(player);
 }
 
-void VenomMission_LoadObjects(void) {
-    gLevelObjects = sEscapeObjects;
-    while (gObjectLoadIndex < gVenomEscapeObjectCount) {
-        s32 index = gObjectLoadIndex;
-        ObjectInit* obj = &sEscapeObjects[index];
-        if (obj->zPos1 > gPathProgress + 200) break;
-        gObjectLoadIndex++;
-        /* Branch metadata is separate from the rotated actor orientation. */
-        s32 branch = sCourseBranch[index];
-        if ((branch > 0 && obj->xPos <= gPlayer[0].xPath) ||
-            (branch < 0 && obj->xPos >= gPlayer[0].xPath)) continue;
-        f32 side = gPlayer[0].pathChangeTimer ? 10000 : 3500;
-        Object_Load(obj, side, -side, 3500, -3500);
-    }
-}
-
-void VenomMission_UpdateEscape(void) {
-    if (!VenomMission_IsEscape() || gPlayer[0].state != PLAYERSTATE_ACTIVE) return;
-    Player* p = &gPlayer[0];
-    bool outside = gPathProgress >= sTempleExit;
-    gDrawGround = gDrawBackdrop = outside;
-    gGroundClipMode = outside ? 0 : 1;
-    while (sJunction < ARRAY_COUNT(sJunctions) &&
-           gPathProgress >= sEndpoint - sJunctions[sJunction].end) {
-        f32 endpoint = sJunctions[sJunction].end;
-        s32 selected = -1;
-        for (; sJunction < ARRAY_COUNT(sJunctions) && sJunctions[sJunction].end == endpoint; sJunction++) {
-            if (fabsf(p->xPathTarget - sJunctions[sJunction].incoming) < 100) selected = sJunction;
-        }
-        if (selected >= 0) {
-            const ReverseJunction* j = &sJunctions[selected];
-            f32 offset = p->pos.x - p->xPath;
-            f32 target = offset < -100 ? j->left : offset > 100 ? j->right : j->middle;
-            f32 delta = target - p->xPath;
-            p->xPathTarget = target;
-            p->pathStep = 0;
-            p->pathChangeTimer = fabsf(delta) * .05f;
-            p->pathChangeYaw = delta > 0 ? -30 : delta < 0 ? 30 : 0;
-        }
-    }
-    if (gPathProgress >= gVenomEscapeLength && !gBossActive) {
-        gVenomMissionPhase = VENOM_CLEAR;
-        Venom1_80198414();
-    }
+// The right turn is only offered after the rescue and all seven arches.
+// The waterfall plane lies at 175268 on the original Corneria course.
+bool VenomMission_Sunset(void) {
+    return VenomMission_IsEscape() && gPlayer[0].xPath > 1.0f && gPathProgress >= 175268.0f;
 }

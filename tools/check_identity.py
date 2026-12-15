@@ -6,15 +6,29 @@ from build_wolfen import TABLE
 chars = {i + 24: c for i, c in enumerate(ALPHABET)} | {12: ' ', 13: ' ', 14: ' ', 1: '\n'}
 with zipfile.ZipFile('sf64.o2r') as original, zipfile.ZipFile('build-cmake/mods/wolfen.o2r') as mod:
     renamed = []
+    nicknames, submarines = set(), set()
     for name in original.namelist():
         if not name.startswith('ast_radio/gMsg_ID_'):
             continue
         data = mod.read(name) if name in mod.namelist() else original.read(name)
         count = struct.unpack_from('<I', data, 64)[0]
         text = ''.join(chars.get(c, '') for c in struct.unpack_from(f'<{count}H', data, 68))
-        assert not re.search(r'\b(?:Fox|Falco|Lombardi|Slippy|Toad|Peppy|Hare)\b', text), (name, text)
+        message_id = int(name.rsplit('_', 1)[1])
+        if re.search(r'\bKam\b', text):
+            nicknames.add(message_id)
+        if 'Yellow Submarine' in text:
+            submarines.add(message_id)
+        # Rival references are intentional in the reversed campaign.
+        player_text = text
+        if message_id in (9285, 9427, 11241, 19240):
+            player_text = text.replace('Star Fox', '')
+        elif message_id == 9323:
+            player_text = text.replace('with Falco!', '')
+        assert not re.search(r'\b(?:Fox|Falco|Lombardi|Slippy|Slip|Toad|Peppy|Hare|Blue-Marine)\b', player_text), (name, text)
         if "Wolf O'Donnell" in re.sub(r"\s+", " ", text):
             renamed.append(name)
+    assert nicknames == {3010, 4050, 4101, 15051, 15253}, nicknames
+    assert submarines == {1390, 15050, 15253}, submarines
     assert renamed, 'Missing full player name'
     for stem, target, source in [('ast_allies', 0x7A70, 0x170), ('ast_allies', 0x8990, 0x1090),
                                   ('ast_great_fox', 0xFF40, 0x170), ('ast_great_fox', 0x10E60, 0x1090)]:

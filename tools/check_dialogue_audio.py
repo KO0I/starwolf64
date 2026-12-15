@@ -126,13 +126,16 @@ typedef uint16_t u16;
 typedef struct {s32 msgId;u16* msgPtr;const char* path;} MsgLookup;
 float gRadioMsgRadioId;
 static u16 original_text[16]={1}, changed_text[16]={2}, unknown_text[16]={3};
-static MsgLookup lookup[]={{2040,original_text,"ast_radio/gMsg_ID_2040"},{65536,changed_text,"ast_radio/gMsg_ID_2050"},{-1,0,0}};
+static MsgLookup lookup[]={{2040,original_text,"ast_radio/gMsg_ID_2040"},{65536,changed_text,"ast_radio/gMsg_ID_2050"},
+    {2050,changed_text,"ast_radio/gMsg_ID_2050"},{-1,0,0}};
 static void* gMsgLookup=lookup;
 #define LOAD_ASSET(x) (x)
 static int GameEngine_OTRSigCheck(u16* msg){return memcmp(msg,"__OTR__",7)==0;}
 static int VoiceBlips_IsActive(void){return 0;}
 ''' + enum + native + r'''
 int main(void){
+    assert(Message_RawId(changed_text)==2050);
+    assert(Message_RawId((u16*)"__OTR__ast_radio/gMsg_ID_2050")==2050);
     const int speakers[]={SPEAKERS};
     for(unsigned i=0;i<sizeof(speakers)/sizeof(speakers[0]);i++){
         int speaker=speakers[i];

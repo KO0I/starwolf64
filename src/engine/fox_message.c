@@ -40,26 +40,25 @@ static u16 Message_VoiceId(u16 msgId) {
     }
 }
 
-s32 Message_RawId(u16* msgPtr) {
+// Edited lines can have a voice override (0x10000 means silent) before
+// their original script entry. Script dispatch must ignore those aliases.
+static s32 Message_LookupId(u16* msgPtr, int includeVoiceOverrides) {
     MsgLookup* lookup = (MsgLookup*) LOAD_ASSET(gMsgLookup);
+    const char* path = GameEngine_OTRSigCheck(msgPtr) ? (const char*) msgPtr + 7 : NULL;
 
-    while (lookup->msgPtr != NULL) {
-        if (GameEngine_OTRSigCheck(msgPtr)) {
-            if (strcmp(((char*) msgPtr) + 7, lookup->path) == 0) {
-                return lookup->msgId;
-            }
-        } else {
-            if (lookup->msgPtr == msgPtr) {
-                return lookup->msgId;
-            }
-        }
-        lookup++;
+    for (; lookup->msgPtr != NULL; lookup++) {
+        if (!includeVoiceOverrides && lookup->msgId >= 0x10000) continue;
+        if (path ? !strcmp(path, lookup->path) : lookup->msgPtr == msgPtr) return lookup->msgId;
     }
     return -1;
 }
 
+s32 Message_RawId(u16* msgPtr) {
+    return Message_LookupId(msgPtr, 0);
+}
+
 u16 Message_IdFromPtr(u16* msgPtr) {
-    s32 id = Message_RawId(msgPtr);
+    s32 id = Message_LookupId(msgPtr, 1);
     return id < 0 ? (u16)-1 : Message_VoiceId(id);
 }
 

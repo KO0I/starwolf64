@@ -542,7 +542,8 @@ void Play_Setup(void) {
     gSavedHitCount = gCsFrameCount = gLevelStartStatusScreenTimer = gLevelClearScreenTimer = gRadioState = 0;
     D_ctx_8017782C = true;
 
-    if (Finale_IsQueued() || ((gCurrentLevel == LEVEL_VENOM_2) && (gNextLevelPhase == 2)) || (gCurrentLevel == LEVEL_VENOM_ANDROSS)) {
+    if ((Campaign_IsReverse() && gCurrentLevel == LEVEL_CORNERIA && gNextLevelPhase == VENOM_ESCAPE_LEVEL_PHASE) ||
+        Finale_IsQueued() || ((gCurrentLevel == LEVEL_VENOM_2) && (gNextLevelPhase == 2)) || (gCurrentLevel == LEVEL_VENOM_ANDROSS)) {
         return;
     }
 
@@ -577,7 +578,7 @@ void Play_InitEnvironment(void) {
                 break;
         }
     } else {
-        sEnvironment = SEGMENTED_TO_VIRTUAL(D_800D2F98[gCurrentLevel]);
+        sEnvironment = SEGMENTED_TO_VIRTUAL(D_800D2F98[VenomMission_IsEscape() ? LEVEL_VENOM_1 : gCurrentLevel]);
     }
 
     if (!D_ctx_8017782C) {
@@ -3708,7 +3709,7 @@ void Player_UpdatePath(Player* player) {
         gPathGroundScroll = player->zPathVel;
     }
 
-    if (!VenomMission_IsEscape() && !gBossActive && (player->zPath > 500000.0f)) {
+    if (!gBossActive && (player->zPath > 500000.0f)) {
         player->zPath = 0.0f;
         player->pos.z = 0.0f;
         gObjectLoadIndex = 0;
@@ -4882,7 +4883,7 @@ void Player_Setup(Player* playerx) {
 
     char buffer[48] = { "\0" };
     sprintf(buffer, "gCheckpoint.%d.Set", gCurrentLevel);
-    if (!Finale_IsActive() && CVarGetInteger(buffer, 0)) {
+    if (!VenomMission_IsEscape() && !Finale_IsActive() && CVarGetInteger(buffer, 0)) {
         sprintf(buffer, "gCheckpoint.%d.gSavedGroundSurface", gCurrentLevel);
         gSavedGroundSurface = CVarGetInteger(buffer, gSavedGroundSurface);
         sprintf(buffer, "gCheckpoint.%d.gSavedPathProgress", gCurrentLevel);
@@ -4987,7 +4988,7 @@ void Player_Setup(Player* playerx) {
     }
 
     if (D_ctx_8017782C && (gSavedObjectLoadIndex == 0)) {
-        gLeveLClearStatus[gCurrentLevel] = 0;
+        gLeveLClearStatus[VenomMission_IsEscape() ? LEVEL_VENOM_2 : gCurrentLevel] = 0;
 
         for (j = 0; j < 10; j++) {
             D_ctx_80177A10[j] = 0;
@@ -6367,7 +6368,12 @@ void Player_Update(Player* player) {
                             }
                             break;
                         case 4:
-                            if (Campaign_IsReverse() && gCurrentLevel == LEVEL_CORNERIA) {
+                            if (VenomMission_IsEscape()) {
+                                gVenomMissionPhase = VENOM_CLEAR;
+                                gCurrentLevel = LEVEL_VENOM_2;
+                                gLevelPhase = 0;
+                                gNextGameState = GSTATE_MAP;
+                            } else if (Campaign_IsReverse() && gCurrentLevel == LEVEL_CORNERIA) {
                                 gNextGameState = GSTATE_ENDING;
                                 D_ending_80196D00 = 0;
                                 AUDIO_SET_SPEC(SFXCHAN_0, AUDIOSPEC_27);
@@ -7300,7 +7306,6 @@ void Play_Update(void) {
     }
     if (Coop_Enabled()) gPlayerNum = 0;
 
-    VenomMission_UpdateEscape();
     Object_Update();
     PlayerShot_UpdateAll();
     BonusText_Update();

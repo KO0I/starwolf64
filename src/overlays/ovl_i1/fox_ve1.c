@@ -5,7 +5,6 @@
  */
 
 #include "campaign.h"
-#include "venom_mission.h"
 #include "global.h"
 #include "assets/ast_ve1_boss.h"
 
@@ -311,7 +310,6 @@ void Venom1_BossTrigger4_Update(Ve1BossTrigger4* this) {
 }
 
 void Venom1_Ve1TempleEntrance_Update(Ve1TempleEntrance* this) {
-    if (VenomMission_IsEscape()) return;
     switch (this->state) {
         case 0:
             if (gPlayer[0].pos.z < this->obj.pos.z) {
@@ -2549,15 +2547,6 @@ void Venom1_80198414(void) {
 }
 
 void Venom1_Ve1Golemech_Dying(Ve1Golemech* this) {
-    if (VenomMission_IsEscape()) {
-        this->obj.pos.z = gPlayer[0].pos.z;
-        if (this->timer_052 <= 0 && gPlayer[0].state == PLAYERSTATE_ACTIVE) {
-            Object_Kill(&this->obj, this->sfxSource);
-            gBossActive = gShowBossHealth = false;
-            AUDIO_PLAY_BGM(NA_BGM_STAGE_VE1);
-        }
-        return;
-    }
     this->obj.pos.z = gPlayer[0].pos.z;
     if ((this->timer_052 <= 0) && (gPlayer[0].state == PLAYERSTATE_ACTIVE)) {
         Venom1_80198414();

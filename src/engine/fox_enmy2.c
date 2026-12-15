@@ -2,6 +2,7 @@
 #include "aquas_encounters.h"
 #include "aquas_photo.h"
 #include "campaign.h"
+#include "reverse_fleet.h"
 #include "crew_roster.h"
 #include "assets/ast_arwing.h"
 #include "assets/ast_training.h"
@@ -4237,8 +4238,13 @@ void ActorEvent_Draw(ActorEvent* this) {
 
                 case EVID_SX_WARP_ENMY:
                     RCP_SetupDL(&gMasterDisp, SETUPDL_35);
-                    gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 0, 0, 0, 143);
-                    gDPSetEnvColor(gMasterDisp++, 0, 0, 0, 0);
+                    if (gFleetPaint == FLEET_CORNERIA) {
+                        gDPSetPrimColor(gMasterDisp++, 0, 0, 212, 218, 228, 143);
+                        gDPSetEnvColor(gMasterDisp++, 24, 88, 220, 0);
+                    } else {
+                        gDPSetPrimColor(gMasterDisp++, 0, 0, 0, 0, 0, 143);
+                        gDPSetEnvColor(gMasterDisp++, 0, 0, 0, 0);
+                    }
                     gSPDisplayList(gMasterDisp++, aWzSxEnemy1DL);
                     break;
 

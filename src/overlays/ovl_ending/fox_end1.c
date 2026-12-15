@@ -1,4 +1,6 @@
 #include "global.h"
+#include "campaign.h"
+#include "reverse_fleet.h"
 #include "medusa.h"
 #include "assets/ast_title.h"
 #include "assets/ast_ending_award_front.h"
@@ -1951,7 +1953,9 @@ void Ending_8018C21C(void) {
                     Matrix_RotateX(gGfxMatrix, gActors[i].obj.rot.x * M_DTOR, MTXF_APPLY);
                     Matrix_RotateZ(gGfxMatrix, gActors[i].obj.rot.z * M_DTOR, MTXF_APPLY);
                     Matrix_SetGfxMtx(&gMasterDisp);
+                    gFleetPaint = Campaign_IsReverse() ? FLEET_LEON : FLEET_NORMAL;
                     gSPDisplayList(gMasterDisp++, aBillShipDL);
+                    gFleetPaint = FLEET_NORMAL;
                     Matrix_Push(&gGfxMatrix);
                     RCP_SetupDL(&gMasterDisp, SETUPDL_49);
                     gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 64);

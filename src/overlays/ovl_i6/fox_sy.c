@@ -5,6 +5,7 @@
  */
 
 #include "global.h"
+#include "reverse_fleet.h"
 #include "assets/ast_sector_y.h"
 #include "fox_record.h"
 
@@ -3866,20 +3867,16 @@ s32 D_i6_801A6B40[6] = { 150, 150, 255 };
 bool SectorY_SyRobot_OverrideLimbDraw(s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3f* rot, void* thisx) {
     SyRobot* actor = (SyRobot*) thisx;
 
-    if (limbIndex == 4) {
-        if ((actor->iwork[18] % 2) == 0) {
-            gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, D_i6_801A6B28[actor->iwork[14]], D_i6_801A6B34[actor->iwork[14]],
-                            D_i6_801A6B40[actor->iwork[14]], 255);
-        } else {
-            gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 0, 255, 0, 255);
-        }
+    bool flashing = ((limbIndex == 4 ? actor->iwork[18] : actor->timer_0C6) % 2) != 0;
+    if (flashing && limbIndex == 4) {
+        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 0, 255, 0, 255);
+    } else if (flashing) {
+        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 64, 64, 255, 255);
+    } else if (gFleetPaint == FLEET_CORNERIA) {
+        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 255);
     } else {
-        if ((actor->timer_0C6 % 2) == 0) {
-            gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, D_i6_801A6B28[actor->iwork[14]], D_i6_801A6B34[actor->iwork[14]],
-                            D_i6_801A6B40[actor->iwork[14]], 255);
-        } else {
-            gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 64, 64, 255, 255);
-        }
+        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, D_i6_801A6B28[actor->iwork[14]], D_i6_801A6B34[actor->iwork[14]],
+                        D_i6_801A6B40[actor->iwork[14]], 255);
     }
 
     if (limbIndex == 3) {

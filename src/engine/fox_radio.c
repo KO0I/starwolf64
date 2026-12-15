@@ -24,9 +24,11 @@
 #include "assets/ast_great_fox.h"
 #include "assets/ast_area_6.h"
 #include "assets/ast_title.h"
+#include "port/audio/VoiceBlips.h"
 #include "assets/ast_zoness.h"
 #include "port/hooks/Events.h"
 #include "port/mods/PortEnhancements.h"
+#include "reverse_radio.inc"
 
 u16** gRadioMsgList;
 s32 gRadioMsgListIndex;
@@ -72,6 +74,13 @@ void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
     s32 priority;
     if (Campaign_IsReverse()) {
         if (gGameState == GSTATE_PLAY && gCurrentLevel == LEVEL_TITANIA) return;
+    }
+    // Resolve the script ID before crew-specific message decoding.
+    const char* reverseLine = NULL;
+    if (Campaign_IsReverse() && !gVersusMode && gGameState == GSTATE_PLAY &&
+        (character == RCID_BILL || gCurrentLevel == LEVEL_KATINA ||
+         gCurrentLevel == LEVEL_SECTOR_X || gCurrentLevel == LEVEL_SOLAR || VenomMission_IsEscape())) {
+        reverseLine = Reverse_RadioLine(Message_RawId(msg), character);
     }
     msg = SEGMENTED_TO_VIRTUAL(msg);
 
@@ -136,6 +145,10 @@ void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
         }
     }
 
+    if (reverseLine) {
+        msg = Reverse_EncodeRadio(reverseLine, priority);
+        voiceId = (character == RCID_BILL && VoiceBlips_IsActive()) ? 19451 : 0;
+    }
     gRadioMsg = msg;
     gRadioState = 100;
 
@@ -495,7 +508,7 @@ void func_radio_800BAAE8(void) {
     }
     u16* rival = VenomMission_RadioPortrait(gCurrentRadioPortrait);
     if (rival) radioPortraitTex = rival;
-    if (VenomMission_RadioName(gRadioMsgRadioId)) sRadioUseRedBox = false;
+    if (VenomMission_RadioName(gRadioMsgRadioId)) sRadioUseRedBox = gRadioMsgRadioId == RCID_BILL;
     if ((radioPortraitTex != NULL) && (gRadioPortraitScaleY != 0.0f)) {
         temp_fa0 = (2.0f * gRadioPortraitScaleY) + gRadioPortraitPosY;
         if ((gRadioPortraitPosY + 20.0f) <= temp_fa0) {

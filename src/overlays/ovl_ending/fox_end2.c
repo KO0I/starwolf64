@@ -1,4 +1,6 @@
 #include "global.h"
+#include "campaign.h"
+#include "reverse_fleet.h"
 #include "crew_roster.h"
 #include "finale.h"
 #include "assets/ast_arwing.h"
@@ -643,7 +645,9 @@ void Ending_8018FC60(u32 arg0, AssetInfo* asset) {
     }
 
     Matrix_SetGfxMtx(&gMasterDisp);
+    gFleetPaint = Campaign_IsReverse() ? FLEET_LEON : FLEET_NORMAL;
     gSPDisplayList(gMasterDisp++, aBillShipDL);
+    gFleetPaint = FLEET_NORMAL;
 
     RCP_SetupDL(&gMasterDisp, SETUPDL_67);
     Matrix_Translate(gGfxMatrix, 0.0f, 0.0f, -50.0f, MTXF_APPLY);

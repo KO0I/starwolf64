@@ -504,7 +504,7 @@ static bool Map_PathIsWarp(s32 path) {
 
 static bool Map_HasRouteChoice(void) {
     if (!Campaign_IsReverse()) return sPrevMissionStatus != MISSION_COMPLETE;
-    return (sPrevPlanetId != PLANET_NONE) && (Map_GetRouteCount(sPrevPlanetId) > 1);
+    return (sPrevPlanetId != PLANET_VENOM) && (sPrevPlanetId != PLANET_NONE) && (Map_GetRouteCount(sPrevPlanetId) > 1);
 }
 
 static s32 Map_NextRouteId(PlanetId planet, s32 previousPath) {
@@ -519,8 +519,12 @@ static s32 Map_NextRouteId(PlanetId planet, s32 previousPath) {
 
 static s32 Map_DefaultRouteId(PlanetId planet, MissionStatus status) {
     s32 first = Map_NextRouteId(planet, -1);
-    if (planet == PLANET_VENOM) {
-        return first;
+    if (planet == PLANET_VENOM && Campaign_IsReverse()) {
+        PlanetId destination = status == MISSION_ACCOMPLISHED ? PLANET_BOLSE : PLANET_AREA_6;
+        for (s32 i = 0; i < ARRAY_COUNT(sPaths); i++) {
+            if (sPaths[i].start == planet && sPaths[i].end == destination) return i;
+        }
+        return ARRAY_COUNT(sPaths);
     }
     if (status == MISSION_WARP) {
         for (s32 i = 0; i < ARRAY_COUNT(sPaths); i++) {

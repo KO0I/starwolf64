@@ -6,6 +6,9 @@
 #include "prevent_bss_reordering.h"
 #include "global.h"
 #include "aquas_photo.h"
+#include "campaign.h"
+#include "reverse_fleet.h"
+#include "venom_mission.h"
 #include "lock_on.h"
 #include "wolfen.h"
 #include "crew_roster.h"
@@ -1409,7 +1412,7 @@ void Boss_Draw(Boss* this, s32 arg1) {
                 // render:
                 sp3C = 1.0f;
                 if (this->obj.id != OBJ_BOSS_BO_BASE) {
-                    if (this->obj.id != OBJ_BOSS_KA_SAUCERER) {
+                    if (this->obj.id != OBJ_BOSS_KA_SAUCERER && gFleetPaint != FLEET_CORNERIA) {
                         Display_SetSecondLight(&this->obj.pos);
                     }
                     if (this->info.drawType != 2) {
@@ -1570,7 +1573,10 @@ void ActorAllRange_DrawShadow(ActorAllRange* this) {
         Matrix_SetGfxMtx(&gMasterDisp);
         gSPDisplayList(gMasterDisp++, aArwingShadowDL);
     } else if (gCurrentLevel == LEVEL_KATINA) {
-        if ((this->animFrame == 1) || (this->animFrame == 2)) {
+        bool reverse = !gVersusMode && Campaign_IsReverse();
+        if (reverse && this->aiType == AI360_BILL) {
+            gSPDisplayList(gMasterDisp++, aStarWolfShadowDL);
+        } else if (((this->animFrame == 1) || (this->animFrame == 2)) != reverse) {
             gSPDisplayList(gMasterDisp++, aKaCornerianFighterShadowDL);
         } else {
             gSPDisplayList(gMasterDisp++, aKaEnemyShadowDL);
@@ -1746,7 +1752,7 @@ void Scenery360_Draw(Scenery360* this) {
         if (fabsf(dest.y) < (fabsf(dest.z * xyObjDistBoundMod) + xyOffsetBounds)) {
             if (fabsf(dest.x) < (fabsf(dest.z * xyObjDistBoundMod) + xyOffsetBounds) * 2.6f) {
                 // render:
-                Display_SetSecondLight(&this->obj.pos);
+                if (gFleetPaint != FLEET_CORNERIA) Display_SetSecondLight(&this->obj.pos);
                 if (this->obj.id == OBJ_SCENERY_AND_PASSAGE) {
                     Matrix_RotateY(gGfxMatrix, this->obj.rot.y * M_DTOR, MTXF_APPLY);
                     Matrix_RotateX(gGfxMatrix, this->obj.rot.x * M_DTOR, MTXF_APPLY);
@@ -1872,7 +1878,24 @@ bool func_edisplay_8005F9DC(Vec3f* arg0) {
     return false;
 }
 
+#include "reverse_fleet.inc"
+
+// Use the stage's light direction but keep yellow or red ambient light from
+// suppressing the blue trim. Restore the stage light before the next object.
+static void Reverse_SetPaint(FleetPaint paint) {
+    bool previous = gFleetPaint == FLEET_CORNERIA || gFleetPaint == FLEET_TRIPOD;
+    gFleetPaint = paint;
+    if (paint == FLEET_CORNERIA || paint == FLEET_TRIPOD) {
+        Lights_SetOneLight(&gMasterDisp, gLight1x, gReflectY * gLight1y, gLight1z, 143, 144, 150, 106, 106, 110);
+    } else if (previous) {
+        Lights_SetOneLight(&gMasterDisp, gLight1x, gReflectY * gLight1y, gLight1z, gLight1R, gLight1G, gLight1B,
+                           gAmbientR, gAmbientG, gAmbientB);
+    }
+}
+
 void Object_DrawAll(s32 cullDirection) {
+    bool reverseFleet = !gVersusMode && Campaign_IsReverse();
+
     Vec3f spAC;
     s32 i;
     s32 pad[5]; // probably separate iterators for each loop
@@ -1902,7 +1925,9 @@ void Object_DrawAll(s32 cullDirection) {
                     scenery360->obj.rot.y = scenery360->unk_54 + gBosses->obj.rot.y;
                 }
                 Matrix_Push(&gGfxMatrix);
+                Reverse_SetPaint(reverseFleet ? Reverse_SceneryPaint(scenery360->obj.id) : FLEET_NORMAL);
                 Scenery360_Draw(scenery360);
+                Reverse_SetPaint(FLEET_NORMAL);
                 Matrix_Pop(&gGfxMatrix);
             }
 
@@ -1918,7 +1943,9 @@ void Object_DrawAll(s32 cullDirection) {
                     Display_SetSecondLight(&scenery->obj.pos);
                 }
                 Matrix_Push(&gGfxMatrix);
+                Reverse_SetPaint(reverseFleet ? Reverse_SceneryPaint(scenery->obj.id) : FLEET_NORMAL);
                 Scenery_Draw(scenery, cullDirection);
+                Reverse_SetPaint(FLEET_NORMAL);
                 Matrix_Pop(&gGfxMatrix);
                 Object_UpdateSfxSource(scenery->sfxSource);
 
@@ -1940,7 +1967,9 @@ void Object_DrawAll(s32 cullDirection) {
 
             Object_SetCullDirection(cullDirection);
             Matrix_Push(&gGfxMatrix);
+            Reverse_SetPaint(reverseFleet ? Reverse_BossPaint(boss) : FLEET_NORMAL);
             Boss_Draw(boss, cullDirection);
+            Reverse_SetPaint(FLEET_NORMAL);
             Matrix_Pop(&gGfxMatrix);
             if (boss->drawShadow && (D_edisplay_801615D0.y > 0.0f)) {
                 Matrix_Push(&gGfxMatrix);
@@ -2005,7 +2034,9 @@ void Object_DrawAll(s32 cullDirection) {
                     }
 
                     Object_SetCullDirection(cullDirection);
+                    Reverse_SetPaint(reverseFleet ? Reverse_ActorPaint(actor) : FLEET_NORMAL);
                     Actor_DrawOnRails(actor);
+                    Reverse_SetPaint(FLEET_NORMAL);
                     Matrix_Pop(&gGfxMatrix);
 
                     if (actor->drawShadow) {
@@ -2017,7 +2048,9 @@ void Object_DrawAll(s32 cullDirection) {
 
                 case LEVELMODE_ALL_RANGE:
                     Matrix_Push(&gGfxMatrix);
+                    Reverse_SetPaint(reverseFleet ? Reverse_ActorPaint(actor) : FLEET_NORMAL);
                     Actor_DrawAllRange(actor);
+                    Reverse_SetPaint(FLEET_NORMAL);
                     Matrix_Pop(&gGfxMatrix);
                     if (actor->drawShadow && sDrewActor &&
                         ((sViewPos.z > -4000.0f) || (gCurrentLevel != LEVEL_KATINA))) {
@@ -2101,7 +2134,9 @@ void Effect_DrawAll(s32 arg0) {
                 gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 64, 64, 255, 255);
             }
             Matrix_Push(&gGfxMatrix);
+            Reverse_SetPaint(!gVersusMode && Campaign_IsReverse() ? Reverse_BossPaint(boss) : FLEET_NORMAL);
             Boss_Draw(boss, arg0);
+            Reverse_SetPaint(FLEET_NORMAL);
             Matrix_Pop(&gGfxMatrix);
 
             FrameInterpolation_RecordCloseChild();

@@ -551,7 +551,6 @@ void func_enmy_80062568(void) {
 }
 
 void Object_LoadLevelObjects(void) {
-    if (VenomMission_IsEscape()) { VenomMission_LoadObjects(); return; }
     ObjectInit* objInit;
     f32 xMax;
     f32 xMin;

@@ -1333,7 +1333,8 @@ void ActorAllRange_Update(ActorAllRange* this) {
     }
 
     if ((this->lockOnTimers[TEAM_ID_FOX] != 0) && (!ActorAllRange_UsesAdvancedRivalAI()) && (this->aiType < AI360_ENEMY) &&
-        (this->lockOnTimers[TEAM_ID_FOX] < 5) && ((gGameFrameCount % 32) == 0)) {
+        (this->lockOnTimers[TEAM_ID_FOX] < 5) &&
+        ((gGameFrameCount % (VenomMission_IsArena() && this->aiType >= AI360_WOLF ? 96 : 32)) == 0)) {
         this->iwork[16] = STATE360_10;
     }
 
@@ -1655,6 +1656,11 @@ void ActorAllRange_Update(ActorAllRange* this) {
                     this->fwork[5] = gBosses[0].obj.pos.y + 400.0f;
                     this->fwork[6] = gBosses[0].obj.pos.z;
                     this->fwork[1] = 40.0f;
+                }
+                if (VenomMission_IsArena() && this->aiType >= AI360_WOLF && this->aiType <= AI360_ANDREW) {
+                    spF0 = 0.35f;
+                    sp10F = 15;
+                    this->fwork[3] = 1.0f;
                 }
                 if ((this->aiIndex > -1) && (this->aiIndex != AI360_GREAT_FOX) && (gActors[0].state != STATE360_6)) {
                     if (spE8 < spF8) {

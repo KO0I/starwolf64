@@ -8,6 +8,7 @@
 #include "global.h"
 #include "finale.h"
 #include "venom_mission.h"
+#include "reverse_fleet.h"
 #include "reverse_titania.h"
 #include "assets/vitzy_fighter.h"
 #include "medusa.h"
@@ -1281,7 +1282,7 @@ void Cutscene_CoComplete2(Player* player, bool finale) {
                     player->state = PLAYERSTATE_NEXT;
                     player->csTimer = 0;
                     gFadeoutType = 4;
-                    gLeveLClearStatus[gCurrentLevel] = Play_CheckMedalStatus(150) + 1;
+                    gLeveLClearStatus[VenomMission_IsEscape() ? LEVEL_VENOM_2 : gCurrentLevel] = Play_CheckMedalStatus(150) + 1;
                 }
             }
             break;
@@ -2833,7 +2834,11 @@ void ActorCutscene_Draw(ActorCutscene* this) {
             animFrameData = Animation_GetFrameData(D_demo_800CA1F4[this->iwork[4]], this->iwork[5], sp144);
             Math_SmoothStepToVec3fArray(sp144, this->vwork, 1, animFrameData, this->fwork[2], 100.0f, .0f);
             RCP_SetupDL_30(gFogRed, gFogGreen, gFogBlue, gFogAlpha, gFogNear, gFogFar);
-            gDPSetPrimColor(gMasterDisp++, 0, 0, 150, 255, 150, 255);
+            if (gFleetPaint == FLEET_CORNERIA) {
+                gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
+            } else {
+                gDPSetPrimColor(gMasterDisp++, 0, 0, 150, 255, 150, 255);
+            }
             Animation_DrawSkeleton(1, D_SY_602D140, this->vwork, 0, 0, this, &gIdentityMatrix);
 
             if (this->fwork[0] != 0.0f) {

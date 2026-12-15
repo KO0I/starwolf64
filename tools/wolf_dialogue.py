@@ -150,7 +150,7 @@ def verify_dialogue(builder, patched):
             raise ValueError(f'Browser dialogue segment mismatch in {stem}')
 
 
-def voice_filter(table_offset, message_ids):
+def voice_filter(table_offset, message_ids, continuation=None):
     """Map edited voice IDs to zero using deltas, consecutive runs and absolute IDs."""
     from itertools import groupby
     entries = []
@@ -164,6 +164,8 @@ def voice_filter(table_offset, message_ids):
         elif delta < 0xE00:
             entries.append(bytes((0xF0 + (delta >> 8), delta & 0xFF)))
         else:
+            if continuation is not None:
+                raise ValueError('Split voice table requires relative message IDs')
             entries.append(b'\xff' + struct.pack('>H', message_id))
         previous = message_id
     table = bytearray()
@@ -217,6 +219,15 @@ def voice_filter(table_offset, message_ids):
         0x1000FFDD,  # beq zero, zero, loop
         0x01495021,  # delay: addu t2, t2, t1
     )
+    if continuation is not None:
+        # The installed IDs all fit delta encodings. Use the absolute-ID
+        # opcode (FF) to resume reading from the prologue's spare bytes.
+        address = RADIO_BASE + continuation
+        words = words[:12] + (
+            0x3C080000 | ((address + 0x8000) >> 16),  # lui t0, address high
+            0x1000FFF5,  # branch back to loop at word 3
+            0x25080000 | (address & 0xFFFF),  # delay: addiu t0, address low
+        ) + words[15:]
     return struct.pack('>39I', *words), bytes(table)
 
 
@@ -293,11 +304,6 @@ def mute_changed_dialogue(builder):
     radio = builder.segments['ast_radio']
     payload_size = (len(encode('\n'.join(LINES))) * 2 + 3) & ~3
     code, table = voice_filter(payload_size, ids)
-    # The terminator may reuse the following blank glyph's existing zero byte.
-    if payload_size + len(table) - 1 > UNUSED_GLYPH_BYTES or any(radio[payload_size:payload_size + len(table)]):
-        raise ValueError('Voice filter table exceeds the unused control-glyph space')
-    radio[payload_size:payload_size + len(table)] = table
-    builder.dialogue_voice_table = (payload_size, table)
     # The rewritten prologue ends earlier than its allocation. Put executable
     # code and HUD labels after its terminator, before the next message.
     prologue = builder.identity_offsets[1]
@@ -306,6 +312,19 @@ def mute_changed_dialogue(builder):
     label_offset = code_offset + len(code)
     labels = b'WOLF\0PANTHER\0'
     limit = min(offset for offset in builder.identity_offsets.values() if offset > prologue)
+    available = UNUSED_GLYPH_BYTES - payload_size
+    if len(table) > available:
+        code, table = voice_filter(payload_size, ids, label_offset + len(labels))
+        # Never split a two-byte delta. FF replaces the first spilled entry.
+        split = 0
+        while split + (2 if 0xF0 <= table[split] < 0xFE else 1) < available:
+            split += 2 if 0xF0 <= table[split] < 0xFE else 1
+        labels += table[split:]
+        table = table[:split] + b'\xff'
+    if any(radio[payload_size:payload_size + len(table)]):
+        raise ValueError('Voice filter table overlaps existing glyph data')
+    radio[payload_size:payload_size + len(table)] = table
+    builder.dialogue_voice_table = (payload_size, table)
     if label_offset + len(labels) > limit:
         raise ValueError('Dialogue code and labels exceed the retired prologue tail')
     radio[code_offset:label_offset] = code
@@ -393,7 +412,7 @@ PILOT_IDENTITIES = {
     "Fox McCloud": "Wolf O'Donnell", "Wolf O'Donnell": "Fox McCloud",
     "Falco Lombardi": "Panther Caroso", "Slippy Toad": "Kami",
     "Peppy Hare": "Krystal", "Fox": "Wolf", "Wolf": "Fox",
-    "Falco": "Panther", "Slippy": "Kami", "Peppy": "Krystal",
+    "Falco": "Panther", "Slippy": "Kami", "Slip": "Kam", "Peppy": "Krystal",
     "Leon": "Falco", "Pigma": "Peppy", "Andrew": "Slippy",
 }
 RIVAL_LINES = {
@@ -430,6 +449,14 @@ def replace_identity(builder):
         changed = re.sub(r'\b(Arwing|Wolfen)(s?)\b',
                          lambda match: {'Arwing': 'Wolfen', 'Wolfen': 'Arwing'}[match[1]] + match[2], text)
         changed = replace_pilot_names(changed)
+        changed = changed.replace("Blue-Marine", "Yellow Submarine")
+        # Keep these longer names inside the cartridge's fixed message slots.
+        if message_id == 1390:
+            changed = changed.replace("Deploy the", "Deploy")
+        elif message_id == 15050:
+            changed = changed.replace("How's the\nYellow Submarine,", "Yellow Submarine\nOK,")
+        elif message_id == 15253:
+            changed = changed.replace("came through.", "saved us!")
         changed = re.sub(r'\bGreat\s+Wolf\b', MEDUSA_NAME, changed)
         changed = re.sub(r"\b(?:Andross'|Andross\b|(?:General\s+)?Pepper\b)",
                          lambda match: {"Andross": "Pigma", "Andross'": "Pigma's"}.get(match[0], "Andross"), changed)

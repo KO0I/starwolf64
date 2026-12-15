@@ -1,21 +1,55 @@
 #include "src/engine/fox_venom_mission.c"
+#include "src/engine/reverse_radio.inc"
 #include <assert.h>
 
+bool gVersusMode;
+LevelId gCurrentLevel;
+s32 gLevelPhase;
+f32 gPathProgress;
+Player* gPlayer;
+static bool reverse;
+static int loaded;
+
+bool Campaign_IsReverse(void) { return reverse; }
+void Object_Load(ObjectInit* obj, f32 right, f32 left, f32 top, f32 bottom) {
+    assert(obj->id == OBJ_SCENERY_CO_BUILDING_1);
+    loaded++;
+}
+
 int main(void) {
+    Player player = {0};
+    gPlayer = &player;
+    gCurrentLevel = LEVEL_CORNERIA;
+    gLevelPhase = VENOM_ESCAPE_LEVEL_PHASE;
+    assert(!VenomMission_IsEscape());
+    reverse = true;
+    assert(VenomMission_IsEscape());
     ObjectInit source[] = {
-        {.zPos1=0, .id=127}, {.zPos1=800, .id=328},
-        {.zPos1=6000, .id=1001, .xPos=20, .rot.y=90},
-        {.zPos1=6000, .id=1002, .xPos=-20, .rot.y=270},
-        {.zPos1=20000, .id=319}, {.zPos1=21000, .id=128, .rot.y=90},
-        {.id=OBJ_INVALID}
+        {.zPos1 = 100, .id = 1050},
+        {.zPos1 = 41000, .zPos2 = -200, .id = OBJ_SCENERY_CO_BUILDING_1},
+        {.zPos1 = 42500, .id = 1045},
+        {.id = OBJ_INVALID},
     };
-    ObjectInit* out = VenomMission_BuildCourse(source);
-    assert(gVenomEscapeObjectCount == 4 && out[4].id == OBJ_INVALID);
-    assert(out[0].id == 319 && CourseDistance(out) == 3000);
-    assert(out[1].id == 1001 && out[2].id == 1002);
-    assert(out[1].xPos == -20 && out[1].rot.y == 270 && CourseDistance(out+1) == 14000);
-    assert(sCourseBranch[1] == 1 && sCourseBranch[2] == -1);
-    assert(out[3].id == 127 && sTempleExit == 20000);
-    assert(source[2].xPos == 20 && source[2].rot.y == 90);
+    assert(VenomMission_PrimeCity(source, 42500) == 2 && loaded == 1);
+    gPathProgress = 175267;
+    player.xPath = 1800;
+    assert(!VenomMission_Sunset());
+    gPathProgress++;
+    assert(VenomMission_Sunset());
+    player.xPath = 0;
+    assert(!VenomMission_Sunset());
+    assert(!strcmp(VenomMission_RadioName(RCID_BOSS_CORNERIA), "RUCKER"));
+    assert(!strcmp(VenomMission_RadioName(RCID_BOSS_CORNERIA2), "PEPPER"));
+    assert(!strcmp(VenomMission_RadioName(RCID_BILL), "LEON"));
+    assert(Reverse_EncodeRadio(Reverse_RadioLine(18050, RCID_BILL), 2)[0] == MSGCHAR_PRI2);
+    gLevelPhase = 1;
+    assert(!VenomMission_IsEscape());
+    assert(!VenomMission_RadioName(RCID_BOSS_CORNERIA));
+    gCurrentLevel = LEVEL_VENOM_2;
+    gLevelPhase = 0;
+    assert(VenomMission_IsArena() && !VenomMission_IsEscape());
+    assert(!strcmp(VenomMission_RadioName(RCID_LEON), "FALCO"));
+    gVersusMode = true;
+    assert(!VenomMission_IsArena() && !VenomMission_RadioName(RCID_BILL));
     return 0;
 }

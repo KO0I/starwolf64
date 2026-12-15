@@ -15,8 +15,7 @@ typedef enum {
 } VenomMissionPhase;
 
 extern VenomMissionPhase gVenomMissionPhase;
-extern f32 gVenomEscapeLength;
-extern s32 gVenomEscapeObjectCount;
+#define VENOM_RIVAL_HEALTH 70
 
 bool VenomMission_IsArena(void);
 bool VenomMission_IsEscape(void);
@@ -30,9 +29,7 @@ void VenomMission_RouteRadio(u16** message, RadioCharacterId character, s32* voi
 const char* VenomMission_RadioName(s32 character);
 u16* VenomMission_RadioPortrait(s32 character);
 void VenomMission_DrawHUD(void);
-ObjectInit* VenomMission_EscapeObjects(void);
-void VenomMission_LoadObjects(void);
+bool VenomMission_Sunset(void);
 void VenomMission_InitEscape(Player* player);
-void VenomMission_UpdateEscape(void);
 
 #endif
