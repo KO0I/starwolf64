@@ -1820,6 +1820,13 @@ void ActorEvent_SpawnEffect394(f32 xPos, f32 yPos, f32 zPos, f32 scale1) {
     }
 }
 
+static void ActorEvent_SetLaserColor(ActorEvent* actor, Effect* laser) {
+    if (laser && (actor->eventType == EVID_GRANGA_FIGHTER_1 || actor->eventType == EVID_GRANGA_FIGHTER_2) &&
+        !gVersusMode && Campaign_IsReverse()) {
+        laser->unk_74 = (Gfx*) D_101AED0;
+    }
+}
+
 void ActorEvent_8006F254(ActorEvent* this) {
     Vec3f sp54;
     Vec3f sp48;
@@ -1835,9 +1842,11 @@ void ActorEvent_8006F254(ActorEvent* this) {
     sp54.z = gEnemyShotSpeed;
 
     Matrix_MultVec3fNoTranslate(gCalcMatrix, &sp54, &sp48);
-    func_effect_8007F04C(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x + sp48.x, this->obj.pos.y + sp48.y,
-                         this->obj.pos.z + sp48.z, this->obj.rot.x, this->obj.rot.y, this->obj.rot.z, this->vwork[29].x,
-                         this->vwork[29].y, this->vwork[29].z + this->rot_0F4.z, sp48.x, sp48.y, sp48.z, 1.0f);
+    ActorEvent_SetLaserColor(
+        this, func_effect_8007F04C(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x + sp48.x, this->obj.pos.y + sp48.y,
+                                   this->obj.pos.z + sp48.z, this->obj.rot.x, this->obj.rot.y, this->obj.rot.z,
+                                   this->vwork[29].x, this->vwork[29].y, this->vwork[29].z + this->rot_0F4.z, sp48.x,
+                                   sp48.y, sp48.z, 1.0f));
 }
 
 void ActorEvent_ProcessActions(ActorEvent* this) {
@@ -1865,8 +1874,9 @@ void ActorEvent_ProcessActions(ActorEvent* this) {
 
             case EVACT_2: // shoot at player
                 if (this->obj.pos.z < (gPlayer[0].trueZpos - 600.0f)) {
-                    Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x, this->obj.pos.y, this->obj.pos.z,
-                                      gEnemyShotSpeed);
+                    ActorEvent_SetLaserColor(this,
+                                             Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x,
+                                                               this->obj.pos.y, this->obj.pos.z, gEnemyShotSpeed));
                 }
                 this->work_048 = EVACT_NONE;
                 break;
@@ -1934,8 +1944,8 @@ void ActorEvent_ProcessActions(ActorEvent* this) {
                 sp6C.y = gPlayer[0].pos.y;
                 gPlayer[0].pos.x += RAND_FLOAT_CENTERED(300.0f);
                 gPlayer[0].pos.y += RAND_FLOAT_CENTERED(300.0f);
-                Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x, this->obj.pos.y, this->obj.pos.z,
-                                  gEnemyShotSpeed);
+                ActorEvent_SetLaserColor(this, Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x,
+                                                                 this->obj.pos.y, this->obj.pos.z, gEnemyShotSpeed));
                 gPlayer[0].pos.x = sp6C.x;
                 gPlayer[0].pos.y = sp6C.y;
                 this->work_048 = EVACT_NONE;
@@ -1988,17 +1998,20 @@ void ActorEvent_ProcessActions(ActorEvent* this) {
                 break;
 
             case EVACT_16:
-                Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x + 190.0f, this->obj.pos.y + 90.0f,
-                                  this->obj.pos.z + 220.0f, gEnemyShotSpeed);
-                Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x - 190.0f, this->obj.pos.y + 90.0f,
-                                  this->obj.pos.z + 220.0f, gEnemyShotSpeed);
+                ActorEvent_SetLaserColor(this, Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x + 190.0f,
+                                                                 this->obj.pos.y + 90.0f, this->obj.pos.z + 220.0f,
+                                                                 gEnemyShotSpeed));
+                ActorEvent_SetLaserColor(this, Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x - 190.0f,
+                                                                 this->obj.pos.y + 90.0f, this->obj.pos.z + 220.0f,
+                                                                 gEnemyShotSpeed));
                 this->work_048 = EVACT_NONE;
                 break;
 
             case EVACT_17:
                 if (this->obj.pos.z < (gPlayer[0].cam.eye.z - 600.0f)) {
-                    func_effect_8007F20C(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x, this->obj.pos.y, this->obj.pos.z,
-                                         gEnemyShotSpeed);
+                    ActorEvent_SetLaserColor(this,
+                                             func_effect_8007F20C(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x,
+                                                                  this->obj.pos.y, this->obj.pos.z, gEnemyShotSpeed));
                 }
                 this->work_048 = EVACT_NONE;
                 break;

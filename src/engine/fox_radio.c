@@ -78,7 +78,7 @@ void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
     // Resolve the script ID before crew-specific message decoding.
     const char* reverseLine = NULL;
     if (Campaign_IsReverse() && !gVersusMode && gGameState == GSTATE_PLAY &&
-        (character == RCID_BILL || gCurrentLevel == LEVEL_KATINA ||
+        (character == RCID_BILL || gCurrentLevel == LEVEL_METEO || gCurrentLevel == LEVEL_KATINA ||
          gCurrentLevel == LEVEL_SECTOR_X || gCurrentLevel == LEVEL_SOLAR || VenomMission_IsEscape())) {
         reverseLine = Reverse_RadioLine(Message_RawId(msg), character);
     }

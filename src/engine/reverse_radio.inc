@@ -34,6 +34,25 @@ static const char* Reverse_RadioLine(s32 id, RadioCharacterId speaker) {
         }
     }
     if (id == 5312) return "Leon! You made it.";
+    if (gCurrentLevel == LEVEL_METEO && gBossActive) {
+        switch (id) {
+            case 3300: return "Wolf! Corneria gave me\ncommand of the Crusher.";
+            case 2225: return "(Gasp) Andrew?! You\ncrossed our picket line?";
+            case 3310: return "Pepper pays on time.";
+            case 3315: return "(Gasp) That scab!\nHit the open shield!";
+            case 17160: return "Two down! Keep firing!";
+            case 3371: return "Stop wrecking my ship!";
+            case 3320: return "I can still crush you!";
+            case 3321: return "Come closer, Wolf.";
+            case 3322: return "You wanted a raise?\nLook up!";
+            case 3330: return "Uncle said I had to\nearn my stripes.";
+            case 3340: return "You ungrateful\nnepo-baby!";
+            case 3345: return "I earned this command!";
+            case 3350: return "Gunners, open fire!";
+            case 3370: return "Uncle! Pick up! Please!";
+            case 3360: return "You sold us out, scab!";
+        }
+    }
     if (gCurrentLevel == LEVEL_KATINA) {
         switch (id) {
             case 18006: return "Leon! Take the left flank.";
@@ -79,6 +98,10 @@ static u16* Reverse_EncodeRadio(const char* text, s32 priority) {
         if (ch >= 'A' && ch <= 'Z') glyph = MSGCHAR_A + ch - 'A';
         else if (ch >= 'a' && ch <= 'z') glyph = MSGCHAR_a + ch - 'a';
         else if (ch == '\n') glyph = MSGCHAR_NWL;
+        else if (ch == '(') glyph = MSGCHAR_LPR;
+        else if (ch == ')') glyph = MSGCHAR_RPR;
+        else if (ch == '?') glyph = MSGCHAR_QST;
+        else if (ch == '-') glyph = MSGCHAR_DSH;
         else if (ch == '!') glyph = MSGCHAR_EXM;
         else if (ch == '.') glyph = MSGCHAR_PRD;
         else if (ch == ',') glyph = MSGCHAR_CMA;

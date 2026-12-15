@@ -14,12 +14,13 @@ using namespace std::literals;
 
 const char* FighterReplacement(std::string_view name) {
     const auto model = name.substr(name.rfind('/') + 1);
-    if (model == "aVenomFighter1DL" || model == "aGrangaFighter1DL" || model == "aKaEnemyDL" ||
+    if (model == "aVenomFighter1DL" || model == "aKaEnemyDL" ||
         model == "aKaEnemyLowPolyDL" || model == "D_BO_6008770")
         return "ast_katina/aKaCornerianFighterDL";
-    if (model == "aVenomFighter2DL" || model == "aGrangaFighter2DL" || model == "D_FO_6006BE0")
+    if (model == "aVenomFighter2DL" || model == "D_FO_6006BE0")
         return "ast_corneria/aCoCornerianFighterDL";
-    if (model == "aVenomFighter3DL" || model == "aSxBorzoiFighterDL" || model == "aSzInvaderIIIDL")
+    if (model == "aGrangaFighter1DL" || model == "aGrangaFighter2DL" ||
+        model == "aVenomFighter3DL" || model == "aSxBorzoiFighterDL" || model == "aSzInvaderIIIDL")
         return "ast_allies/aBillShipDL";
     if (model == "aKaCornerianFighterDL" || model == "aCoCornerianFighterDL")
         return "ast_katina/aKaEnemyDL";
@@ -68,6 +69,7 @@ bool BlueTrim(std::string_view path) {
         "D_ENMY_PLANET_4001298", "D_ENMY_PLANET_40066E8", // Spy Eye, tank, Firebird
         "aCommanderTex4", "D_ENMY_SPACE_4002E50", "D_ENMY_SPACE_4002C50", // Attackers and Gamma
         "D_CO_60091C8", "D_CO_600E3D8", "D_CO_6021188", // Carrier, Granga, ground units and radar
+        "D_ME_6004738", "D_ME_6006738", "D_ME_6004F38", // Crusher armor
         "D_ME_6009C28", "D_ME_6006F38", "D_ME_601A080", // Meteo robots and emplacements
         "D_SX_6023C30", "D_SX_6009548", // Canine, Spy Eye and Spyborg
         "D_SY_600DAC0", "D_SY_60073E0", "D_SY_6014040", // Sector Y ships and robots

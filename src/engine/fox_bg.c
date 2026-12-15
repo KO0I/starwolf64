@@ -1,4 +1,5 @@
 #include "global.h"
+#include "campaign.h"
 #include "bolse_station.h"
 #include "venom_mission.h"
 #include "reverse_fleet.h"
@@ -959,21 +960,20 @@ void Background_DrawBackdrop(void) {
                             }
                             break;
 
-                        case LEVEL_METEO:
-                            if ((gPlayer[0].state == PLAYERSTATE_LEVEL_COMPLETE) && (gCsFrameCount > 260)) {
-                                Matrix_Translate(gGfxMatrix, bgXpos - 120.0f, -(bgYpos - 120.0f) - 30.0f, -290.0f,
-                                                 MTXF_APPLY);
-                                Matrix_Scale(gGfxMatrix, 0.5f, 0.5f, 1.0f, MTXF_APPLY);
+                        case LEVEL_METEO: {
+                            bool ending = gPlayer[0].state == PLAYERSTATE_LEVEL_COMPLETE && gCsFrameCount > 260;
+                            if (ending || gPathProgress > 185668.0f) {
+                                bool corneria = !gVersusMode && Campaign_IsReverse();
+                                f32 scale = ending ? 0.5f : 0.4f;
+                                if (corneria) scale *= 10.0f; // Corneria spans 40 units, Katina spans 400.
+                                Matrix_Translate(gGfxMatrix, bgXpos - 120.0f, 120.0f - bgYpos - (ending ? 30.0f : 130.0f),
+                                                 -290.0f, MTXF_APPLY);
+                                Matrix_Scale(gGfxMatrix, scale, scale, 1.0f, MTXF_APPLY);
                                 Matrix_SetGfxMtx(&gMasterDisp);
-                                gSPDisplayList(gMasterDisp++, D_ME_600DDF0);
-                            } else if (gPathProgress > 185668.0f) {
-                                Matrix_Translate(gGfxMatrix, bgXpos - 120.0f, -(bgYpos - 120.0f) - 130.0f, -290.0f,
-                                                 MTXF_APPLY);
-                                Matrix_Scale(gGfxMatrix, 0.4f, 0.4f, 1.0f, MTXF_APPLY);
-                                Matrix_SetGfxMtx(&gMasterDisp);
-                                gSPDisplayList(gMasterDisp++, D_ME_600DDF0);
+                                gSPDisplayList(gMasterDisp++, corneria ? aMeCorneriaBgDL : D_ME_600DDF0);
                             }
                             break;
+                        }
 
                         case LEVEL_SECTOR_X:
                             if (gSceneSetup == 0) {

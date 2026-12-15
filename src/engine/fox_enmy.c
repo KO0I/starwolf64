@@ -1,4 +1,5 @@
 #include "global.h"
+#include "campaign.h"
 #include "aquas_encounters.h"
 #include "venom_mission.h"
 #include "bolse_station.h"
@@ -1670,9 +1671,12 @@ void ActorMissileSeek_Update(Actor* this) {
         if (this->timer_0BE == 0) {
             this->timer_0BE = 30;
             Math_Vec3fFromAngles(&sp98, this->obj.rot.x, this->obj.rot.y, 120.0f);
-            func_effect_8007F04C(OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x + sp98.x, this->obj.pos.y + sp98.y,
-                                 this->obj.pos.z + sp98.z, this->obj.rot.x, this->obj.rot.y, this->obj.rot.z, 0.0f,
-                                 0.0f, 0.0f, sp98.x, sp98.y, sp98.z, 1.0f);
+            Effect* laser = func_effect_8007F04C(
+                OBJ_EFFECT_ENEMY_LASER_1, this->obj.pos.x + sp98.x, this->obj.pos.y + sp98.y, this->obj.pos.z + sp98.z,
+                this->obj.rot.x, this->obj.rot.y, this->obj.rot.z, 0.0f, 0.0f, 0.0f, sp98.x, sp98.y, sp98.z, 1.0f);
+            if (laser && gCurrentLevel != LEVEL_AREA_6 && !gVersusMode && Campaign_IsReverse()) {
+                laser->unk_74 = (Gfx*) D_101AED0;
+            }
         }
         var_fv0 = 330.0f;
         if (sp84 < 0.0f) {

@@ -118,6 +118,7 @@ static s32 VenomMission_EnemyPilot(s32 character) {
 }
 
 const char* VenomMission_RadioName(s32 character) {
+    if (!gVersusMode && Campaign_IsReverse() && character == RCID_BOSS_METEO) return "ANDREW";
     if (!gVersusMode && Campaign_IsReverse() && character == RCID_BILL) return "LEON";
     if (VenomMission_IsEscape() && character == RCID_BOSS_CORNERIA) return "RUCKER";
     if (VenomMission_IsEscape() && character == RCID_BOSS_CORNERIA2) return "PEPPER";
@@ -128,6 +129,9 @@ const char* VenomMission_RadioName(s32 character) {
 
 u16* VenomMission_RadioPortrait(s32 character) {
     s32 id = character & ~1;
+    if (!gVersusMode && Campaign_IsReverse() && id == RCID_BOSS_METEO) {
+        return ResourceGetDataByName(character & 1 ? "roster/andrew/v0/portrait-open" : "roster/andrew/v0/portrait");
+    }
     if (!gVersusMode && Campaign_IsReverse() && id == RCID_BILL) {
         return ResourceGetDataByName(character & 1 ? "roster/leon/v0/portrait-open" : "roster/leon/v0/portrait");
     }

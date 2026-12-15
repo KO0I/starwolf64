@@ -450,6 +450,7 @@ def replace_identity(builder):
                          lambda match: {'Arwing': 'Wolfen', 'Wolfen': 'Arwing'}[match[1]] + match[2], text)
         changed = replace_pilot_names(changed)
         changed = changed.replace("Blue-Marine", "Yellow Submarine")
+        changed = changed.replace("All aircraft", "All spacecraft")
         # Keep these longer names inside the cartridge's fixed message slots.
         if message_id == 1390:
             changed = changed.replace("Deploy the", "Deploy")
