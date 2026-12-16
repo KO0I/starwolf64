@@ -1,5 +1,7 @@
 #include "global.h"
 #include "aquas_encounters.h"
+#include "campaign.h"
+#include "reverse_fleet.h"
 #include "crew_roster.h"
 #include "assets/ast_arwing.h"
 #include "assets/ast_training.h"
@@ -3029,6 +3031,9 @@ void ActorEvent_80072474(ActorEvent* this) {
 
 Vec3f D_800D1290 = { 0.0f, 837.00006f, 0.0f }; // could be in-function
 
+const ALIGN_ASSET(2) char gStarFoxGreenLaserDL[] = "__OTR__venom_starfox/ast_common/D_101AED0";
+#include "reverse_solar.inc"
+
 void ActorEvent_Update(ActorEvent* this) {
     s32 spFC;
     f32 var_fv0;
@@ -3471,6 +3476,10 @@ void ActorEvent_Update(ActorEvent* this) {
     }
 
     ActorEvent_ProcessTriggers(this);
+    if (this->eventType == EVID_FIREBIRD && gCurrentLevel == LEVEL_SOLAR && !gVersusMode && Campaign_IsReverse()) {
+        Solar_ReverseBird(this);
+        return;
+    }
     ActorEvent_ProcessActions(this);
     ActorEvent_UpdateTexLines(this);
 
@@ -3888,6 +3897,15 @@ void ActorEvent_Draw(ActorEvent* this) {
     s32 pad;
 
     CALL_CANCELLABLE_RETURN_EVENT(ObjectDrawPreSetupEvent, OBJECT_TYPE_ACTOR_EVENT, this);
+
+    if (gFleetPaint == FLEET_SOLAR_FIGHTER) {
+        // Solar's bright horizon fog otherwise washes out the blue during the dive.
+        if ((this->timer_0C6 % 2) == 0) {
+            RCP_SetupDL_27();
+            gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
+        }
+        Graphics_SetScaleMtx(1.6f);
+    }
 
     if (this->timer_0C6 && (this->eventType != EVID_MA_RAILROAD_CART) && (this->eventType != EVID_SY_LASER_TURRET) &&
         (this->eventType != EVID_SY_SHIP_WINDOWS)) {

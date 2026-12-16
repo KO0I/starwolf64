@@ -43,6 +43,7 @@ void Zoness_ZoShrimp_Draw(Actor* this);
 void Zoness_ZoObnema_Update(Actor* this);
 void Zoness_ZoObnema_Draw(Actor* actor);
 void Zoness_ZoSarumarine_Init(Boss* this);
+void Zoness_SetSolarHeat(u8 envAlpha);
 void Zoness_ZoSarumarine_Draw(Boss* this);
 void Zoness_ZoSarumarine_Update(Boss* this);
 void Zoness_ZoBall_Update(ZoBall* this);

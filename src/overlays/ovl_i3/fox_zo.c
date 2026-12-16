@@ -5,6 +5,7 @@
  */
 
 #include "global.h"
+#include "reverse_fleet.h"
 #include "assets/ast_enmy_planet.h"
 #include "assets/ast_zoness.h"
 #include "port/interpolation/FrameInterpolation.h"
@@ -1729,6 +1730,37 @@ f32 Zoness_80193CC8(s32 arg0) {
     return var_fv1;
 }
 
+void Zoness_SetSolarHeat(u8 envAlpha) {
+    // Hold the charred steel through the first breach. The hull heats up
+    // during the rest of the ascent and the opening of the side panels.
+    f32 heat = fminf(1.0f, fmaxf(0.0f, (gBossFrameCount - 193.0f) / 65.0f));
+    gDPSetPrimColor(gMasterDisp++, 0, 0, (s32) (124 + 66 * heat), (s32) (130 - 68 * heat),
+                    (s32) (138 - 115 * heat), 255);
+    gDPSetEnvColor(gMasterDisp++, (s32) (132 * heat), (s32) (6 * heat), (s32) (3 * heat), envAlpha);
+}
+
+static void Zoness_SarumarineMaterial(u8 alpha, bool flash) {
+    if (gFleetPaint == FLEET_SOLAR_HULL) {
+        // One three-second cycle for every limb, including the crane and spike.
+        // Only the wireframe uses environment alpha, even during a damage flash.
+        f32 pulse = 0.5f + 0.5f * COS_DEG((gBossFrameCount % 90) * 4.0f);
+        Zoness_SetSolarHeat((u8) (alpha * pulse + 0.5f));
+    }
+    if (alpha != 255) {
+        RCP_SetupDL_46();
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, alpha, alpha);
+    } else if (flash) {
+        RCP_SetupDL_27();
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 0, 0, 255);
+    } else if (gFleetPaint == FLEET_SOLAR_HULL) {
+        RCP_SetupDL_27();
+        gDPSetCombineLERP(gMasterDisp++, TEXEL0, 0, SHADE, 0, 0, 0, 0, TEXEL0,
+                          COMBINED, 0, PRIMITIVE, ENVIRONMENT, 0, 0, 0, COMBINED);
+    } else {
+        RCP_SetupDL_29(gFogRed, gFogGreen, gFogBlue, gFogAlpha, gFogNear, gFogFar);
+    }
+}
+
 bool Zoness_ZoSarumarine_OverrideLimbDraw(s32 limbIndex, Gfx** dList, Vec3f* pos, Vec3f* rot, void* thisx) {
     ZoSarumarine* this = (ZoSarumarine*) thisx;
 
@@ -1738,15 +1770,7 @@ bool Zoness_ZoSarumarine_OverrideLimbDraw(s32 limbIndex, Gfx** dList, Vec3f* pos
 
     gSPSetGeometryMode(gMasterDisp++, G_CULL_BACK);
 
-    if (sZoSwork[ZO_BSS_37] != 255) {
-        RCP_SetupDL_46();
-        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, sZoSwork[ZO_BSS_37], sZoSwork[ZO_BSS_37]);
-    } else if ((sZoLimbTimers[limbIndex] % 2) == 0) {
-        RCP_SetupDL_29(gFogRed, gFogGreen, gFogBlue, gFogAlpha, gFogNear, gFogFar);
-    } else {
-        RCP_SetupDL_27();
-        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 0, 0, 255);
-    }
+    Zoness_SarumarineMaterial(sZoSwork[ZO_BSS_37], (sZoLimbTimers[limbIndex] % 2) != 0);
 
     switch (limbIndex) {
         case ZO_LIMB_1:
@@ -2024,7 +2048,8 @@ void Zoness_ZoSarumarine_PostLimbDraw(s32 limbIndex, Vec3f* rot, void* thisx) {
 void Zoness_ZoSarumarine_Draw(ZoSarumarine* this) {
     Matrix_Translate(gCalcMatrix, 0.0f, this->fwork[ZO_FWK_3], 0.0f, MTXF_APPLY);
     Matrix_Scale(gCalcMatrix, 2.6f, 2.6f, 2.6f, MTXF_APPLY);
-    Animation_DrawSkeleton(3, aZoSarumarineSkel, this->vwork, Zoness_ZoSarumarine_OverrideLimbDraw,
+    Animation_DrawSkeleton(gFleetPaint == FLEET_SOLAR_HULL ? 5 : 3, aZoSarumarineSkel, this->vwork,
+                           Zoness_ZoSarumarine_OverrideLimbDraw,
                            Zoness_ZoSarumarine_PostLimbDraw, this, gCalcMatrix);
 }
 
@@ -2597,7 +2622,14 @@ void Zoness_ZoSarumarine_Update(ZoSarumarine* this) {
                         gPlayer[0].rot.y += 360.0f;
                     }
                     gPlayer[0].yRot_114 = 0.0f;
-                    Boss_CompleteLevel(&gPlayer[0], this->obj.pos.x, 0.0f, this->obj.pos.z);
+                    if (gCurrentLevel == LEVEL_SOLAR) {
+                        // Solar starts at csState 0. Boss_CompleteLevel selects Zoness's state 10.
+                        SEQCMD_STOP_SEQUENCE(SEQ_PLAYER_BGM, 80);
+                        SEQCMD_STOP_SEQUENCE(SEQ_PLAYER_FANFARE, 80);
+                        Audio_KillSfxById(NA_SE_OVERHEAT_ALARM);
+                    } else {
+                        Boss_CompleteLevel(&gPlayer[0], this->obj.pos.x, 0.0f, this->obj.pos.z);
+                    }
                 }
                 this->timer_050 = 70;
                 sZoSwork[ZO_BSS_5] = 0;
@@ -3738,7 +3770,11 @@ void Zoness_ZoCraneMagnet_Draw(ZoCraneMagnet* this) {
 
     Matrix_Scale(gGfxMatrix, 2.0f, 2.0f, 2.0f, MTXF_APPLY);
     Matrix_SetGfxMtx(&gMasterDisp);
-    RCP_SetupDL_57(gFogRed, gFogGreen, gFogBlue, gFogAlpha, gFogNear, gFogFar);
+    if (gFleetPaint == FLEET_SOLAR_HULL) {
+        Zoness_SarumarineMaterial(255, false);
+    } else {
+        RCP_SetupDL_57(gFogRed, gFogGreen, gFogBlue, gFogAlpha, gFogNear, gFogFar);
+    }
     gSPDisplayList(gMasterDisp++, D_ZO_601C590);
     RCP_SetupDL_60(gFogRed, gFogGreen, gFogBlue, gFogAlpha, gFogNear, gFogFar);
     gSPClearGeometryMode(gMasterDisp++, G_CULL_BACK);
@@ -3999,7 +4035,11 @@ void Zoness_ZoSpikeBall_Draw(ZoSpikeBall* this) {
     Matrix_RotateX(gGfxMatrix, this->fwork[2] * M_DTOR, MTXF_APPLY);
     Matrix_RotateZ(gGfxMatrix, this->fwork[3] * M_DTOR, MTXF_APPLY);
     Matrix_SetGfxMtx(&gMasterDisp);
-    RCP_SetupDL_55();
+    if (gFleetPaint == FLEET_SOLAR_HULL) {
+        Zoness_SarumarineMaterial(255, false);
+    } else {
+        RCP_SetupDL_55();
+    }
     gSPDisplayList(gMasterDisp++, D_ZO_601BCC0);
 }
 

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "campaign.h"
 #include "aquas_encounters.h"
 #include "venom_mission.h"
 #include "bolse_station.h"
@@ -268,6 +269,9 @@ void Boss_Load(Boss* this, ObjectInit* objInit) {
     this->obj.rot.x = objInit->rot.x;
     this->obj.rot.z = objInit->rot.z;
     this->obj.id = objInit->id;
+    if (this->obj.id == OBJ_BOSS_SO_VULKAIN && gCurrentLevel == LEVEL_SOLAR && !gVersusMode && Campaign_IsReverse()) {
+        this->obj.id = OBJ_BOSS_ZO_SARUMARINE;
+    }
     Object_SetInfo(&this->info, this->obj.id);
 }
 

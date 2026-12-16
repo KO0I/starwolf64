@@ -258,7 +258,7 @@ s32 PlayerShot_CheckObjectHitbox(PlayerShot* shot, f32* hitboxData, Object* obj)
     checkDist = 2000.0f;
     if ((gCurrentLevel == LEVEL_KATINA) || (gCurrentLevel == LEVEL_SECTOR_Y)) {
         checkDist = 5000.0f;
-    } else if (gCurrentLevel == LEVEL_ZONESS) {
+    } else if (gCurrentLevel == LEVEL_ZONESS || obj->id == OBJ_BOSS_ZO_SARUMARINE) {
         checkDist = 3500.0f;
     }
 

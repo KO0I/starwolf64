@@ -494,7 +494,13 @@ void Effect_Effect355_Draw(Effect355* this) {
 
 void Effect_Effect353_Draw(Effect353* this) {
     RCP_SetupDL_21();
-    gSPDisplayList(gMasterDisp++, D_101ABD0);
+    if (this->unk_74 != NULL) {
+        // The green and blue player beams are a quarter of the enemy beam length.
+        Graphics_SetScaleMtx(4.0f);
+        gSPDisplayList(gMasterDisp++, this->unk_74);
+    } else {
+        gSPDisplayList(gMasterDisp++, D_101ABD0);
+    }
     RCP_SetupDL(&gMasterDisp, SETUPDL_64);
 }
 
@@ -2629,20 +2635,21 @@ void func_effect_8007EE68(ObjectId objId, Vec3f* pos, Vec3f* rot, Vec3f* arg3, V
     }
 }
 
-void func_effect_8007F04C(ObjectId objId, f32 xPos, f32 yPos, f32 zPos, f32 xRot, f32 yRot, f32 zRot, f32 unkX,
-                          f32 unkY, f32 unkZ, f32 xVel, f32 yVel, f32 zVel, f32 scale2) {
+Effect* func_effect_8007F04C(ObjectId objId, f32 xPos, f32 yPos, f32 zPos, f32 xRot, f32 yRot, f32 zRot, f32 unkX,
+                             f32 unkY, f32 unkZ, f32 xVel, f32 yVel, f32 zVel, f32 scale2) {
     s32 i;
 
     for (i = ARRAY_COUNT(gEffects) - 1; i >= 0; i--) {
         if (gEffects[i].obj.status == OBJ_FREE) {
             func_effect_8007ED54(&gEffects[i], objId, xPos, yPos, zPos, xRot, yRot, zRot, unkX, unkY, unkZ, xVel, yVel,
                                  zVel, scale2);
-            break;
+            return &gEffects[i];
         }
     }
+    return NULL;
 }
 
-void Effect_EnemyLaser(ObjectId objId, f32 xPos, f32 yPos, f32 zPos, f32 speed) {
+Effect* Effect_EnemyLaser(ObjectId objId, f32 xPos, f32 yPos, f32 zPos, f32 speed) {
     s32 i;
 
     if ((fabsf(zPos - gPlayer[0].trueZpos) > 300.0f) || (fabsf(xPos - gPlayer[0].pos.x) > 300.0f)) {
@@ -2651,13 +2658,14 @@ void Effect_EnemyLaser(ObjectId objId, f32 xPos, f32 yPos, f32 zPos, f32 speed) 
                 Matrix_Push(&gCalcMatrix);
                 func_effect_8007E6B8(&gEffects[i], objId, xPos, yPos, zPos, speed);
                 Matrix_Pop(&gCalcMatrix);
-                break;
+                return &gEffects[i];
             }
         }
     }
+    return NULL;
 }
 
-void func_effect_8007F20C(ObjectId objId, f32 xPos, f32 yPos, f32 zPos, f32 speed) {
+Effect* func_effect_8007F20C(ObjectId objId, f32 xPos, f32 yPos, f32 zPos, f32 speed) {
     s32 i;
 
     if ((fabsf(zPos - gPlayer[0].cam.eye.z) > 300.0f) || (fabsf(xPos - gPlayer[0].cam.eye.x) > 300.0f)) {
@@ -2666,10 +2674,11 @@ void func_effect_8007F20C(ObjectId objId, f32 xPos, f32 yPos, f32 zPos, f32 spee
                 Matrix_Push(&gCalcMatrix);
                 func_effect_8007E93C(&gEffects[i], objId, xPos, yPos, zPos, speed);
                 Matrix_Pop(&gCalcMatrix);
-                break;
+                return &gEffects[i];
             }
         }
     }
+    return NULL;
 }
 
 // Unused ?

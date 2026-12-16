@@ -504,7 +504,17 @@ void func_radio_800BAAE8(void) {
         }
         sp38 = gRadioPortraitScaleY * 20.0f * D_800D4A74;
         gSPDisplayList(gMasterDisp++, gRcpSetupDLs[SETUPDL_76_OPTIONAL]);
-        gDPSetPrimColor(gMasterDisp++, 0x00, 0x00, 255, 255, 255, 255);
+        bool solarCaptain = (gCurrentRadioPortrait == RCID_BOSS_ZONESS ||
+                             gCurrentRadioPortrait == RCID_BOSS_ZONESS + 1) &&
+                            gCurrentLevel == LEVEL_SOLAR && gGameState == GSTATE_PLAY &&
+                            !gVersusMode && Campaign_IsReverse();
+        if (solarCaptain) {
+            Zoness_SetSolarHeat(255);
+            gDPSetCombineLERP(gMasterDisp++, TEXEL0, 0, PRIMITIVE, ENVIRONMENT, 0, 0, 0, TEXEL0,
+                              TEXEL0, 0, PRIMITIVE, ENVIRONMENT, 0, 0, 0, TEXEL0);
+        } else {
+            gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
+        }
 
         if (mirror) {
             Lib_TextureRect_RGBA16_MirX(&gMasterDisp, radioPortraitTex, 44, 44, gRadioPortraitPosX,
@@ -514,6 +524,10 @@ void func_radio_800BAAE8(void) {
             Lib_TextureRect_RGBA16(&gMasterDisp, radioPortraitTex, 44, 44, gRadioPortraitPosX,
                                    gRadioPortraitPosY + 20.0f + sp38 + gRadioPortraitScaleY, 1.0f,
                                    gRadioPortraitScaleY);
+        }
+        if (solarCaptain) {
+            gSPDisplayList(gMasterDisp++, gRcpSetupDLs[SETUPDL_76_OPTIONAL]);
+            gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
         }
     }
 }
