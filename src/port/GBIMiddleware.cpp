@@ -2,11 +2,20 @@
 
 #include "Engine.h"
 #include "DisplayList.h"
+#include "ReverseFleet.inc"
 
 extern "C" void gSPDisplayList(Gfx* pkt, Gfx* dl) {
     char* imgData = (char*)dl;
 
     if (GameEngine_OTRSigCheck(imgData) == 1) {
+        constexpr std::string_view rivals = "__OTR__venom_starfox/";
+        if (std::string_view(imgData).starts_with(rivals) && !ResourceGetNameByCrc(ResourceGetCrcByName(imgData + 7))) {
+            auto model = RivalModel(imgData + rivals.size());
+            if (model) {
+                __gSPDisplayList(pkt, model);
+                return;
+            }
+        }
         auto resource = Ship::Context::GetInstance()->GetResourceManager()->LoadResource(imgData);
         auto res = std::static_pointer_cast<Fast::DisplayList>(resource);
         dl = &res->Instructions[0];
@@ -15,6 +24,7 @@ extern "C" void gSPDisplayList(Gfx* pkt, Gfx* dl) {
         // dl->words.trace.valid = true;
     }
 
+    if (gFleetPaint != FLEET_NORMAL) dl = FleetDisplayList(dl, gFleetPaint);
     __gSPDisplayList(pkt, dl);
 }
 
