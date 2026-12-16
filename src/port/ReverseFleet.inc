@@ -55,8 +55,8 @@ Pixels TripodTexture(std::string_view name, const uint8_t* source, size_t bytes)
     for (size_t i = 0; i < bytes; i += 2) {
         int old = (source[i] << 8) | source[i + 1];
         int r = old >> 11, g = (old >> 6) & 31, b = (old >> 1) & 31;
-        int gray = std::min(31, (r + g + b) * 2 / 5);
-        int color = tip ? ((g / 2) << 11) | (std::min(31, r / 3 + g / 2) << 6) | (r << 1)
+        int gray = (std::min)(31, (r + g + b) * 2 / 5);
+        int color = tip ? ((g / 2) << 11) | ((std::min)(31, r / 3 + g / 2) << 6) | (r << 1)
                         : (gray << 11) | (gray << 6) | (gray << 1);
         pixels[i] = color >> 8;
         pixels[i + 1] = (color & 255) | (old & 1);

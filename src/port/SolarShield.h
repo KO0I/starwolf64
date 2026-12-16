@@ -42,7 +42,7 @@ public:
         float s = (a + b + c) * 0.5f;
         if (s <= a || s <= b || s <= c) return;
         float radius = std::sqrt((s-a) * (s-b) * (s-c) / s);
-        float inset = std::min(1.0f, 3.6f / radius);
+        float inset = (std::min)(1.0f, 3.6f / radius);
         float center[3];
         for (int j = 0; j < 3; ++j) {
             center[j] = (a*p[0]->v.ob[j] + b*p[1]->v.ob[j] + c*p[2]->v.ob[j]) / (2*s);
