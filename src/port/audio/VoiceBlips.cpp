@@ -1,4 +1,5 @@
 #include "VoiceBlips.h"
+#include "campaign.h"
 #include "crew_pilots.h"
 #include <libultraship.h>
 #include <array>
@@ -38,6 +39,10 @@ extern "C" int VoiceBlips_IsActive(void) {
 
 extern "C" uint16_t VoiceBlips_ResolveVoice(uint16_t message, int expertMode, uint8_t* leadInstrument) {
     const auto& settings = Settings();
+    if (settings && message == PEPPY_BARREL_ROLL_VOICE) {
+        *leadInstrument = 0;
+        return settings->Resolve(message, !Campaign_IsFichinaRematch());
+    }
     int pilot = settings ? CrewRoster_Pilot(0) : 0;
     uint8_t instrument = pilot ? LeadInstruments()[pilot] : 0;
     uint16_t resolved = settings ? settings->Resolve(message, expertMode || instrument != 0) : message;

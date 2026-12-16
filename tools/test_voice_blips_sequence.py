@@ -156,9 +156,12 @@ class SequenceTests(unittest.TestCase):
         catalog = build_catalog(ROOT)
         events = [event for event in catalog['events'] if event['status'] == 'voiced' and
                   any(e['speaker'] in ('RCID_FOX', 'RCID_FOX_RED', 'RCID_FOX_EXPERT') for e in event['speaker_evidence'])]
-        self.assertEqual(len(events), 84)
+        self.assertEqual(len(events), 82)
+        events.append(next(event for event in catalog['events'] if event['id'] == 2110))
         for event in events:
-            program = expert_program(event, self.sequence)
+            instrument = 111 if event['id'] == 2110 else 123
+            program = expert_program(event, self.sequence, instrument)
+            self.assertIn(bytes([0xC6, instrument]), program)
             start = event['layer_offset']
             original = self.sequence[start:start + len(program)]
             allowed = {offset + 1 - start for offset in event['command_offsets']

@@ -8,3 +8,7 @@ bool Campaign_IsOriginal(void) {
 bool Campaign_IsReverse(void) {
     return !Campaign_IsOriginal() && CVarGetInteger("gReverseCampaign", 0) != 0;
 }
+
+bool Campaign_IsFichinaRematch(void) {
+    return gCurrentLevel == LEVEL_FORTUNA && !gVersusMode && Campaign_IsReverse();
+}

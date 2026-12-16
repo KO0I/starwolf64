@@ -28,7 +28,7 @@ def lookup_order(root):
     return [struct.unpack_from('<i', data, 68 + i * 12)[0] for i in range(count - 1)]
 
 
-def expert_program(event, sequence):
+def expert_program(event, sequence, instrument=123):
     start = event['layer_offset']
     ends = [offset for offset in event['command_offsets'] if offset >= start and sequence[offset] == 0xFF]
     if not ends:
@@ -50,7 +50,7 @@ def expert_program(event, sequence):
         setters = [at for at in commands if at < offset and sequence[at] == 0xC6]
         if not setters or sequence[max(setters) + 1] != note['instrument']:
             raise ValueError('Expert speech has no local instrument selection')
-        program[max(setters) + 1 - start] = 123
+        program[max(setters) + 1 - start] = instrument
         if note['region'] == 'low':
             transpose = note['note'] - (sequence[offset] & 63)
             pitch = 39 - transpose

@@ -63,7 +63,63 @@ def station_portrait_payloads(character):
     return frames
 
 
+# The original talking poses move more than the mouth. Only Falco needs
+# a separate overlay per pose to fit the moving beak.
+REMATCH_OVERLAYS = {
+    'fox': ('fox-eyepatch.png', 44, ('aFoxPortraitTex', 'D_1006000')),
+    'falco': ('falco-plumage.png', 88, ('aFalcoPortraitTex', 'D_10041C0')),
+    'slippy': ('slippy-injuries.png', 44, ('aSlippyPortraitTex', 'D_100E820')),
+    'peppy': ('peppy-cybernetics.png', 44, ('aPeppyPortraitTex', 'D_100C9E0')),
+}
+
+
+def verify_rematch_overlay(base, pilot, closed, talking):
+    from PIL import Image
+    from crew_portraits import encode_rgba16
+
+    filename, height, names = REMATCH_OVERLAYS[pilot]
+    with Image.open(Path(__file__).resolve().parents[1] / 'assets/fichina' / filename) as layer:
+        if layer.size != (44, height) or layer.mode != 'RGBA':
+            raise ValueError(f'Expected a 44x{height} RGBA overlay: {filename}')
+        alpha = layer.getchannel('A').tobytes()
+        colors = encode_rgba16(layer)
+    for index, (name, frame) in enumerate(zip(names, (closed, talking))):
+        original = base.read('ast_common/' + name)[80:]
+        if frame == original:
+            raise ValueError('Missing rematch overlay: ' + name)
+        start = index * SIZE if height == 88 else 0
+        overlay = colors[start:start + SIZE]
+        for pixel, coverage in enumerate(alpha[start // 2:(start + SIZE) // 2]):
+            if coverage in (0, 255):
+                expected = overlay if coverage else original
+                offset = pixel * 2
+                if frame[offset:offset + 2] != expected[offset:offset + 2]:
+                    raise ValueError(f'Rematch overlay mismatch: {name} at pixel {pixel}')
+
+
+def rematch_portrait_payloads(base):
+    from PIL import Image
+    from crew_portraits import encode_rgba16
+
+    sheet = Path(__file__).resolve().parents[1] / 'assets/fichina/rematch-radio.png'
+    with Image.open(sheet) as atlas:
+        if atlas.size != (4 * 44, 2 * 44) or atlas.mode != 'RGB':
+            raise ValueError('Expected four opaque 44x44 Fichina radio pairs')
+        for column, pilot in enumerate(('fox', 'falco', 'slippy', 'peppy')):
+            x = column * 44
+            closed = encode_rgba16(atlas.crop((x, 0, x + 44, 44)))
+            talking = encode_rgba16(atlas.crop((x, 44, x + 44, 88)))
+            verify_rematch_overlay(base, pilot, closed, talking)
+            yield f'fichina/{pilot}_closed', closed
+            yield f'fichina/{pilot}_talking', talking
+
+
 def replace_portraits(builder):
+    # Standalone textures leave the Venom introductions and playable crew intact.
+    header = builder.base.read('ast_common/aFoxPortraitTex')[:80]
+    for path, payload in rematch_portrait_payloads(builder.base):
+        builder.resources[path] = header + payload
+
     # Dedicated portraits keep station characters separate from the campaign's swaps.
     for character, prefix, stem, names in (
         ('rucker', 'rucker_bill', 'ast_katina', ('D_KA_6009CB0', 'D_KA_600ABD0')),
@@ -112,6 +168,9 @@ def replace_portraits(builder):
     install(builder)
 
 def verify_portraits(builder):
+    for path, expected in rematch_portrait_payloads(builder.base):
+        if builder.resources[path][80:] != expected:
+            raise ValueError('Fichina radio portrait mismatch: ' + path)
     for character, prefix in (('rucker', 'rucker_bill'), ('pinkton', 'pinkton')):
         for frame, expected in station_portrait_payloads(character).items():
             if builder.resources[f'bolse/{prefix}_{frame}'][80:] != expected:

@@ -5,6 +5,7 @@
  */
 
 #include "global.h"
+#include "campaign.h"
 #include "assets/ast_fortuna.h"
 
 // Spawns up to 10 enemies from the center base.
@@ -98,6 +99,20 @@ Vec3f sTeamInitialPos[] = {
     { -1000.0f, 300.0f, 0 },
     { 0.0f, 500.0f, 0 },
 };
+
+static void Fortuna_UpdatePeppyRadio(ActorEvent* event) {
+    // Wait for the introductions to finish. An expired timer stays ready
+    // while the channel is busy, so mission announcements take precedence.
+    if (event->timer_0BE || gStarWolfMsgTimer || gAllRangeEventTimer <= gAllRangeSpawnEvent ||
+        gPlayer[0].state != PLAYERSTATE_ACTIVE || !gStarWolfTeamAlive[AI360_PIGMA - AI360_WOLF] ||
+        gActors[AI360_PIGMA].obj.status != OBJ_ACTIVE || gHideRadio || gRadioState ||
+        !Campaign_IsFichinaRematch()) return;
+
+    // Repeat the slot's taunt. The radio override supplies Peppy's caption
+    // and recording without crediting the original tutorial to Pigma.
+    Radio_PlayMessage(gMsg_ID_9310, RCID_PIGMA);
+    event->timer_0BE = TIME_IN_SECONDS(8);
+}
 
 void Fortuna_UpdateEvents(ActorEvent* this) {
     s32 i;
@@ -283,6 +298,7 @@ void Fortuna_UpdateEvents(ActorEvent* this) {
 
         case 2:
             Fortuna_SpawnEnemies(this);
+            Fortuna_UpdatePeppyRadio(this);
             break;
 
         case 3:
