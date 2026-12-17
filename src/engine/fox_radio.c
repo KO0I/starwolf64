@@ -26,6 +26,7 @@
 #include "assets/ast_title.h"
 #include "assets/ast_zoness.h"
 #include "port/hooks/Events.h"
+#include "port/audio/VoiceBlips.h"
 #include "port/mods/PortEnhancements.h"
 
 u16** gRadioMsgList;
@@ -60,6 +61,29 @@ s32 func_radio_800BA7BC(u16* msg, s32 priority) {
         gRadioMsgPri = priority;
         return 2;
     }
+}
+
+static u16* Fichina_EncodeRadio(const char* text, s32 priority) {
+    static u16 line[62];
+    s32 n = 0;
+    line[n++] = MSGCHAR_PRI0 + priority;
+    while (*text && n < 60) {
+        char ch = *text++;
+        u16 glyph = MSGCHAR_SPC;
+        if (ch >= 'A' && ch <= 'Z') glyph = MSGCHAR_A + ch - 'A';
+        else if (ch >= 'a' && ch <= 'z') glyph = MSGCHAR_a + ch - 'a';
+        else if (ch == '\n') glyph = MSGCHAR_NWL;
+        else if (ch == '(') glyph = MSGCHAR_LPR;
+        else if (ch == ')') glyph = MSGCHAR_RPR;
+        else if (ch == '?') glyph = MSGCHAR_QST;
+        else if (ch == '-') glyph = MSGCHAR_DSH;
+        else if (ch == '!') glyph = MSGCHAR_EXM;
+        else if (ch == '.') glyph = MSGCHAR_PRD;
+        else if (ch == ',') glyph = MSGCHAR_CMA;
+        line[n++] = glyph;
+    }
+    line[n] = MSGCHAR_END;
+    return line;
 }
 
 void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
@@ -134,6 +158,17 @@ void Radio_PlayMessage(u16* msg, RadioCharacterId character) {
         }
     }
 
+    // Keep the priority of the scripted intro, taunt, retreat or defeat.
+    // The original tutorial caption also contains controller instructions.
+    if ((character == RCID_PIGMA || character == RCID_PIGMA_2) && Campaign_IsFichinaRematch()) {
+        msg = Fichina_EncodeRadio("Do a barrel roll!", priority);
+        voiceId = PEPPY_BARREL_ROLL_VOICE;
+    } else if ((character == RCID_LEON || character == RCID_LEON_2) && Campaign_IsFichinaRematch() &&
+               Message_RawId(msg) == 9260) {
+        // Falco occupies Leon's slot here. Only the blips fit his new caption.
+        msg = Fichina_EncodeRadio("Time for some\nfucking payback!", priority);
+        voiceId = VoiceBlips_IsActive() ? 9260 : 0;
+    }
     gRadioMsg = msg;
     gRadioState = 100;
 

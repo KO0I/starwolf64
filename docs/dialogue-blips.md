@@ -1,5 +1,7 @@
 # Dialogue blips
 
+On Fichina in the reverse campaign, rival Peppy repeats “Do a barrel roll!” using the original recording from the player's ROM. The native and WebAssembly builds reserve voice 2110 for that recording and use the usual Peppy blips for the tutorial. Rebuild older native Starwolf blip add-ons to hear the recording.
+
 This optional mod replaces recorded dialogue with short character clips in both native Starship and a standalone US 1.1 ROM. It supports the original Star Fox cast and Starwolf64. Each voice bank has sixteen distinct clips. Starwolf64 keeps the approved Wolf, Panther, Kami, Krystal, and Expert Vitzy clips, including Krystal’s lower-fidelity processing.
 
 The builder covers 725 recorded dialogue events. Of these, 724 have ordinary dialogue text and one is an unused recording, ID 20256. Another 54 text entries have no recorded voice. Their existing silent or training-beep behavior remains intact. Thirty-two recordings have no reliable speaker attribution. Each receives clips derived from its own source recording, labelled by source ID. The coverage report preserves the evidence and every assignment.

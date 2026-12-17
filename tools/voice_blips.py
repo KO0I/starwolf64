@@ -73,6 +73,19 @@ def starwolf_extras(replacements, report, catalog, sequence):
     return sequence, mapping
 
 
+def native_rematch(replacements, coverage, catalog, sequence, peppy_instrument):
+    # Leave the original recording intact. Give the ordinary tutorial its
+    # own blip program using the existing Peppy instrument in voice font 3.
+    slots = [slot for slot in coverage['slots'] if 2110 in slot['ids']]
+    if len(slots) != 1 or slots[0]['ids'] != [2110]:
+        raise ValueError('Expected an independent barrel roll recording')
+    del replacements[slots[0]['font_id'], slots[0]['slot']]
+    fox_ids = {a['id'] for a in coverage['assignments'] if a['profile'] == 'fox'}
+    programs = {event['id']: expert_program(event, sequence, peppy_instrument if event['id'] == 2110 else 123)
+                for event in catalog['events'] if event['id'] in fox_ids or event['id'] == 2110}
+    return expert_sequence(narration_sequence(sequence, coverage['narration']['ticks']), programs, lookup_order(ROOT))
+
+
 def native_lead_voices(replacements, coverage):
     # Match the selectable pilot order after Wolf. These slots are unused in voice font 3.
     profiles = ('falco', 'peppy', 'slippy', 'leon', 'andrew', 'pigma')
@@ -152,9 +165,13 @@ def main(argv=None):
             if 'native' in args.targets:
                 native_replacements = replacements.copy()
                 lead_instruments = native_lead_voices(native_replacements, report['coverage']) if mapping else ()
-                resources, report['native'] = native_resources(ROOT, native_replacements, sequence, args.game_set,
-                                                                mapping, lead_instruments)
-                report['native_verification'] = verify_native(ROOT, resources, native_replacements, sequence)
+                native_sequence, native_mapping = sequence, mapping
+                if mapping:
+                    native_sequence, native_mapping = native_rematch(
+                        native_replacements, report['coverage'], catalog, original_sequence, lead_instruments[1])
+                resources, report['native'] = native_resources(ROOT, native_replacements, native_sequence, args.game_set,
+                                                                native_mapping, lead_instruments)
+                report['native_verification'] = verify_native(ROOT, resources, native_replacements, native_sequence)
                 with tempfile.TemporaryDirectory() as temporary:
                     path = Path(temporary) / 'addon.o2r'
                     write_archive(path, resources)

@@ -116,8 +116,10 @@ static s32 VenomMission_EnemyPilot(s32 character) {
     switch (character & ~1) {
         case RCID_WOLF: case RCID_WOLF_2: return 0;
         case RCID_LEON: case RCID_LEON_2: return 1;
-        case RCID_PIGMA: case RCID_PIGMA_2: return 2;
-        case RCID_ANDREW: case RCID_ANDREW_2: return 3;
+        // Fichina's script pairs Pigma with Peppy and Andrew with Slippy.
+        // The opening Venom arena instead uses the HUD's pilot order.
+        case RCID_PIGMA: case RCID_PIGMA_2: return Campaign_IsFichinaRematch() ? 3 : 2;
+        case RCID_ANDREW: case RCID_ANDREW_2: return Campaign_IsFichinaRematch() ? 2 : 3;
         default: return -1;
     }
 }
@@ -125,7 +127,7 @@ static s32 VenomMission_EnemyPilot(s32 character) {
 const char* VenomMission_RadioName(s32 character) {
     static const char* names[] = { "FOX", "FALCO", "SLIPPY", "PEPPY" };
     s32 pilot = VenomMission_EnemyPilot(character);
-    return VenomMission_IsArena() && pilot >= 0 ? names[pilot] : NULL;
+    return pilot >= 0 && (VenomMission_IsArena() || Campaign_IsFichinaRematch()) ? names[pilot] : NULL;
 }
 
 u16* VenomMission_RadioPortrait(s32 character) {
@@ -136,7 +138,15 @@ u16* VenomMission_RadioPortrait(s32 character) {
         { "__OTR__venom_starfox/ast_common/aPeppyPortraitTex", "__OTR__venom_starfox/ast_common/D_100C9E0" },
     };
     s32 pilot = VenomMission_EnemyPilot(character);
-    if (!VenomMission_IsArena() || pilot < 0) return NULL;
+    static const char* const rematch[4][2] = {
+        { "fichina/fox_closed", "fichina/fox_talking" },
+        { "fichina/falco_closed", "fichina/falco_talking" },
+        { "fichina/slippy_closed", "fichina/slippy_talking" },
+        { "fichina/peppy_closed", "fichina/peppy_talking" },
+    };
+    if (pilot < 0) return NULL;
+    if (Campaign_IsFichinaRematch()) return ResourceGetDataByName(rematch[pilot][character & 1]);
+    if (!VenomMission_IsArena()) return NULL;
     return (u16*) portraits[pilot][character & 1];
 }
 
@@ -398,7 +408,7 @@ bool VenomMission_UpdateActor(Actor* actor) {
 
 bool VenomMission_DrawEnemyLaser(PlayerShot* shot) {
     static const ALIGN_ASSET(2) char greenLaser[] = "__OTR__venom_starfox/ast_common/D_101AED0";
-    if (!VenomMission_IsArena() || (shot->unk_58 == 0) ||
+    if (!(VenomMission_IsArena() || Campaign_IsFichinaRematch()) || (shot->unk_58 == 0) ||
         (shot->sourceId < NPC_SHOT_ID + AI360_WOLF) || (shot->sourceId > NPC_SHOT_ID + AI360_ANDREW)) return false;
     RCP_SetupDL_21();
     Matrix_Scale(gGfxMatrix, 2.0f, 2.0f, 10.0f, MTXF_APPLY);
@@ -409,7 +419,7 @@ bool VenomMission_DrawEnemyLaser(PlayerShot* shot) {
 }
 
 bool VenomMission_DrawEnemy(Actor* actor) {
-    if (!VenomMission_IsArena() || (actor->aiType < AI360_WOLF) || (actor->aiType > AI360_ANDREW)) return false;
+    if (!(VenomMission_IsArena() || Campaign_IsFichinaRematch()) || (actor->aiType < AI360_WOLF) || (actor->aiType > AI360_ANDREW)) return false;
     gSPDisplayList(gMasterDisp++, sStarFoxArwingDL);
     Actor_DrawEngineAndContrails(actor);
     return true;
