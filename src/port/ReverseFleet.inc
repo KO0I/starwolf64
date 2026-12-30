@@ -53,8 +53,8 @@ Pixels TripodTexture(std::string_view name, const uint8_t* source, size_t bytes)
     for (size_t i = 0; i < bytes; i += 2) {
         int old = (source[i] << 8) | source[i + 1];
         int r = old >> 11, g = (old >> 6) & 31, b = (old >> 1) & 31;
-        int gray = std::min(31, (r + g + b) * 2 / 5);
-        int color = tip ? ((g / 2) << 11) | (std::min(31, r / 3 + g / 2) << 6) | (r << 1)
+        int gray = (std::min)(31, (r + g + b) * 2 / 5);
+        int color = tip ? ((g / 2) << 11) | ((std::min)(31, r / 3 + g / 2) << 6) | (r << 1)
                         : (gray << 11) | (gray << 6) | (gray << 1);
         pixels[i] = color >> 8;
         pixels[i + 1] = (color & 255) | (old & 1);
@@ -98,7 +98,7 @@ Vtx* CornerianVertices(uint64_t hash) {
         vertices.assign(src, src + ResourceGetSizeByCrc(hash) / sizeof(Vtx));
         for (auto& vertex : vertices) {
             auto& c = vertex.v.cn;
-            int value = std::min(255, c[0] + 80);
+            int value = (std::min)(255, c[0] + 80);
             if (c[0] > 2 * c[1]) {
                 c[0] = value / 8;
                 c[1] = value * 7 / 16;
@@ -157,7 +157,7 @@ Pixels PaintTexture(uint64_t hash, FleetPaint paint) {
             } else if (paint == FLEET_CITY) {
                 color = (tile & ~1) | (old & 1);
             } else if (paint == FLEET_LEON) {
-                color = ((light / 3) << 11) | (std::min(31, light + 6) << 6) | ((light / 2) << 1) | (old & 1);
+                color = ((light / 3) << 11) | ((std::min)(31, light + 6) << 6) | ((light / 2) << 1) | (old & 1);
             } else {
                 // Palette indices have no spatial relationship to the hull.
                 color = Fleet_CornerianPixel(old, palette ? light : tile >> 11, trim);

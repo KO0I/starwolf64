@@ -71,7 +71,7 @@ inline bool Load() {
             float sampleValue = pcm[position] + (pcm[position + 1] - pcm[position]) * (at - position);
             low += 0.09f * (sampleValue - low);
             filtered += 0.41f * (sampleValue - low - filtered);
-            float envelope = std::min({ 1.0f, i / 105.0f, (count - i) / 250.0f });
+            float envelope = (std::min)({ 1.0f, i / 105.0f, (count - i) / 250.0f });
             grains[j][i] = static_cast<int16_t>(std::clamp(filtered * envelope * 1.3f, -14000.0f, 14000.0f));
         }
     }
@@ -98,7 +98,7 @@ inline void Mix(int16_t* output, unsigned frames, int channels) {
     }
     for (unsigned i = 0; i < frames && position < GrainFrames; i++, position++) {
         int value = (*active)[position] * gain / 255;
-        for (int channel = 0; channel < std::min(2, channels); channel++) {
+        for (int channel = 0; channel < (std::min)(2, channels); channel++) {
             auto& sample = output[i * channels + channel];
             sample = static_cast<int16_t>(std::clamp(sample + value, -32768, 32767));
         }

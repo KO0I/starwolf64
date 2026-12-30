@@ -21,7 +21,7 @@ inline bool Ready() {
 
 inline void Play(int gain) {
     int idle = Idle;
-    playback.compare_exchange_strong(idle, std::max(0, gain));
+    playback.compare_exchange_strong(idle, (std::max)(0, gain));
 }
 
 inline void Mix(int16_t* output, unsigned frames, int channels) {
