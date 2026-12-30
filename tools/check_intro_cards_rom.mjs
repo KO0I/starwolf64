@@ -70,36 +70,38 @@ try{
       return start.apply(this,args);
     };
   })()`);
+  const chipFrame=360, chirpFrame=367, titleFrame=420;
+  const stages=[[0,'disclaimer'],[180,'dedication'],[330,'credit-heading'],[chipFrame,'chip'],[chirpFrame,'chip-chirp']];
   const seen = new Set();
-  for(let i=0;i<160;i++) {
+  for(let i=0;i<360;i++) {
     const state=await evaluate(`(()=>{const h=EJS_emulator.gameManager.Module.HEAPU8,b=findVoiceRam(h);if(b===null)return null;const v=new DataView(h.buffer,b);return {game:v.getInt32(0x177834,true),frame:v.getInt32(${frameAddress},true),audioHook:v.getUint32(0x1e0b0,true)};})()`);
-    if(state?.game===105) {
-      const label=state.frame<180?'disclaimer':state.frame<210?'credit-heading':state.frame<217?'chip':'chip-chirp';
-      if(!seen.has(label)&&state.frame>3) {
+    if(state?.game===105 && state.frame>=0 && state.frame<titleFrame) {
+      const [start,label]=stages.findLast(([first])=>state.frame>=first);
+      if(!seen.has(label)&&state.frame>=start+2) {
         const shot=await call('Page.captureScreenshot',{format:'png'});
         await writeFile(join(output,label+'.png'),Buffer.from(shot.data,'base64'));
         seen.add(label);report.cases.push({label,...state});console.log(label,state);
       }
     }
-    if(state?.game===2&&seen.size===4) {
+    if(state?.game===2&&seen.size===stages.length) {
       if(state.audioHook!==0x0c009428)throw Error('Audio hook was not restored');
-      console.log('PASS normal title scene after both cards',state);
+      console.log('PASS normal title scene after all three cards',state);
       report.cards=[...seen];report.titleReached=true;
       await writeFile(join(output,'verification.json'),JSON.stringify(report,null,2));
       break;
     }
-    await sleep(150);
+    await sleep(100);
   }
   if(args.includes('--audio')) {
     const blocks=await evaluate('introAudioBlocks');
     await writeFile(join(output,'audio-blocks.json'),JSON.stringify(blocks));
     const peak=(start,end)=>Math.max(0,...blocks.filter(b=>b.frame>=start&&b.frame<end).map(b=>b.samples.reduce((p,v)=>Math.max(p,Math.abs(v)),0)));
-    report.audio={before:peak(30,210),chip:peak(210,217),chirp:peak(217,270)};
+    report.audio={before:peak(30,chipFrame),chip:peak(chipFrame,chirpFrame),chirp:peak(chirpFrame,titleFrame)};
     if(report.audio.chip<.01||report.audio.chirp<.01)throw Error('Missing cue audio: '+JSON.stringify(report.audio));
     await writeFile(join(output,'verification.json'),JSON.stringify(report,null,2));
     console.log('PASS audio from emulator output buffers',report.audio);
   }
-  if(seen.size!==4||!report.titleReached)throw Error('Incomplete intro sequence: '+JSON.stringify([...seen]));
+  if(seen.size!==stages.length||!report.titleReached)throw Error('Incomplete intro sequence: '+JSON.stringify([...seen]));
 }finally{
   ws?.close();chrome.kill('SIGTERM');await new Promise(resolve=>server.close(resolve));
 }

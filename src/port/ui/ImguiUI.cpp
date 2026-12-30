@@ -1,4 +1,5 @@
 #include "port/audio/VoiceBlips.h"
+#include "intro_cards.h"
 #include "ImguiUI.h"
 #include "UIWidgets.h"
 #include "ResolutionEditor.h"
@@ -47,10 +48,12 @@ void SetupGuiElements() {
     gui->SetMenuBar(mGameMenuBar);
 
     if (gui->GetMenuBar() && !gui->GetMenuBar()->IsVisible()) {
+        // Let the startup hint fade out before the dedication.
+        constexpr float menuHintSeconds = INTRO_DISCLAIMER_FRAMES / 30.0f;
 #if defined(__SWITCH__) || defined(__WIIU__)
-        Notification::Emit({ .message = "Press - to access enhancements menu", .remainingTime = 10.0f });
+        Notification::Emit({ .message = "Press - to access enhancements menu", .remainingTime = menuHintSeconds });
 #else
-        Notification::Emit({ .message = "Press F1 to access enhancements menu", .remainingTime = 10.0f });
+        Notification::Emit({ .message = "Press F1 to access enhancements menu", .remainingTime = menuHintSeconds });
 #endif
     }
 

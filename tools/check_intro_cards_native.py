@@ -1,15 +1,31 @@
 #!/usr/bin/env python3
-"""Capture both startup cards and verify the native game reaches its title scene."""
+"""Capture each startup card and verify the native game reaches its title scene."""
 import ctypes
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / 'build-cmake'
 OUT = ROOT / 'build/intro-cards/native-check'
+STAGES = [(0, 'disclaimer'), (180, 'dedication'), (330, 'credit-heading'), (360, 'chip'), (367, 'chip-chirp')]
+
+
+def intro_frames(game):
+    # Reattaching GDB for each sample can miss the seven-frame CHIP reveal.
+    result = subprocess.check_output(['gdb', '--batch', '--quiet', '-iex', 'set print thread-events off',
+        '-iex', 'set debuginfod enabled off', '-p', str(game.pid),
+        '-ex', 'printf "ADDR %p %p\\n", &gGameState, &sIntroCardFrame', '-ex', 'detach'], text=True)
+    line = next(x for x in result.splitlines() if x.startswith('ADDR '))
+    addresses = [int(value, 16) for value in line.split()[1:]]
+    deadline = time.monotonic() + 45
+    with open(f'/proc/{game.pid}/mem', 'rb') as memory:
+        while game.poll() is None and time.monotonic() < deadline:
+            yield tuple(int.from_bytes(os.pread(memory.fileno(), 4, addr), sys.byteorder) for addr in addresses)
+            time.sleep(.03)
 
 
 def main():
@@ -34,22 +50,19 @@ def main():
             game = subprocess.Popen([str(BUILD / 'Starship')], cwd=runtime, env=env, stdout=log, stderr=log,
                 preexec_fn=lambda: ctypes.CDLL(None).prctl(0x59616D61, ctypes.c_ulong(-1).value, 0, 0, 0))
             seen = set()
-            for _ in range(200):
-                time.sleep(.08)
-                result = subprocess.check_output(['gdb', '--batch', '--quiet', '-iex', 'set print thread-events off',
-                    '-iex', 'set debuginfod enabled off', '-p', str(game.pid),
-                    '-ex', 'printf "STATE %d %d\\n", *(int*)&gGameState, *(int*)&sIntroCardFrame', '-ex', 'detach'], text=True)
-                line = next(x for x in result.splitlines() if x.startswith('STATE '))
-                state, frame = map(int, line.split()[1:])
+            for state, frame in intro_frames(game):
                 if state == 105:
-                    label = 'disclaimer' if frame < 180 else 'credit-heading' if frame < 210 else 'chip' if frame < 217 else 'chip-chirp'
-                    if label not in seen:
+                    # The game increments the counter when submitting a frame for drawing.
+                    start, label = next(stage for stage in reversed(STAGES) if frame >= stage[0])
+                    if frame >= start + 3 and label not in seen:
                         subprocess.run(['import', '-display', display, '-window', 'root', str(OUT / (label+'.png'))], check=True)
                         seen.add(label)
                         print(label, frame, flush=True)
-                if state == 2 and len(seen) == 4:
+                if state == 2:
+                    if len(seen) != len(STAGES):
+                        break
                     (OUT / 'verification.json').write_text(json.dumps(dict(cards=sorted(seen), titleReached=True)))
-                    print('PASS both rendered cards and normal title transition')
+                    print('PASS all three rendered cards and normal title transition')
                     return
             raise RuntimeError('Incomplete startup sequence: '+str(seen))
         finally:
