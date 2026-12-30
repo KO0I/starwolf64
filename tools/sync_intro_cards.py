@@ -10,7 +10,8 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = ('include/intro_cards.h', 'include/intro_card_textures.h', 'src/engine/intro_cards.inc',
           'tools/n64/intro_cards.c', 'tools/n64/intro_cards.ld', 'tools/intro_cards_rom.py',
-          'tools/build_intro_cards.py', 'assets/intro/disclaimer.png', 'assets/intro/credit.png',
+          'tools/build_intro_cards.py', 'assets/intro/disclaimer.png', 'assets/intro/dedication.png',
+          'assets/intro/credit.png',
           'src/engine/intro_audio.inc', 'include/intro_audio_data.h', 'tools/intro_audio.py',
           'assets/intro/source-audio.wav', 'assets/intro/cue.wav',
           'assets/intro/cue.vadpcm', 'assets/intro/cue.audio.json',

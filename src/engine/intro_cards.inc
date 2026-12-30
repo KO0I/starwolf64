@@ -2,12 +2,17 @@
 #include "intro_card_textures.h"
 
 static void IntroCards_Draw(s32 frame) {
-    u8* texture = frame < INTRO_DISCLAIMER_FRAMES ? sIntroDisclaimer : sIntroCredit;
+    u8* texture;
     s32 height = 128;
     s32 y;
 
     IntroAudio_SetFrame(frame);
-    if (frame >= INTRO_DISCLAIMER_FRAMES) {
+    if (frame < INTRO_DISCLAIMER_FRAMES) {
+        texture = sIntroDisclaimer;
+    } else if (frame < INTRO_CREDIT_FRAME) {
+        texture = sIntroDedication;
+    } else {
+        texture = sIntroCredit;
         height = frame < INTRO_CHIP_FRAME ? 24 : (frame < INTRO_CHIRP_FRAME ? 80 : 128);
     }
     RCP_SetupDL(&gMasterDisp, SETUPDL_76_OPTIONAL);

@@ -8,23 +8,33 @@ The disclaimer reads:
 
 > THE FOLLOWING IS A NON-PROFIT, FAN-BASED PARODY, AND IS IN NO WAY AFFILIATED WITH NINTENDO CO.
 
+The dedication follows on a silent card.
+
+> In memory of<br>
+> Jock Blaney<br>
+> 1949 - 2026<br>
+> Voice of Wolf and Bill
+
 On a 30 Hz timeline (hardware Count timing during the cartridge boot scene):
 
 | Frames | Display |
 | --- | --- |
 | 0–179 | Disclaimer (six seconds) |
-| 180–209 | ROMhack provided by: |
-| 210–216 | Heading and CHIP; the complete spoken cue starts |
-| 217–269 | Heading, CHIP and CHIRP; audio continues uninterrupted |
-| 270 | Continue into the existing title intro |
+| 180–329 | Dedication (five seconds) |
+| 330–359 | ROMhack provided by: |
+| 360–366 | Heading and CHIP with the start of the spoken cue |
+| 367–419 | Heading, CHIP and CHIRP with continuous audio |
+| 420 | Continue into the existing title intro |
 
 Native and WASM compile `src/engine/intro_cards.inc` into the shared game loop.
 The cartridge uses the same textures/drawing code in a startup-only payload
 loaded with `ast_logo`. The original logo bytes, save handling, title scenes,
 and gameplay remain in place. Textures are drawn in 2 KiB strips for N64 TMEM.
 
-`tools/build_intro_cards.py` typesets the text using Noto Sans, then emits the
-preview PNGs and IA8 C arrays. To regenerate after an artwork or timing change:
+`tools/build_intro_cards.py` uses Noto Sans for all three cards, with Noto Sans
+Bold for Jock Blaney’s name and the CHIP CHIRP credit. It emits preview PNGs
+and IA8 C arrays.
+Regenerate the artwork and startup payload with these commands.
 
 ```sh
 python3 -B tools/build_intro_cards.py
@@ -51,13 +61,13 @@ node tools/check_intro_cards_rom.mjs --rom build/intro-cards/preview.z64 --outpu
 node tools/wasm/check-webgl.mjs --game --preloaded --output build/intro-cards/wasm-check
 ```
 
-Native and cartridge checks capture all four display stages and require the
+Native and cartridge checks capture all five display stages and require the
 normal title scene afterward. Cartridge screenshots are emulator evidence;
 physical N64 testing has not been performed.
 
 ## CHIP CHIRP audio
 
-The user's complete 1.067375-second clip plays once from frame 210. Its original
+The user's complete 1.067375-second clip plays once from frame 360. Its original
 word spacing and ending are retained; revealing CHIRP does not restart the audio.
 The CHIRP label follows seven frames later, near the original 0.230-second split
 point, while the recording itself remains continuous.
@@ -65,7 +75,7 @@ point, while the recording itself remains continuous.
 32 kHz mono, 16 samples per 9-byte block, with its zero predictor book. The
 runtime stores compressed samples (19,215 bytes rather than 68,312 PCM bytes).
 `cue.wav` is the decoded preview; `source-audio.wav` preserves the supplied cue.
-The credit remains on screen until frame 270, after the complete clip has ended.
+The credit remains on screen until frame 420, after the complete clip has ended.
 
 Run `python3 -B tools/intro_audio.py` before recompiling the ROM payload when
 changing the audio. `python3 -B tools/check_intro_audio.py` verifies every source
