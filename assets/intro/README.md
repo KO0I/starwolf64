@@ -31,9 +31,9 @@ The cartridge uses the same textures/drawing code in a startup-only payload
 loaded with `ast_logo`. The original logo bytes, save handling, title scenes,
 and gameplay remain in place. Textures are drawn in 2 KiB strips for N64 TMEM.
 
-`tools/build_intro_cards.py` uses Sand Regular from
-`~/.local/share/fonts/Sand30ppm-Regular.otf` for the dedication and Noto Sans
-for the disclaimer and credit. It emits preview PNGs and IA8 C arrays.
+`tools/build_intro_cards.py` uses Noto Sans for all three cards, with Noto Sans
+Bold for Jock Blaney’s name and the CHIP CHIRP credit. It emits preview PNGs
+and IA8 C arrays.
 Regenerate the artwork and startup payload with these commands.
 
 ```sh

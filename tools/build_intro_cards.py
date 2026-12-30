@@ -6,7 +6,6 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 FONT = Path('/usr/share/fonts/noto/NotoSans-Regular.ttf')
 BOLD = Path('/usr/share/fonts/noto/NotoSans-Bold.ttf')
-SAND = Path.home() / '.local/share/fonts/Sand30ppm-Regular.otf'
 
 
 def render():
@@ -16,21 +15,17 @@ def render():
 
         def text(value, y, size, face=FONT):
             font = ImageFont.truetype(str(face), size)
-            if face == SAND and font.getname() != ('Sand', 'Regular'):
-                raise ValueError(f'Expected Sand Regular at {face}')
-            # Keep Sand's fine strokes legible after the 4x reduction to IA8.
-            draw.text((512, y), value, font=font, fill=255, anchor='mt',
-                      stroke_width=1 if face == SAND else 0)
+            draw.text((512, y), value, font=font, fill=255, anchor='mt')
 
         if name == 'Disclaimer':
             for i, line in enumerate(('THE FOLLOWING IS A', 'NON-PROFIT, FAN-BASED PARODY,',
                                       'AND IS IN NO WAY AFFILIATED', 'WITH NINTENDO CO.')):
                 text(line, 130 + i * 64, 48)
         elif name == 'Dedication':
-            text('In memory of', 64, 56, SAND)
-            text('Jock Blaney', 152, 104, SAND)
-            text('1949 - 2026', 292, 60, SAND)
-            text('Voice of Wolf and Bill', 400, 52, SAND)
+            text('In memory of', 64, 56)
+            text('Jock Blaney', 152, 104, BOLD)
+            text('1949 - 2026', 292, 60)
+            text('Voice of Wolf and Bill', 400, 52)
         else:
             text('ROMhack provided by:', 12, 44)
             text('CHIP', 108, 156, BOLD)
