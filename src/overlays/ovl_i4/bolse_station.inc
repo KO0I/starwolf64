@@ -5,6 +5,7 @@
 #include "assets/ast_andross.h"
 #include "assets/ast_corneria.h"
 #include "assets/ast_area_6.h"
+#include "assets/ast_fortuna.h"
 #include "assets/ast_star_wolf.h"
 #include "fox_co.h"
 #include "port/Flight6DOF.h"
@@ -1005,6 +1006,7 @@ void Bolse_StationDraw(void) {
         Matrix_Pop(&gGfxMatrix);
         FrameInterpolation_RecordCloseChild();
     }
+    Bolse_StationDrawFarBase();
     Bolse_StationGroundAlliesDraw();
     Matrix_Translate(gGfxMatrix, 0, 0, BOLSE_ENTRY_Z, MTXF_APPLY);
     Matrix_Scale(gGfxMatrix, BOLSE_ENTRY_SCALE, BOLSE_ENTRY_SCALE, BOLSE_ENTRY_SCALE, MTXF_APPLY);

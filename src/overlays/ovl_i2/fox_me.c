@@ -6,6 +6,7 @@
 
 #include "global.h"
 #include "campaign.h"
+#include "reverse_crusher.h"
 #include "assets/ast_sector_y.h"
 #include "assets/ast_meteo.h"
 #include "fox_record.h"
@@ -622,24 +623,9 @@ static bool Meteo_Reverse(void) {
     return !gVersusMode && Campaign_IsReverse();
 }
 
-// Local coordinates on the side that faces the player after the flip.
-static Vec3f sCrusherTurrets[] = {
-    { -940, 0, -520 }, { 0, 640, -550 }, { 390, 0, -655 },
-    { 940, 0, -520 }, { 0, -640, -550 }, { -390, 0, -655 },
-};
-
-static bool Meteo_TurretsActive(MeCrusher* boss) {
-    return (boss->state == 9 || boss->state == 10) && Meteo_Reverse();
-}
-
 static void Meteo_FireTurret(MeCrusher* boss) {
-    Vec3f muzzle = sCrusherTurrets[(gBossFrameCount / 15) % ARRAY_COUNT(sCrusherTurrets)];
-    Vec3f offset;
-    muzzle.y += 72.0f;
-    muzzle.z -= 80.0f;
-    Matrix_MultVec3fNoTranslate(gCalcMatrix, &muzzle, &offset);
-    Effect* shot = Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, boss->obj.pos.x + offset.x,
-                                     boss->obj.pos.y + offset.y, boss->obj.pos.z + offset.z, 80.0f);
+    Vec3f pos = Crusher_Muzzle(boss, gBossFrameCount);
+    Effect* shot = Effect_EnemyLaser(OBJ_EFFECT_ENEMY_LASER_1, pos.x, pos.y, pos.z, 80.0f);
     if (shot) shot->unk_74 = (Gfx*) D_101AD20;
 }
 
@@ -650,14 +636,7 @@ void Meteo_MeCrusher_Init(MeCrusher* this) {
 
     gBossActive = true;
 
-    s32 hpScale = Meteo_Reverse() ? 2 : 1;
-    this->swork[2] = 40 * hpScale;
-    this->swork[3] = 40 * hpScale;
-    this->swork[4] = 40 * hpScale;
-    this->swork[5] = 40 * hpScale;
-    this->swork[7] = 180 * hpScale;
-    this->swork[8] = 180 * hpScale;
-    this->swork[6] = 150 * hpScale;
+    Crusher_SetHealth(this, Meteo_Reverse());
     this->fwork[0] = -10.0f;
     this->fwork[9] = -3000.0f;
     this->fwork[15] = 8.0f;
@@ -935,7 +914,7 @@ void Meteo_MeCrusher_Update(MeCrusher* this) {
     Matrix_RotateX(gCalcMatrix, this->obj.rot.x * M_DTOR, MTXF_APPLY);
     Matrix_RotateZ(gCalcMatrix, this->obj.rot.z * M_DTOR, MTXF_APPLY);
 
-    if (Meteo_TurretsActive(this) && gPlayer[0].state == PLAYERSTATE_ACTIVE && gBossFrameCount % 15 == 0) {
+    if (Meteo_Reverse() && Crusher_ShouldFire(this, gBossFrameCount)) {
         Meteo_FireTurret(this);
     }
 
@@ -1632,9 +1611,7 @@ void Meteo_MeCrusher_Update(MeCrusher* this) {
         gShowBossHealth = true;
     }
     if (gBossFrameCount > 406) {
-        gBossHealthBar = (this->swork[2] + this->swork[3] + this->swork[4] + this->swork[5] + this->swork[7] +
-                          this->swork[8] + this->swork[6]) /
-                         (Meteo_Reverse() ? 1340.0f : 670.0f) * 255.0f;
+        gBossHealthBar = Crusher_HealthBar(this, Meteo_Reverse());
         if ((gBossFrameCount > 506) && (gBossFrameCount < 1000)) {
             Math_SmoothStepToF(&this->fwork[17], 3.3f, 1.0f, 0.1f, 0.0f);
             Math_SmoothStepToF(&this->fwork[18], 3.3f, 1.0f, 0.1f, 0.0f);
@@ -1698,7 +1675,7 @@ void Meteo_MeCrusher_Draw(MeCrusher* this) {
 
     gSPDisplayList(gMasterDisp++, aMeCrusherDL);
 
-    if (Meteo_TurretsActive(this)) {
+    if (Meteo_Reverse() && Crusher_TurretsActive(this)) {
         for (i = 0; i < ARRAY_COUNT(sCrusherTurrets); i++) {
             Vec3f mount = sCrusherTurrets[i];
             FrameInterpolation_RecordOpenChild("CrusherTurret", i);

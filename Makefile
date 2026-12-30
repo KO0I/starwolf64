@@ -5,6 +5,8 @@
 PYTHON ?= python3
 NODE ?= node
 ROM_OUT ?= build/rom
+REVERSE_ESCAPE ?= city
+BOLSE_INPUT ?= $(ROM_OUT)/6dof/starwolf64-flight.z64
 ROM_ORIGINAL_INPUT ?= browser/wolfen.z64
 N64_TOOLCHAIN ?= /opt/libdragon/bin
 SITE_PORT ?= 8667
@@ -19,8 +21,12 @@ help:
 	'status-kropotkin  - report reverse ROM project status' \
 	'status-malatesta  - report planned couch co-op ROM status' \
 	'status-dev        - report shared integration status' \
-	'rom-kropotkin     - build reverse ROM in its registered worktree (6DOF on)' \
-	'rom-reverse       - alias for rom-kropotkin' \
+	'rom-kropotkin     - alias for rom-reverse' \
+	'rom-reverse       - build the reverse N64 campaign with 6DOF on' \
+	'rom-bolse         - build the imported Bolse cartridge (8 MiB RAM)' \
+	'test-rom-bolse    - check the imported Bolse cartridge in an emulator' \
+	'play-rom-bolse    - serve the imported Bolse cartridge locally' \
+	'check-reverse-routes - verify every vanilla route is reversed' \
 	'rom-original      - build original story and 2–4-player co-op ROM' \
 	'test-rom-original - check solo and four-player original campaign in emulator' \
 	'localsite         - build WASM and play over Tailscale HTTPS' \
@@ -90,8 +96,45 @@ worktree-status:
 status-sargasso status-voline status-kropotkin status-malatesta status-dev:
 	"$(PYTHON)" -B tools/worktree_status.py --target "$(@:status-%=%)"
 
-# Resolve the registered branch instead of assuming a sibling directory name.
-rom-kropotkin:
-	@"$(PYTHON)" -B -c 'import json, subprocess, sys; from pathlib import Path; registry=json.loads(Path("tools/worktrees.json").read_text()); branch=next(t["branch"] for t in registry["targets"] if t["name"]=="kropotkin"); rows=subprocess.check_output(["git","worktree","list","--porcelain"],text=True).split("\n\n"); paths=[row.splitlines()[0].removeprefix("worktree ") for row in rows if "branch refs/heads/"+branch in row.splitlines()]; paths=[p for p in paths if (Path(p)/"Makefile").is_file()]; paths or sys.exit("No registered Kropotkin worktree with a Makefile found"); raise SystemExit(subprocess.call(["$(MAKE)","-C",paths[0],"rom-reverse"]))'
+rom-kropotkin: rom-reverse
 
-rom-reverse: rom-kropotkin
+.PHONY: test-rom-reverse-coop rom-reverse test-rom-reverse play-rom-reverse record-rom-reverse rom-bolse test-rom-bolse play-rom-bolse check-reverse-routes
+
+# Bolse's audited input precedes the separate Multilock patch.
+$(ROM_OUT)/6dof/starwolf64-flight.z64:
+	@echo "Set BOLSE_INPUT to the audited 6DOF input described in docs/reverse-story-rom.md" >&2
+	@exit 1
+
+rom-reverse: $(BOLSE_INPUT)
+	"$(PYTHON)" -B tools/build_reverse_rom.py --escape "$(REVERSE_ESCAPE)" --input-rom "$(BOLSE_INPUT)" --output "$(ROM_OUT)/starwolf64-reverse.z64" --build-dir "$(ROM_OUT)/reverse" --toolchain "$(N64_TOOLCHAIN)"
+
+test-rom-reverse: rom-reverse
+	"$(PYTHON)" -B tools/check_reverse_course.py --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+	"$(NODE)" tools/check_reverse_radio_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+	"$(NODE)" tools/check_reverse_visuals_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --expect-cloud-canopy
+	"$(NODE)" tools/check_reverse_controls_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --skip-intro --hold-entry
+	"$(NODE)" tools/check_reverse_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+	"$(NODE)" tools/check_reverse_venom_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+	"$(NODE)" tools/check_reverse_titania_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+	"$(NODE)" tools/check_reverse_endings_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64"
+
+test-rom-reverse-coop: rom-reverse
+	"$(NODE)" tools/check_reverse_coop_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --players 4 --deep --course
+
+record-rom-reverse: rom-reverse
+	"$(NODE)" tools/record_reverse_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --gif
+
+play-rom-reverse: rom-reverse
+	"$(NODE)" tools/serve_bolse_rom.mjs --rom "$(ROM_OUT)/starwolf64-reverse.z64" --campaign reverse
+
+rom-bolse: $(BOLSE_INPUT)
+	"$(PYTHON)" -B tools/build_bolse_rom.py --input-rom "$(BOLSE_INPUT)" --toolchain "$(N64_TOOLCHAIN)"
+
+test-rom-bolse: rom-bolse
+	"$(NODE)" tools/check_bolse_rom.mjs
+
+play-rom-bolse: rom-bolse
+	"$(NODE)" tools/serve_bolse_rom.mjs
+
+check-reverse-routes:
+	"$(PYTHON)" -B tools/check_reverse_routes.py --escape "$(REVERSE_ESCAPE)" --output build/reverse-story/routes.json

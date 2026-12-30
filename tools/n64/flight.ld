@@ -26,6 +26,7 @@ gInputHold = 0x80177974;
 gPlayState = 0x80177854;
 gLevelMode = 0x80177880;
 
+gCurrentLevel = 0x80178234;
 gMasterDisp = 0x80137E64;
 gPlayer = 0x80178280;
 gHudAlpha = 0x80161708;

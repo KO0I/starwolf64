@@ -87,7 +87,13 @@ enum PlayerOffsets {
 };
 
 static inline int Flight_IsActive(void* player) {
-    return PI(player, P_NUM) == 0 && PI(player, P_FORM) == 0 && PI(player, P_STATE) == 3 &&
+    int pilot = PI(player, P_NUM) == 0;
+#ifdef REVERSE_CAMPAIGN
+    // The resident campaign header records how many co-op pilots are active.
+    volatile const uint32_t* proof = (volatile const uint32_t*)0x80720000;
+    pilot |= proof[0] == 0x52565253 && (uint32_t)PI(player, P_NUM) < proof[4];
+#endif
+    return pilot && PI(player, P_FORM) == 0 && PI(player, P_STATE) == 3 &&
            !PI(player, P_SOMERSAULT) && gPlayState == 2 && gLevelMode != 2;
 }
 

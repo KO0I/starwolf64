@@ -1341,6 +1341,17 @@ void Map_Main(void) {
     }
 }
 
+void Map_DrawVenomOpening(void) {
+    static f32 offset;
+    static bool ready;
+    if (!ready) {
+        memset(gMapVenomTex, 81, sizeof(gMapVenomTex));
+        ready = true;
+    }
+    Map_Texture_Sphere(gMapVenomTex, (u8*) aMapVenomTex, &offset);
+    gSPDisplayList(gMasterDisp++, gMapVenomDL);
+}
+
 static void Map_SetDirection(bool reverse) {
     // Keep path IDs, colors and warp lengths stable across retries and map visits.
     static bool reversed;

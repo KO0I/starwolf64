@@ -1,8 +1,17 @@
 #include <math.h>
 #include "flight_abi.h"
 
+#ifdef BOLSE_FLIGHT
+extern void BolseN64_Hud(void);
+extern int32_t gCurrentLevel;
+extern void BolseN64_FlightInput(volatile uint32_t* enabled, volatile uint32_t* toggles);
+#define FLIGHT_DEFAULT 1
+#else
+#define FLIGHT_DEFAULT 0
+#endif
+
 __attribute__((section(".flight_state"), used))
-volatile FlightState gFlightState = {0x36444F46, 0, 0, 0};
+volatile FlightState gFlightState = {0x36444F46, FLIGHT_DEFAULT, 0, 0};
 
 static float Flight_Floor(float x) {
     int n = (int)x;
@@ -71,7 +80,12 @@ static void camera(void* p, int allRange, int snap) {
 }
 
 int Flight_Hook(void* p, int kind, int snap) {
-    if (!gFlightState.enabled || !Flight_IsActive(p)) return 0;
+    if (!Flight_IsActive(p)) return 0;
+#ifdef BOLSE_FLIGHT
+    // This cartridge starts from the earlier input that predates the bank hook.
+    if (kind < 2 && !PI(p, P_NUM)) BolseN64_FlightInput(&gFlightState.enabled, &gFlightState.toggles);
+#endif
+    if (!gFlightState.enabled) return 0;
     if(kind<2){steer(p,kind==0);gFlightState.updates++;}
     else camera(p,kind==3,snap);
     return 1;
@@ -90,6 +104,9 @@ static void span(int left, int right, int y) {
 }
 
 void Flight_DrawAttitude(void) {
+#ifdef BOLSE_FLIGHT
+    if (gCurrentLevel == 17) BolseN64_Hud();
+#endif
     if (!gFlightState.enabled || !Flight_IsActive(gPlayer) || !gHudAlpha || gCamCount != 1) return;
     float pitch = (PF(gPlayer,P_PITCH_BASE) + PF(gPlayer,P_ROT_X) +
                    PF(gPlayer,P_AEROBATIC)) * .01745329252f;

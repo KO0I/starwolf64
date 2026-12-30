@@ -8,6 +8,8 @@
 #include "prevent_bss_reordering2.h"
 #include "global.h"
 #include "fox_title.h"
+#include "campaign.h"
+#include "fox_option.h"
 #include "crew_roster.h"
 #include "wolfen.h"
 #include <stdio.h>
@@ -2640,8 +2642,14 @@ void Title_Corneria_Draw(f32 zPos) {
     f32 xRot;
     f32 yRot;
 
+    bool reverse = Campaign_IsReverse();
     Title_GetCamRot(&xRot, &yRot);
-    RCP_SetupDL(&gMasterDisp, SETUPDL_53);
+    if (reverse) {
+        RCP_SetupDL(&gMasterDisp, SETUPDL_64);
+        gDPSetPrimColor(gMasterDisp++, 0, 0, 255, 255, 255, 255);
+    } else {
+        RCP_SetupDL(&gMasterDisp, SETUPDL_53);
+    }
 
     if (zPos != 0.0f) {
         sTitleCorneria.pos.z = gCsCamEyeZ - zPos;
@@ -2654,9 +2662,12 @@ void Title_Corneria_Draw(f32 zPos) {
     Matrix_Scale(gGfxMatrix, sTitleCorneria.scale, sTitleCorneria.scale, sTitleCorneria.scale, MTXF_APPLY);
     Matrix_SetGfxMtx(&gMasterDisp);
 
-    gSPDisplayList(gMasterDisp++, aPlanetCorneriaDL);
-
-    Title_CorneriaExplosions_Draw();
+    if (reverse) {
+        Map_DrawVenomOpening();
+    } else {
+        gSPDisplayList(gMasterDisp++, aPlanetCorneriaDL);
+        Title_CorneriaExplosions_Draw();
+    }
 
     Matrix_Pop(&gGfxMatrix);
 }

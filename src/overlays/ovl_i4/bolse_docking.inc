@@ -147,6 +147,23 @@ static void Bolse_StationDockingUpdate(Player* player) {
     }
 }
 
+static void Bolse_StationDrawFarBase(void) {
+    FrameInterpolation_RecordOpenChild("BolseFarBase",0);
+    Matrix_Push(&gGfxMatrix);
+    Matrix_Translate(gGfxMatrix,0,-326.5f,BOLSE_STATION_BACK+30,MTXF_APPLY);
+    Matrix_RotateX(gGfxMatrix,90*M_DTOR,MTXF_APPLY);
+    Matrix_Scale(gGfxMatrix,1,2,1,MTXF_APPLY);
+    Matrix_SetGfxMtx(&gMasterDisp);
+    RCP_SetupDL_29(gFogRed,gFogGreen,gFogBlue,gFogAlpha,gFogNear,gFogFar);
+    gSPDisplayList(gMasterDisp++,aFoBaseDL2);
+    RCP_SetupDL_34(gFogRed,gFogGreen,gFogBlue,gFogAlpha,gFogNear,gFogFar);
+    gSPSetGeometryMode(gMasterDisp++,G_CULL_BACK);
+    gDPSetPrimColor(gMasterDisp++,0,0,0,160,200,255);
+    gSPDisplayList(gMasterDisp++,aFoBaseDL1);
+    Matrix_Pop(&gGfxMatrix);
+    FrameInterpolation_RecordCloseChild();
+}
+
 static void Bolse_StationDrawPortMarker(Player* player) {
     Vec3f target=Bolse_StationPadPoint(player->num,0,420,0);
     Vec3f forward={player->cam.at.x-player->cam.eye.x,player->cam.at.y-player->cam.eye.y,

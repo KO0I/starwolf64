@@ -6370,6 +6370,8 @@ void Player_Update(Player* player) {
                         case 4:
                             if (VenomMission_IsEscape()) {
                                 gVenomMissionPhase = VENOM_CLEAR;
+                                // Object_Update still runs this frame. The city index is invalid in the arena.
+                                gLoadLevelObjects = false;
                                 gCurrentLevel = LEVEL_VENOM_2;
                                 gLevelPhase = 0;
                                 gNextGameState = GSTATE_MAP;

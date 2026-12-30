@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "name": "Venom flight controls",
+  "steps": [
+    { "navigate": "flight", "skipIntro": true, "timeoutMs": 180000 },
+    { "waitFor": { "level": 19, "playerState": 3 }, "timeoutMs": 10000 },
+    { "screenshot": "Venom flight begins" },
+    { "hold": { "fire": 1 }, "durationMs": 3000, "label": "Fire" },
+    { "hold": { "fire": 1, "right": 0.25 }, "durationMs": 1000 },
+    { "hold": { "fire": 1, "left": 0.25 }, "durationMs": 1000 },
+    { "hold": { "c-down": 1 }, "durationMs": 700, "label": "Brake" },
+    { "waitMs": 3500 },
+    { "hold": { "c-left": 1 }, "durationMs": 700, "label": "Boost" },
+    { "waitMs": 3000 },
+    { "screenshot": "Controls sequence complete" }
+  ]
+}
